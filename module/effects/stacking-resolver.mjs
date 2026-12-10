@@ -40,6 +40,7 @@
 //     belong to Bloque 6 (each limitation is marked on its policy).
 
 import { normalizeSw25FamilyKey, buildSw25CanonicalName } from "./effect-identity.mjs";
+import { SW25_COMBAT_DURATION_SCALES, SW25_TIME_DURATION_SCALES } from "./effect-model.mjs";
 
 /**
  * Version of the resolver contract itself (DEC-44: versioned and testable).
@@ -130,17 +131,44 @@ function elementalAttributeOf(document) {
 }
 
 /**
- * Whether a document/effect is PERMANENT for the DEC-21 rule: no round
- * bookkeeping AND no native measurable duration (`duration.seconds`, the v14
- * field that carries minutes/hours). Effects on neither scale are GM-managed
- * (DEC-32) and read as permanent here.
+ * Duration scales that measure a BOUNDED duration: the combat scales
+ * (`rounds` counted, `turns` condition-at-edge) and the unified non-combat
+ * counter scales (`minutes`/`hours`/`days`). Shared with the duration engine
+ * so the resolver never keeps a second vocabulary (DEC-23/DEC-32).
+ * @type {Set<string>}
+ */
+const TEMPORAL_DURATION_SCALES = new Set([
+  ...SW25_COMBAT_DURATION_SCALES,
+  ...SW25_TIME_DURATION_SCALES
+]);
+
+/**
+ * Whether a document/effect is PERMANENT for the DEC-21 rule.
+ *
+ * Permanence is read from the persisted duration model, never invented:
+ *   - a counter (`remainingDuration`) is a measured duration → temporal;
+ *   - an approved bounded scale (`rounds`/`turns`/`minutes`/`hours`/`days`) is
+ *     a duration even before a counter is entered → temporal (DEC-23; DEC-32
+ *     distinguishes `other` from these scales);
+ *   - a FINITE, positive native `duration.seconds` is measurable → temporal
+ *     (legacy/foreign documents only: system effects never carry one, D1/D6/D11);
+ *   - everything else (`permanent`, `other`, no scale, or the indefinite native
+ *     duration) is GM-managed (DEC-32) and reads as permanent here.
+ *
+ * v14 initializes an indefinite `ActiveEffectDuration.value` to `Infinity`
+ * (official `foundry.documents.types.ActiveEffectDuration`), and the prepared
+ * `seconds` mirrors it. `Infinity`/`null` are NOT finite, hence NOT measurable:
+ * reading them as a duration was the DEC-21 defect (a GM-managed effect was
+ * misread as temporal in live documents).
  * @param {object} document - An effect document or an application payload.
  * @returns {boolean}
  */
 function isPermanent(document) {
   if (remainingDurationOf(document) !== null) return false;
+  const scale = systemLike(document).durationScale;
+  if (typeof scale === "string" && TEMPORAL_DURATION_SCALES.has(scale.trim())) return false;
   const seconds = document?.duration?.seconds;
-  return !(typeof seconds === "number" && seconds > 0);
+  return !(Number.isFinite(seconds) && seconds > 0);
 }
 
 /**
@@ -158,6 +186,13 @@ function isApplicationTemporal(application) {
  * the new effect's bookkeeping. Only round-managed durations participate
  * (DEC-23): one measurable side and one GM-tracked side are incomparable.
  *
+ * Phase 3b exception (CR II p. 128): an application that carries the
+ * Metamagic/Time guard (`cast.timeExtensionImmune`, i.e. the 1-round
+ * Temporary clamp) defines its OWN duration. The DEC-4 maximum must never
+ * extend it — that extension is exactly what the rule forbids — so the new
+ * application's bookkeeping wins as-is (remaining defaults to initial, the
+ * just-applied convention of DEC-23).
+ *
  * @param {object[]} replacedEffects - The effects the plan will delete.
  * @param {object} application - The incoming application payload.
  * @returns {{initialDuration: number|null, remainingDuration: number|null}|null}
@@ -165,6 +200,13 @@ function isApplicationTemporal(application) {
  *   DEC-4/DEC-32).
  */
 function resolveReplacementDurations(replacedEffects, application) {
+  if (application?.cast?.timeExtensionImmune === true) {
+    const initial = application.initialDuration ?? null;
+    return {
+      initialDuration: initial,
+      remainingDuration: application.remainingDuration ?? initial
+    };
+  }
   const newInitial = remainingDurationOf({ remainingDuration: application?.initialDuration });
   const previous = replacedEffects
     .map(effect => remainingDurationOf(effect))
@@ -503,8 +545,10 @@ function aspectPolicy({ application, existing }) {
  *     previous one intact.
  *   - A TEMPORAL incoming enchantment incompatible with a PERMANENT elemental
  *     property fails WITHOUT a choice (DEC-21: no target decision offered).
- *     Permanence is read from the persisted data: no round bookkeeping and no
- *     measurable native duration (minutes/hours via `duration.seconds`).
+ *     Permanence is read from the persisted data: no counter and no bounded
+ *     duration scale (rounds/turns/minutes/hours/days) and no finite native
+ *     `duration.seconds` (see `isPermanent`; v14 stores `Infinity` for an
+ *     indefinite effect).
  *
  * Bloque 6 limitation: the persisted data carries no weapon-object scoping
  * (DEC-24 "Objeto"), so the conflict scope is the Actor; per-weapon scoping

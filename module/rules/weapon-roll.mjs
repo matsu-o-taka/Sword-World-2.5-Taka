@@ -2,9 +2,11 @@ import { isGunWeapon, isWarriorClass, weaponDamageParts } from "./weapon-damage.
 import { damageApplicationButton, incomingDamageContext } from "../combat/damage-application.mjs";
 import { automaticFailureButton, isPowerTableCritical, isCriticalFailure, naturalDiceTotal } from "./critical-failure.mjs";
 import { resolveClassAssignment } from "./skill-resolution.mjs";
-import { signedValue } from "./roll-modifiers.mjs";
-import { sw25EffectModifier } from "../effects/effective-values.mjs";
+import { signedValue, sw25EffectSourcesSuffix } from "./roll-modifiers.mjs";
+import { sw25ActiveEffectSources, sw25EffectModifier } from "../effects/effective-values.mjs";
 import { resolveCriticalDamageChain } from "./critical-damage.mjs";
+
+const esc = value => foundry.utils.escapeHTML(String(value ?? ""));
 
 export function resolveAttackingClass(actor, weapon, requestedClassId = "") {
   if (isGunWeapon(weapon)) {
@@ -48,9 +50,13 @@ export async function rollWeaponDamage({ actor, weapon, attackingClass, combatSt
   const powerTotal = chain.accumulated;
   // Effective Extra Damage (DEC-28): the stored circumstantial field is the
   // base; the prepared effect ledger (module/effects/effective-values.mjs)
-  // adds the active effects' Extra Damage modifiers to the final total.
-  const situationalDamage = Number(actor.system.combat?.additionalDamage ?? 0)
-    + sw25EffectModifier(actor, "combat.additionalDamage");
+  // adds the active effects' Extra Damage modifiers to the final total. The
+  // chat card shows the base and the effect part as SEPARATE rows, the effect
+  // part attributed by name ("Effects: +3 (Boost)") — the total is unchanged.
+  const baseSituationalDamage = Number(actor.system.combat?.additionalDamage ?? 0);
+  const effectSituationalDamage = sw25EffectModifier(actor, "combat.additionalDamage");
+  const situationalDamageSources = sw25ActiveEffectSources(actor, ["combat.additionalDamage"]);
+  const situationalDamage = baseSituationalDamage + effectSituationalDamage;
   const total = powerTotal + damage.classLevel + damage.bonus + damage.additionalDamage + situationalDamage;
   // Power Table critical threshold (damage-roll rule): the weapon's own
   // critical value compared against the natural 2d6 roll. Shared with the
@@ -75,7 +81,7 @@ export async function rollWeaponDamage({ actor, weapon, attackingClass, combatSt
         <div class="sw25-damage-roll-sequence">${rollSteps}</div>
         <div class="sw25-damage-stat sw25-damage-result" data-target="${totalId}">
           <div class="sw25-damage-stat-summary sw25-damage-result-summary" role="button" tabindex="0"><span class="sw25-damage-result-label">Damage</span><span class="sw25-damage-result-value">${total}</span><span class="sw25-damage-result-hint">breakdown</span></div>
-          <div class="sw25-damage-stat-detail" id="${totalId}" style="display:none;"><ul class="sw25-roll-breakdown">${chainRows}<li><strong>Accumulated table damage:</strong> ${powerTotal}</li><li><strong>${foundry.utils.escapeHTML(attackingClass?.name ?? "Class")} level:</strong> ${damage.classLevel}</li><li><strong>${damage.gun ? "Intelligence" : "Strength"} bonus:</strong> ${signedValue(damage.bonus)}</li><li><strong>Weapon additional damage:</strong> ${signedValue(damage.additionalDamage)}</li><li><strong>Additional damage:</strong> ${signedValue(situationalDamage)}</li><li><strong>Extra Damage:</strong> ${signedValue(damage.classLevel + damage.bonus + damage.additionalDamage + situationalDamage)}</li><li class="sw25-damage-breakdown-final"><strong>Final damage:</strong> ${total}</li></ul></div>
+          <div class="sw25-damage-stat-detail" id="${totalId}" style="display:none;"><ul class="sw25-roll-breakdown">${chainRows}<li><strong>Accumulated table damage:</strong> ${powerTotal}</li><li><strong>${foundry.utils.escapeHTML(attackingClass?.name ?? "Class")} level:</strong> ${damage.classLevel}</li><li><strong>${damage.gun ? "Intelligence" : "Strength"} bonus:</strong> ${signedValue(damage.bonus)}</li><li><strong>Weapon additional damage:</strong> ${signedValue(damage.additionalDamage)}</li><li><strong>Additional damage:</strong> ${signedValue(baseSituationalDamage)}</li>${(effectSituationalDamage !== 0 || situationalDamageSources.length) ? `<li><strong>Effects:</strong> ${signedValue(effectSituationalDamage)}${sw25EffectSourcesSuffix(situationalDamageSources, esc)}</li>` : ""}<li><strong>Extra Damage:</strong> ${signedValue(damage.classLevel + damage.bonus + damage.additionalDamage + situationalDamage)}</li><li class="sw25-damage-breakdown-final"><strong>Final damage:</strong> ${total}</li></ul></div>
         </div>
         ${damageApplicationButton(total, "physical", false, combatStyleId, targetActorUuid, incomingDamageContext(weapon))}
       </div>`

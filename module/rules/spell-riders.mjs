@@ -1,0 +1,270 @@
+// Sword World 2.5 - M04 numeric-modifier rider bindings (Phase 2).
+//
+// The reviewed Phase 0 table is the DATA SOURCE for numeric-modifier riders:
+// an M04 binding drives behavior only when it is `rule-validated` AND carries
+// the structured review params `changes` (a plain array, possibly EMPTY for
+// the duration-only reminder anchors) or `choices` (mutually exclusive
+// alternatives). Heuristic prose params (the Phase 0 keyword pass) never
+// drive anything, and neither do `auto`/`reviewed` bindings — the standing
+// "only rule-validated bindings may drive generated behavior" rule.
+//
+// The legacy `SPELL_EFFECT_CHANGES` registry in rules/spell-cast.mjs was
+// REPLACED by this layer (Phase 2, plan line 69): its 33 source-verified
+// entries were transitioned into rule-validated structured bindings (see
+// scripts/fixtures/spell-rider-bindings.json, the exact oracle), and the
+// registry API remains as the thin compatibility layer with binding-first
+// resolution and runtime-registration fallback.
+
+import { bindingsForSpell } from "./spell-mechanics-catalog.mjs";
+
+/** Whether a value is a valid changes array of { key, value } entries. */
+function isValidChanges(changes) {
+  return Array.isArray(changes) && changes.every(change =>
+    change && typeof change === "object" && !Array.isArray(change) &&
+    typeof change.key === "string" && change.key.trim() !== "" &&
+    change.value !== undefined
+  );
+}
+
+/** Whether a value is a valid { choices: [non-empty changes arrays] } entry. */
+function isValidChoices(choices) {
+  return Array.isArray(choices) && choices.length > 0 &&
+    choices.every(alternative => Array.isArray(alternative) && alternative.length > 0 && isValidChanges(alternative));
+}
+
+/**
+ * The FIRST M04 binding of the spell that is allowed to drive riders:
+ * `reviewState === "rule-validated"` with structured `changes`/`choices`
+ * params. Legacy spells carry exactly one such binding (duplicate heuristic
+ * rows stay `auto`/unstructured and are skipped); reviewed-but-unstructured
+ * bindings (e.g. Field Protection II) never qualify.
+ * @param {object|null} binding - the spell's binding entry from the catalogue.
+ * @returns {{changes: Array<object>, choices: Array<Array<object>>|null}}
+ */
+function drivingM04Binding(binding) {
+  for (const mechanic of binding?.mechanics ?? []) {
+    if (mechanic?.id !== "M04") continue;
+    if (mechanic.reviewState !== "rule-validated") continue;
+    if (mechanic.provisional === true) continue;
+    const params = mechanic.params ?? {};
+    if (Array.isArray(params.changes) && isValidChanges(params.changes)) {
+      return { changes: params.changes, choices: null };
+    }
+    if (isValidChoices(params.choices)) {
+      return { changes: [], choices: params.choices };
+    }
+    // rule-validated but unstructured (heuristic prose params): inert until
+    // the review transition records the structured riders.
+  }
+  return null;
+}
+
+// ── Generic reviewed-binding behavior layer (Phase 3, M01/M02) ──────────────
+//
+// The same standing rule as the M04 riders: only `rule-validated` bindings
+// with STRUCTURED params drive behavior; heuristic prose params and
+// auto/reviewed bindings are inert. The M02 behavior keys define structure
+// per key (a prose `bonusVsType`-style string can never qualify).
+
+/** M02 keys whose presence (with a valid shape) may drive healing behavior. */
+const M02_BEHAVIOR_KEYS = ["undeadInversion", "excludedTypes", "allowedTypes", "transfer", "mode"];
+
+/** Whether the M02 params carry at least one well-shaped behavior key. */
+function isValidM02BehaviorParams(params) {
+  if (!params || typeof params !== "object" || Array.isArray(params)) return false;
+  if (params.undeadInversion !== undefined && typeof params.undeadInversion !== "boolean") return false;
+  for (const key of ["excludedTypes", "allowedTypes"]) {
+    if (params[key] !== undefined &&
+        !(Array.isArray(params[key]) && params[key].every(type => typeof type === "string" && type.trim() !== ""))) {
+      return false;
+    }
+  }
+  if (params.transfer !== undefined) {
+    const transfer = params.transfer;
+    if (!transfer || typeof transfer !== "object" || Array.isArray(transfer) ||
+        !Number.isFinite(Number(transfer.min)) || !Number.isFinite(Number(transfer.max)) ||
+        !Number.isFinite(Number(transfer.multiplier))) {
+      return false;
+    }
+  }
+  if (params.mode !== undefined && params.mode !== "manual" && params.mode !== "cast") return false;
+  return M02_BEHAVIOR_KEYS.some(key => params[key] !== undefined);
+}
+
+/**
+ * The FIRST M02 binding of the spell that is allowed to drive healing
+ * behavior: `reviewState === "rule-validated"`, not provisional, with at
+ * least one well-shaped behavior key. Heuristic prose rows (always `auto`)
+ * and reviewed-but-unstructured bindings never qualify.
+ * @param {string} spellName
+ * @returns {object|null} A FRESH DEEP COPY of the driving params, or null.
+ */
+function drivingM02Binding(spellName) {
+  const binding = bindingsForSpell(spellName);
+  for (const mechanic of binding?.mechanics ?? []) {
+    if (mechanic?.id !== "M02") continue;
+    if (mechanic.reviewState !== "rule-validated") continue;
+    if (mechanic.provisional === true) continue;
+    const params = mechanic.params ?? {};
+    if (isValidM02BehaviorParams(params)) return structuredClone(params);
+  }
+  return null;
+}
+
+/** Normalized free-text comparison key (monster-knowledge `nameKey` shape). */
+const typeKey = value => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * Whether a monster's free-text `system.monsterType` matches one of the
+ * binding's creature types. Matching is normalized-substring so the printed
+ * classification spellings compose: "Constructs/Magitech" matches both
+ * "construct" and "magitech"; plurals ("Daemons") match their singular.
+ * Blank/unknown monsterType NEVER matches (Phase 3 decision 3: no
+ * restriction without an express indication).
+ * @param {string|null} monsterType - The actor's `system.monsterType`.
+ * @param {string[]} types - Normalized creature-type list from a binding.
+ * @returns {boolean}
+ */
+export function sw25CreatureTypeMatches(monsterType, types) {
+  const value = typeKey(monsterType);
+  if (!value || !Array.isArray(types)) return false;
+  return types.some(type => {
+    const key = typeKey(type);
+    return key !== "" && value.includes(key);
+  });
+}
+
+/**
+ * The creature-type gate of the spell's reviewed M02 binding:
+ * `excludedTypes` are unaffected by the spell; `allowedTypes` is the express
+ * allowance that pokes holes into an exclusion (Earth Heal II pattern).
+ * Both default to empty arrays; null when the binding drives no gate.
+ * @param {string} spellName
+ * @returns {{excludedTypes: string[], allowedTypes: string[]}|null}
+ */
+export function sw25SpellCreatureGate(spellName) {
+  const params = drivingM02Binding(spellName);
+  if (!params) return null;
+  const excludedTypes = Array.isArray(params.excludedTypes) ? [...params.excludedTypes] : [];
+  const allowedTypes = Array.isArray(params.allowedTypes) ? [...params.allowedTypes] : [];
+  if (!excludedTypes.length && !allowedTypes.length) return null;
+  return { excludedTypes, allowedTypes };
+}
+
+/**
+ * Whether the target is excluded from the spell's effect: its monsterType
+ * matches `excludedTypes` AND does not match `allowedTypes` (the express
+ * allowance wins). Actors without a monsterType (characters, NPCs, fellows —
+ * Humanoid by definition) are never excluded.
+ * @param {object|null} target - Target Actor document or stub.
+ * @param {{excludedTypes: string[], allowedTypes: string[]}|null} gate
+ * @returns {boolean}
+ */
+export function sw25TargetIsExcluded(target, gate) {
+  if (!gate || !gate.excludedTypes.length) return false;
+  const monsterType = target?.system?.monsterType;
+  if (!typeKey(monsterType)) return false;
+  if (sw25CreatureTypeMatches(monsterType, gate.allowedTypes)) return false;
+  return sw25CreatureTypeMatches(monsterType, gate.excludedTypes);
+}
+
+/**
+ * The healing-behavior params of the spell's reviewed M02 binding (fresh
+ * deep copy): `undeadInversion`, `excludedTypes`/`allowedTypes`, `transfer`
+ * and `mode`. Null when nothing drives.
+ * @param {string} spellName
+ * @returns {object|null}
+ */
+export function sw25SpellHealingBehavior(spellName) {
+  return drivingM02Binding(spellName);
+}
+
+/** Whether the M01 params carry a well-shaped `bonusVsType` rider. */
+function isValidBonusVsTypeParams(params) {
+  if (!params || typeof params !== "object" || Array.isArray(params)) return false;
+  const bonus = params.bonusVsType;
+  if (!bonus || typeof bonus !== "object" || Array.isArray(bonus)) return false;
+  if (!Array.isArray(bonus.types) || !bonus.types.length || !bonus.types.every(type => typeof type === "string" && type.trim() !== "")) return false;
+  return Number.isFinite(Number(bonus.value));
+}
+
+/**
+ * The damage type bonus of the spell's reviewed M01 binding: `bonusVsType`
+ * adds `value` damage against targets of the listed creature types (Cremation
+ * pattern, CR II p. 136: "+5 ... even if the target succeeds in resisting").
+ * Only `rule-validated`, non-provisional, STRUCTURED params drive; heuristic
+ * prose rows (always `auto`) never qualify. Null when nothing drives.
+ * @param {string} spellName
+ * @returns {{types: string[], value: number, onResist: boolean}|null} A FRESH copy.
+ */
+export function sw25SpellDamageTypeBonus(spellName) {
+  const binding = bindingsForSpell(spellName);
+  for (const mechanic of binding?.mechanics ?? []) {
+    if (mechanic?.id !== "M01") continue;
+    if (mechanic.reviewState !== "rule-validated") continue;
+    if (mechanic.provisional === true) continue;
+    const params = mechanic.params ?? {};
+    if (!isValidBonusVsTypeParams(params)) continue;
+    const bonus = params.bonusVsType;
+    return { types: [...bonus.types], value: Number(bonus.value), onResist: bonus.onResist !== false };
+  }
+  return null;
+}
+
+/**
+ * Transfer HP math from the binding's structured `transfer` shape
+ * (sw25.wikidot.com/spell:transfer-hp — the entry is not in the project
+ * rulebooks): the caster pays `amount` HP and the doubled total is divided
+ * equally across the targets, ROUNDED DOWN ("divided equally between them
+ * (rounded down)") — the split remainder is lost.
+ * @param {{min: number, max: number, multiplier: number, split: string}|null} transfer
+ * @param {number|string} amount - HP the caster chooses to pay.
+ * @param {number} targetCount
+ * @returns {{paid: number, total: number, perTarget: number[]}|null} Null on
+ *   invalid input (out-of-range amount, non-numeric, no targets, no shape).
+ */
+export function sw25TransferHealingMath(transfer, amount, targetCount) {
+  if (!transfer || typeof transfer !== "object" || Array.isArray(transfer)) return null;
+  const min = Number(transfer.min);
+  const max = Number(transfer.max);
+  const multiplier = Number(transfer.multiplier);
+  if (!Number.isFinite(min) || !Number.isFinite(max) || !Number.isFinite(multiplier)) return null;
+  const chosen = Number(amount);
+  if (!Number.isFinite(chosen) || chosen < min || chosen > max) return null;
+  const count = Number(targetCount);
+  if (!Number.isInteger(count) || count < 1) return null;
+  const paid = Math.ceil(chosen);
+  const total = paid * multiplier;
+  const perTarget = Array.from({ length: count }, () => Math.floor(total / count));
+  return { paid, total, perTarget };
+}
+
+/**
+ * The numeric-modifier riders a spell's REVIEWED M04 binding drives.
+ * @param {string} spellName
+ * @returns {{changes: Array<{key: string, type?: string, value}>, choices: Array<Array<object>>|null, source: "binding"|"none"}}
+ *   `changes` is a fresh copy (never the stored array); `choices` is null for
+ *   plain changes entries and a fresh deep copy for choices entries; `source`
+ *   is "none" when nothing drives riders for the spell.
+ */
+export function sw25SpellRiders(spellName) {
+  const binding = bindingsForSpell(spellName);
+  const driving = drivingM04Binding(binding);
+  if (!driving) return { changes: [], choices: null, source: "none" };
+  if (driving.choices) {
+    return { changes: [], choices: driving.choices.map(alternative => alternative.map(change => ({ ...change }))), source: "binding" };
+  }
+  return { changes: driving.changes.map(change => ({ ...change })), choices: null, source: "binding" };
+}
+
+/**
+ * Whether the reviewed M04 binding opens the persistent-component gate:
+ * structured `changes` (INCLUDING the empty duration-only reminder form) or
+ * `choices`. This is the binding-layer clause of `hasCastPersistentComponent`.
+ * @param {string} spellName
+ * @returns {boolean}
+ */
+export function sw25HasSpellRiders(spellName) {
+  const binding = bindingsForSpell(spellName);
+  return drivingM04Binding(binding) !== null;
+}

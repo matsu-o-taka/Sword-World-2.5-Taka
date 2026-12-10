@@ -4,6 +4,14 @@
   <ul class="sw25-roll-modifiers-list">
     {{#if parts.length}}
     {{#each parts as |part|}}
+    {{#if part.locked}}
+    <li class="sw25-modifier-row sw25-modifier-locked">
+      <label class="sw25-modifier-toggle"><input type="checkbox" checked disabled title="Active effects always apply to this roll"></label>
+      <input class="sw25-modifier-label" name="modifier-label-{{part.id}}" value="{{part.label}}" readonly>
+      <span class="sw25-modifier-value sw25-modifier-static" title="Active effect on this actor">{{part.value}}</span>
+      {{#if part.sourcesText}}<span class="sw25-modifier-sources" title="Active effects contributing to this row">{{part.sourcesText}}</span>{{/if}}
+    </li>
+    {{else}}
     <li class="sw25-modifier-row{{#unless part.enabled}} sw25-modifier-disabled{{/unless}}">
       <label class="sw25-modifier-toggle"><input type="checkbox" data-modifier-toggle data-modifier-id="{{part.id}}" {{#if part.enabled}}checked{{/if}} title="Enable or disable this modifier"></label>
       <input class="sw25-modifier-label" name="modifier-label-{{part.id}}" value="{{part.label}}" data-modifier-label data-modifier-id="{{part.id}}" {{#unless part.temporary}}readonly{{/unless}}>
@@ -14,6 +22,7 @@
       <span class="sw25-modifier-value sw25-modifier-static" title="Permanent modifier from the system">{{part.value}}</span>
       {{/if}}
     </li>
+    {{/if}}
     {{/each}}
     {{else}}
     <li class="sw25-modifier-empty">No modifiers yet. Add a temporary modifier below.</li>

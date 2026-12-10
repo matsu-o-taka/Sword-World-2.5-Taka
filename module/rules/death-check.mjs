@@ -1,12 +1,15 @@
 import { abilityBonus } from "./weapon-damage.mjs";
+import { sw25EffectModifier } from "../effects/effective-values.mjs";
 
 export const deathCheckTarget = hp => Math.abs(Number(hp) || 0);
 
+// The Death Check is a Skill Check (CR I pp. 110/116), so the prepared
+// ledger's `skill.all` entry (e.g. Freeze's -4, CR III p. 166) joins it.
 export function deathCheckModifier(actor) {
   const adventurerLevel = [...(actor?.items || [])]
     .filter(item => item.type === "class")
     .reduce((highest, item) => Math.max(highest, Number(item.system.level ?? 0)), 0);
-  return adventurerLevel + abilityBonus(actor?.system, "vitality");
+  return adventurerLevel + abilityBonus(actor?.system, "vitality") + sw25EffectModifier(actor, "skill.all");
 }
 
 export function deathCheckOutcome(total, target, diceResults = []) {

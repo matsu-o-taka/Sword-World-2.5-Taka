@@ -70,6 +70,7 @@ import {
 import {
   getInstantXSpellData,
   getInstantXSpellIdentity,
+  getPersistentSpellData,
   getSpellDuration,
   isExhaustiveSucking,
   isInstantXSpell,
@@ -80,16 +81,20 @@ import {
   resolveSw25CasterAnchor
 } from "./spell-effects.mjs";
 import { requestSw25EffectOperation } from "../effects/effect-relay.mjs";
+import { tokenVisualOverrideFlagsFor } from "../effects/token-visual-override.mjs";
 import {
   collectCancellationCandidates,
-  collectCancellationRemovalGroup,
   effectRecordedSuccessValue,
   isDispelMagicSpell,
-  isSharedSpaceEffect,
   resolveCancellationAttempt
 } from "../effects/effect-cancellation.mjs";
 import { SW25_EFFECT_SCOPES } from "../effects/effect-model.mjs";
-import { canonicalSpellName, getSpellResistance, spellDamageNature as spellDataNature } from "./spell-data.mjs";
+import { resolveSw25EffectTargetKey } from "../effects/targets.mjs";
+import { sw25ConditionApplicationsForSpell } from "./condition-applications.mjs";
+import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded } from "./spell-riders.mjs";
+import { transferHpButton } from "./spell-healing.mjs";
+import { canonicalSpellName, getSpellDurationData, getSpellResistance, spellDamageNature as spellDataNature } from "./spell-data.mjs";
+import { SKILL_DEFINITIONS } from "./skill-definitions.mjs";
 import {
   automaticFailureButton,
   criticalFailureHTML,
@@ -97,8 +102,9 @@ import {
   isNaturalDouble,
   naturalDiceTotal
 } from "./critical-failure.mjs";
-import { enabledModifiersTotal, normalizeModifier, signedValue } from "./roll-modifiers.mjs";
+import { effectModifierParts, enabledModifiersTotal, normalizeModifier, signedValue, sw25EffectSourcesSuffix, visibleBreakdownParts } from "./roll-modifiers.mjs";
 import { resolveMonsterRollMode } from "../combat/attack-resolution.mjs";
+import { resolveSw25BaseActor, sw25ActorFromToken } from "./actor-identity.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 
@@ -108,9 +114,9 @@ const warn = message => { if (typeof ui?.notifications?.warn === "function") ui.
 
 // ── Resistance field (CR1 pp. 167-169, magic data field ⑦) ─────────────────
 
-// Approved Resistance ids. `temporary` has NO implemented mechanical rule:
-// its RAW treatment is pending specification, so it never invents one (no
-// roll, no automatic effect creation — the card asks the GM to decide).
+// Approved Resistance ids. `temporary` resolves through the Neg machinery
+// (CR II p. 128 + CR I pp. 100/168): a SUCCESSFUL resistance clamps the
+// effect to 10 seconds (1 round) for that target instead of negating it.
 export const RESISTANCE_LABELS = {
   cant: "Can't",
   optional: "Optional",
@@ -231,18 +237,20 @@ export async function rollSpellcastingCheck({ actor, castingClass, magicPower = 
  * plain 2d6 (CR1 p. 159): every modifier — permanent or temporary — enters
  * the Success Value through the effective Magic Power, never the dice.
  * The composition mirrors spellDamageMagicPower (rules/spell-damage.mjs):
- * casting class level + Intelligence bonus + the prepared effect ledger's
- * combat.magicPower entry.
+ * casting class level + Intelligence bonus + a LOCKED "Effects" row holding
+ * the prepared effect ledger's skill.all + combat.magicPower entries — the
+ * Spellcasting check is a Skill Check (CR I pp. 106/116), so an all-checks
+ * rider like Freeze's -4 (CR III p. 166) enters the SV through the Magic
+ * Power, and the row can never be toggled off in the dialog.
  * @param {Actor} actor - Casting actor.
  * @param {Item} castingClass - The casting class Item.
- * @returns {Array<{label: string, value: number, enabled: boolean, temporary: boolean}>}
+ * @returns {Array<{label: string, value: number, enabled: boolean, temporary: boolean, locked?: boolean}>}
  */
 export function spellcastingMagicPowerParts(actor, castingClass) {
-  const effects = sw25EffectModifier(actor, "combat.magicPower");
   return [
     { label: `${castingClass?.name ?? "Class"} level`, value: Number(castingClass?.system?.level ?? 0), enabled: true, temporary: false },
     { label: "Intelligence bonus", value: abilityBonus(actor?.system, "intelligence"), enabled: true, temporary: false },
-    { label: "Effects", value: Number(effects) || 0, enabled: Number(effects) !== 0, temporary: false }
+    ...effectModifierParts(actor, ["skill.all", "combat.magicPower"])
   ];
 }
 
@@ -257,8 +265,10 @@ export function casterValueExceeds(casterSuccessValue, targetSuccessValue) {
 /**
  * Effective Willpower of a character target: highest class level (the sheet's
  * Adventurer Level basis) + Spirit bonus + the prepared effect ledger's
- * resistance.willpower entry. Mirrors the sheet's calculation
- * (willpowerBase + ledger) so sheets and resistance flow never differ.
+ * resistance.willpower entry. Willpower is a Skill Check (CR I pp. 110/116),
+ * so the ledger's `skill.all` entry (e.g. Freeze's -4, CR III p. 166) joins
+ * too. Mirrors the sheet's calculation so sheets and resistance flow never
+ * differ.
  * @param {Actor} actor - Character actor.
  * @returns {number}
  */
@@ -266,14 +276,17 @@ export function characterWillpower(actor) {
   const level = [...(actor?.items || [])]
     .filter(item => item.type === "class")
     .reduce((highest, item) => Math.max(highest, Number(item.system?.level ?? 0)), 0);
-  return level + abilityBonus(actor?.system, "spirit") + sw25EffectModifier(actor, "resistance.willpower");
+  return level + abilityBonus(actor?.system, "spirit")
+    + sw25EffectModifier(actor, "resistance.willpower")
+    + sw25EffectModifier(actor, "skill.all");
 }
 
 /**
  * Effective Fortitude of a character target: highest class level + Vitality
- * bonus + the prepared effect ledger's resistance.fortitude entry. This
- * mirrors the sheet calculation exactly, as characterWillpower does for
- * Spirit and Willpower.
+ * bonus + the prepared effect ledger's resistance.fortitude entry. Fortitude
+ * is a Skill Check (CR I pp. 110/116), so the ledger's `skill.all` entry
+ * (e.g. Freeze's -4, CR III p. 166) joins too. This mirrors the sheet
+ * calculation exactly, as characterWillpower does for Spirit and Willpower.
  * @param {Actor} actor - Character actor.
  * @returns {number}
  */
@@ -281,7 +294,9 @@ export function characterFortitude(actor) {
   const level = [...(actor?.items || [])]
     .filter(item => item.type === "class")
     .reduce((highest, item) => Math.max(highest, Number(item.system?.level ?? 0)), 0);
-  return level + abilityBonus(actor?.system, "vitality") + sw25EffectModifier(actor, "resistance.fortitude");
+  return level + abilityBonus(actor?.system, "vitality")
+    + sw25EffectModifier(actor, "resistance.fortitude")
+    + sw25EffectModifier(actor, "skill.all");
 }
 
 /**
@@ -304,13 +319,19 @@ export function parseMonsterResistance(value) {
 
 /**
  * Resolve ONE target's resistance. This is the ONLY place where resistance
- * types, difficulties and rolls are interpreted; the effect engine only ever
- * receives the resulting `resisted` boolean.
+ * types, difficulties and rolls are interpreted; the effect layer receives
+ * the resulting `resisted` boolean plus the consequence flags it needs to
+ * apply (`temporaryResisted`, and the Half pair `halfDamage`/`effectsNullified`).
  *
  * Inputs per type (CR1 pp. 167-169):
  *   - cant / none / unknown: no resistance roll exists; never resisted.
- *   - temporary: pending RAW specification — no roll is invented; the outcome
- *     is `pending` and blocks automatic effect creation (the GM decides).
+ *   - temporary: resolves through the SAME SV-comparison machinery as neg
+ *     (CR II p. 128 does not restate the check; the Neg machinery at
+ *     CR I pp. 100/168 supplies it — recorded interpretation). A SUCCESSFUL
+ *     resistance never negates the spell: the effect still applies, clamped
+ *     to 10 seconds (1 round) (CR II p. 128) — the outcome carries
+ *     `temporaryResisted: true` while `resisted` stays false. A failed
+ *     resistance applies the full duration.
  *   - optional: `decision` is the target's will to resist; a resisting
  *     target AUTOMATICALLY succeeds (the spell does not affect them).
  *   - neg / half: the caster's SV is compared with the target's resistance:
@@ -334,7 +355,7 @@ export function parseMonsterResistance(value) {
  * @param {number|null} [input.passiveDifficulty] - Monster passive Y.
  * @param {boolean|null} [input.decision] - Optional resistance decision
  *   (true = the target wants to resist).
- * @returns {{type: string|null, resisted: boolean, pending: boolean,
+ * @returns {{type: string|null, resisted: boolean, temporaryResisted: boolean,
  *   automaticFailure: boolean, automaticSuccess: boolean, targetTotal: number|null,
  *   passiveDifficulty: number|null, halfDamage: boolean, effectsNullified: boolean,
  *   resistedReason: string}}
@@ -343,7 +364,7 @@ export function resolveTargetResistance({ type, successValue = 0, roll = null, p
   const outcome = {
     type: type ?? null,
     resisted: false,
-    pending: false,
+    temporaryResisted: false,
     automaticFailure: false,
     automaticSuccess: false,
     targetTotal: null,
@@ -359,19 +380,15 @@ export function resolveTargetResistance({ type, successValue = 0, roll = null, p
     outcome.resistedReason = outcome.resisted ? "The target rejected the spell (automatic resistance success)." : "The target accepted the spell.";
     return outcome;
   }
-  if (type === "temporary") {
-    outcome.pending = true;
-    outcome.resistedReason = "Resistance: Temporary — its RAW treatment is pending specification; no roll was made.";
-    return outcome;
-  }
-  if (type !== "neg" && type !== "half") {
+  if (type !== "neg" && type !== "half" && type !== "temporary") {
     // cant / none / unrecognized: no resistance roll exists.
     outcome.resistedReason = type === "none"
       ? "The spell is applied to an object or a point in space; it cannot be resisted."
       : "The spell cannot be resisted.";
     return outcome;
   }
-  // neg / half: Success Value comparison against the target's resistance.
+  // neg / half / temporary: Success Value comparison against the target's
+  // resistance.
   if (passiveDifficulty !== null && passiveDifficulty !== undefined) {
     const difficulty = Number(passiveDifficulty);
     outcome.passiveDifficulty = difficulty;
@@ -379,12 +396,12 @@ export function resolveTargetResistance({ type, successValue = 0, roll = null, p
     outcome.resistedReason = outcome.resisted
       ? `Passive difficulty ${difficulty} is not exceeded by SV ${successValue}.`
       : `SV ${successValue} exceeds the passive difficulty ${difficulty}.`;
-    return finalizeHalf(outcome, type);
+    return finalizeOutcome(outcome, type);
   }
   if (!roll) {
     outcome.resistedReason = "No resistance roll was provided; the target resists.";
     outcome.resisted = true;
-    return finalizeHalf(outcome, type);
+    return finalizeOutcome(outcome, type);
   }
   const automaticFailure = isCriticalFailure(roll);
   const automaticSuccess = !automaticFailure && isNaturalDouble(roll, 6);
@@ -398,18 +415,18 @@ export function resolveTargetResistance({ type, successValue = 0, roll = null, p
   if (automaticFailure) {
     outcome.resisted = false;
     outcome.resistedReason = "The resistance roll is an automatic failure (natural double 1); the spell takes effect.";
-    return finalizeHalf(outcome, type);
+    return finalizeOutcome(outcome, type);
   }
   if (automaticSuccess) {
     outcome.resisted = true;
     outcome.resistedReason = "The resistance roll is an automatic success (natural double 6); the spell does not take effect.";
-    return finalizeHalf(outcome, type);
+    return finalizeOutcome(outcome, type);
   }
   outcome.resisted = !casterValueExceeds(successValue, targetTotal);
   outcome.resistedReason = outcome.resisted
     ? `Resistance total ${targetTotal} is not exceeded by SV ${successValue} (ties resist).`
     : `SV ${successValue} exceeds the resistance total ${targetTotal}.`;
-  return finalizeHalf(outcome, type);
+  return finalizeOutcome(outcome, type);
 }
 
 // Half-specific consequences of a resisted outcome (CR1 p. 170): the damage
@@ -423,10 +440,38 @@ function finalizeHalf(outcome, type) {
   return outcome;
 }
 
+// Phase 3b (CR II p. 128): a SUCCESSFUL Temporary resistance does not negate
+// the spell — the effect still applies, clamped to 10 seconds (1 round).
+// `resisted` keeps its "no effect at all" meaning, so every existing
+// `!result.resisted` eligibility filter keeps working and the clamp rides on
+// the distinct flag, exactly like the Half flags travel on the outcome
+// (CR I p. 170 precedent). The resistedReason is overwritten here for
+// temporary: the resistance outcome text ("the spell does not take effect")
+// is wrong once the 1-round clamp applies.
+function finalizeTemporary(outcome, type) {
+  if (type === "temporary" && outcome.resisted) {
+    outcome.temporaryResisted = true;
+    outcome.resisted = false;
+    outcome.resistedReason = "resisted (Temporary): the effect applies for 10 seconds (1 round) (CR II p. 128).";
+  }
+  return outcome;
+}
+
+function finalizeOutcome(outcome, type) {
+  finalizeHalf(outcome, type);
+  finalizeTemporary(outcome, type);
+  return outcome;
+}
+
 // ── Target collection and dialogs ──────────────────────────────────────────
 
 function castTargetsFromTokens() {
-  return [...(game?.user?.targets ?? [])].map(token => token.actor).filter(Boolean);
+  // Unlinked tokens expose a synthetic (ephemeral) actor via token.actor; the
+  // sw25Effect system always works on the persistent base Actor (spec
+  // 2026-11-27-unlinked-token-effects-design.md), so every targeted token is
+  // canonicalized here — resistance targets, effect owners and Dispel owners
+  // all flow from this list.
+  return [...(game?.user?.targets ?? [])].map(token => sw25ActorFromToken(token)).filter(Boolean);
 }
 
 // Default Optional dialog (foundry.applications.api.DialogV2): each target
@@ -451,8 +496,98 @@ async function defaultAskOptional(target, spell) {
 }
 
 const DEFAULT_DIALOGS = {
-  askOptional: defaultAskOptional
+  askOptional: defaultAskOptional,
+  selectSingleTarget: defaultSelectSingleTarget,
+  selectEffectChoice: defaultSelectEffectChoice
 };
+
+// Target labels that name exactly ONE creature/object (spell-data.mjs
+// parseSpellTarget). A selection of several tokens is never silently widened
+// to all of them: the caster declares which one is meant.
+const SINGLE_CREATURE_TARGETS = new Set(["character", "character-x", "entire-character", "object", "touch"]);
+
+// Default single-target pick (DialogV2.wait per the official v14 docs: it
+// resolves to the button's callback return value, or to null when the dialog
+// is dismissed; the callback reads the checked radio through
+// `button.form.elements.<name>.value`, per the documented example).
+async function defaultSelectSingleTarget({ spell, candidates }) {
+  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  if (typeof DialogV2?.wait !== "function") {
+    ui.notifications.warn(`${spell.name} targets one character; the first selected token is used.`);
+    return candidates[0];
+  }
+  const options = candidates.map((actor, index) =>
+    `<label class="checkbox"><input type="radio" name="target" value="${index}"${index === 0 ? " checked" : ""}> ${escape(actor.name)}</label>`
+  ).join("");
+  const chosen = await DialogV2.wait({
+    window: { title: `${spell.name} — Choose one target` },
+    modal: true,
+    content: `<p><strong>${escape(spell.name)}</strong> affects one character, but several tokens are selected. Choose which one it targets.</p><form><div class="form-group form-fields">${options}</div></form>`,
+    buttons: [
+      { action: "choose", label: "Cast", default: true, callback: (_event, button) => button.form.elements.target.value },
+      { action: "cancel", label: "Cancel" }
+    ]
+  });
+  // Dismissed (null), the Cancel button (no callback → its action id
+  // "cancel"), or any value that is not a radio index: all mean "no target
+  // chosen". Number("") === 0 would otherwise silently pick the first token.
+  if (typeof chosen !== "string" || !/^\d+$/.test(chosen)) return null;
+  return candidates[Number(chosen)] ?? null;
+}
+
+// Default cast-time rider choice (DialogV2.wait per the official v14 docs,
+// same pattern as defaultSelectSingleTarget): the caster picks ONE of the
+// spell's registered `choices` alternatives (Petrovenom — Monstrous Lore
+// p. 22: Dexterity OR Agility; Paralyze — CR I p. 221: Accuracy OR Evasion).
+// Dismissing the dialog or an invalid answer means "no choice": the caller
+// then skips the persistent component of this cast rather than inventing a
+// pick. Number("") === 0 would otherwise silently pick the first
+// alternative.
+async function defaultSelectEffectChoice({ spell, alternatives }) {
+  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  if (typeof DialogV2?.wait !== "function") {
+    warn(`${spell.name} requires a rider choice, but no dialog is available; its persistent component is skipped.`);
+    return null;
+  }
+  const options = alternatives.map((changes, index) => {
+    const label = changes.map(change => {
+      const target = resolveSw25EffectTargetKey(change.key)?.target;
+      return `${target?.label ?? change.key} ${signedValue(change.value)}`;
+    }).join(", ");
+    return `<label class="checkbox"><input type="radio" name="choice" value="${index}"${index === 0 ? " checked" : ""}> ${escape(label)}</label>`;
+  }).join("");
+  const chosen = await DialogV2.wait({
+    window: { title: `${spell.name} — Choose the effect` },
+    modal: true,
+    content: `<p><strong>${escape(spell.name)}</strong> applies one of the following to every affected target. Choose which:</p><form><div class="form-group form-fields">${options}</div></form>`,
+    buttons: [
+      { action: "choose", label: "Cast", default: true, callback: (_event, button) => button.form.elements.choice.value },
+      { action: "cancel", label: "Cancel" }
+    ]
+  });
+  if (typeof chosen !== "string" || !/^\d+$/.test(chosen)) return null;
+  return alternatives[Number(chosen)] ?? null;
+}
+
+// Pre-cost target declaration for the cast flows. `targets: null` means "no
+// opinion, use the existing target resolution"; a cancelled pick aborts the
+// cast with no side effects (the declaration precedes the MP cost).
+async function declareSingleTarget({ actor, spell, dialogs }) {
+  if (isDoubleStomp(spell) || regenerationSpellData(spell)) return { targets: null };
+  const target = spell?.system?.target;
+  if (target === "caster") return { targets: [actor] };
+  if (typeof target !== "string" || !SINGLE_CREATURE_TARGETS.has(target)) return { targets: null };
+  const selectedTokens = castTargetsFromTokens();
+  if (selectedTokens.length <= 1) return { targets: null };
+  // Several tokens may belong to the SAME actor: one actor is one candidate,
+  // and it is that one actor the spell affects (no pick needed).
+  const selected = [...new Set(selectedTokens)];
+  if (selected.length === 1) return { targets: [selected[0]] };
+  const selectSingleTarget = dialogs.selectSingleTarget || DEFAULT_DIALOGS.selectSingleTarget;
+  const chosen = await selectSingleTarget({ spell, candidates: selected });
+  if (!chosen) return { cancelled: true };
+  return { targets: [chosen] };
+}
 
 /**
  * Resolve the resistance of EVERY target of one cast. The caster's
@@ -468,7 +603,7 @@ const DEFAULT_DIALOGS = {
  *   Monster defense needs no dialog: each monster's activeCombatRolls
  *   configuration is resolved through the shared combat mode resolver.
  * @returns {Promise<Array<{target: Actor, type: string|null, resisted: boolean,
- *   pending: boolean, automaticFailure: boolean, automaticSuccess: boolean,
+ *   temporaryResisted: boolean, automaticFailure: boolean, automaticSuccess: boolean,
  *   targetTotal: number|null, halfDamage: boolean, effectsNullified: boolean,
  *   summary: string}>>}
  */
@@ -478,23 +613,44 @@ export async function resolveCastTargets({ caster, spell, resistanceType, succes
   // preserves the established Willpower default; true selects Fortitude.
   const defenseKey = spell?.system?.usesFortitude === true ? "fortitude" : "willpower";
   const defenseCharacteristic = defenseKey === "fortitude" ? "Fortitude" : "Willpower";
+  // Phase 3 (M02): the reviewed binding's creature gate excludes targets of
+  // an excluded type from the spell's effect entirely — before any
+  // resistance resolution (an excluded creature is unaffected, not
+  // "resisted"; CR II p. 176 "has no effect on"). The express allowance
+  // (allowedTypes, CR III p. 139) wins over the exclusion.
+  const creatureGate = sw25SpellCreatureGate(spell?.name);
   const results = [];
   for (const target of targets) {
     if (!target) continue;
+    if (sw25TargetIsExcluded(target, creatureGate)) {
+      results.push({
+        target,
+        excluded: true,
+        resisted: false,
+        temporaryResisted: false,
+        resistedReason: "excluded creature type",
+        statusClass: "sw25-resistance-excluded",
+        summary: `${escape(target.name)} is unaffected — excluded creature type`
+      });
+      continue;
+    }
     if (resistanceType === "optional") {
       const wantsResist = await askOptional(target, spell);
       const outcome = resolveTargetResistance({ type: resistanceType, decision: wantsResist });
       results.push({ target, ...outcome, summary: optionalSummary(target, outcome) });
       continue;
     }
-    if (resistanceType !== "neg" && resistanceType !== "half") {
+    if (resistanceType !== "neg" && resistanceType !== "half" && resistanceType !== "temporary") {
       const outcome = resolveTargetResistance({ type: resistanceType, successValue });
       results.push({ target, ...outcome, summary: plainSummary(target, outcome, resistanceType) });
       continue;
     }
-    // neg / half: the target's own resistance. Each monster uses its own
-    // activeCombatRolls configuration through the SAME resolver as combat.
-    // A missing configuration follows combat's established passive default.
+    // neg / half / temporary: the target's own resistance. Each monster uses
+    // its own activeCombatRolls configuration through the SAME resolver as
+    // combat. A missing configuration follows combat's established passive
+    // default. (Temporary resolves through the same machinery: a SUCCESSFUL
+    // resistance comes back as `temporaryResisted` — the effect still applies
+    // for 1 round, CR II p. 128.)
     if (target.type === "monster") {
       const mode = resolveMonsterRollMode(undefined, target);
       const parsed = parseMonsterResistance(target.system?.[defenseKey]);
@@ -505,7 +661,9 @@ export async function resolveCastTargets({ caster, spell, resistanceType, succes
       }
       // Existing resistance-data fallback: when no passive Y is available,
       // the active X roll remains the only usable resistance resolution.
-      const modifier = parsed?.active ?? 0;
+      // Resistance is a Skill Check (CR I pp. 100/110/116), so the ledger's
+      // `skill.all` entry (e.g. Freeze's -4, CR III p. 166) joins the roll.
+      const modifier = (parsed?.active ?? 0) + sw25EffectModifier(target, "skill.all");
       const roll = await new Roll(`2d6 + ${modifier}`).evaluate();
       const outcome = resolveTargetResistance({ type: resistanceType, successValue, roll });
       await roll.toMessage({
@@ -532,15 +690,18 @@ export async function resolveCastTargets({ caster, spell, resistanceType, succes
 // the fixed difficulty used. The characteristic is supplied by the branch
 // that performed the resolution, never inferred from the spell's metadata.
 function targetResolutionSummary(target, outcome, resistanceType, defenseCharacteristic = null) {
-  if (outcome.pending) {
-    return `<strong>${escape(target.name)}:</strong> resistance pending (GM decides).`;
-  }
   const defenseValue = outcome.passiveDifficulty ?? outcome.targetTotal;
   const defense = defenseCharacteristic && defenseValue !== null && defenseValue !== undefined
     ? ` (${escape(defenseCharacteristic)} ${escape(defenseValue)})`
     : "";
-  const result = outcome.resisted ? "resisted" : "affected";
+  // Phase 3b: THREE outcomes — "affected" (full effect), "resisted" (no
+  // effect at all) and "resisted (Temporary)" (the resistance succeeded, yet
+  // the spell still applies for 10 seconds / 1 round, CR II p. 128).
+  const result = outcome.temporaryResisted ? "resisted (Temporary)" : outcome.resisted ? "resisted" : "affected";
   const consequences = [];
+  if (outcome.temporaryResisted) {
+    consequences.push("The effect applies for 10 seconds (1 round).");
+  }
   if (outcome.halfDamage) {
     consequences.push("The target takes half damage.");
   } else if (!outcome.resisted && resistanceType === "half") {
@@ -674,33 +835,6 @@ export async function declareDispelCancellation({ targets, dialogs = {} } = {}) 
   return { cancelled: false, selection };
 }
 
-/**
- * Fallback of CR I p. 167 when the effect's original Success Value was not
- * recorded: the value is determined AGAIN at cancellation time. The GM enters
- * the re-determined value; an empty/invalid answer removes nothing (the value
- * is never silently replaced by 0).
- */
-async function defaultRecoverCancellationSuccessValue({ target, effect }) {
-  const DialogV2 = foundry?.applications?.api?.DialogV2;
-  if (typeof DialogV2?.wait !== "function") return null;
-  return DialogV2.wait({
-    window: { title: "Dispel Magic — Success Value not recorded" },
-    modal: true,
-    content: `<p>The original Success Value of <strong>${escape(cancellationEffectName(effect))}</strong> (${escape(target?.name ?? "Target")}) was not recorded. Determine it again now (CR I p. 167) and enter the result. Without a value, nothing is removed.</p><p><label>Re-determined Success Value <input type="number" name="successValue" min="0" step="1" value="0"></label></p>`,
-    buttons: [
-      {
-        action: "submit",
-        label: "Use this Success Value",
-        callback: (_event, button) => {
-          const value = Number(button?.form?.elements?.successValue?.value);
-          return Number.isInteger(value) && value >= 0 ? value : null;
-        }
-      },
-      { action: "none", label: "Do not remove", callback: () => null }
-    ]
-  });
-}
-
 function cancellationStatusLine(target, effectName, text, { cancelled = false, pending = false, ineligible = true } = {}) {
   const statusClass = pending
     ? "sw25-resistance-pending"
@@ -726,35 +860,19 @@ function cancellationStatusLine(target, effectName, text, { cancelled = false, p
 }
 
 /**
- * Remove the representations of the declared effect through the
- * GM-authoritative EffectService path. A `/Space` casting removes every
- * representation of the same `castId`; anything else removes exactly one.
- */
-async function removeCancellationMembers(members) {
-  const removed = [];
-  const failures = [];
-  for (const member of members) {
-    const removal = await requestSw25EffectOperation("remove", { actorUuid: member.target.uuid, effectId: member.effect.id });
-    if (removal?.ok === true) removed.push(member);
-    else failures.push({ member, removal });
-  }
-  return { removed, failures };
-}
-
-/** Owners scanned for a `/Space` casting: every Actor, not only the targets. */
-function cancellationRemovalOwners(owners, shared) {
-  if (!shared) return owners;
-  const worldActors = [...(game?.actors ?? [])];
-  return worldActors.length ? worldActors : owners;
-}
-
-/**
  * Resolve a Dispel Magic cast against the DECLARED effect of the selected
  * effect owners. Ineligible effects are reported and NEVER compared; the
- * declaration is re-validated against the current documents, the stored SV is
- * compared strictly (re-determined first when it was never recorded), and
- * only a beaten effect is removed through the GM-authoritative EffectService
- * `remove` operation.
+ * declaration is re-validated against the current documents, and the final
+ * verdict is the GM-authoritative relay `cancel` ack (E5-1 architecture): a
+ * RECORDED Success Value is compared locally only to avoid a round trip when
+ * the attempt already resists, an UNRECORDED one is determined by the GM at
+ * authorization time (CR I p. 167 — the requester never transports a value),
+ * and only a beaten effect is removed through the EffectService `cancel`
+ * operation.
+ *
+ * A cast with NO selected owner produces NO result lines at all: the cast is
+ * resolved and its cost paid, and the card carries no verdict (always-cast
+ * principle, 2026-12-07) — the GM manages the outcome.
  *
  * @param {object} input
  * @param {Actor[]} input.targets - Effect owners (selected tokens).
@@ -762,32 +880,18 @@ function cancellationRemovalOwners(owners, shared) {
  * @param {boolean} [input.automaticSuccess=false] - Natural double 6.
  * @param {{actorUuid: string, effectId: string}|null} [input.declared] - The
  *   effect declared BEFORE the roll; null removes nothing.
- * @param {object} [input.dialogs] - `recoverSuccessValue({target, effect})`
- *   override for the unrecorded-SV fallback (CR I p. 167).
+ * @param {Actor} [input.caster] - The casting actor (owner of the relay
+ *   request; its UUID authorizes the cancellation).
+ * @param {object} [input.dialogs] - Reserved for dialog overrides.
  * @returns {Promise<Array<object>>} Presentation results for the cast card.
  */
-export async function resolveDispelCancellation({ targets, successValue, automaticSuccess = false, declared = null, dialogs = {} } = {}) {
-  const results = [];
+export async function resolveDispelCancellation({ targets, successValue, automaticSuccess = false, declared = null, caster = null, dialogs = {} } = {}) {
   const owners = (targets ?? []).filter(Boolean);
-  if (!owners.length) {
-    results.push({
-      target: null,
-      cancellation: true,
-      cancellationEligible: false,
-      countsForOutcome: false,
-      selected: false,
-      cancelled: false,
-      resisted: false,
-      pending: false,
-      automaticFailure: false,
-      automaticSuccess: false,
-      halfDamage: false,
-      effectsNullified: false,
-      statusClass: "sw25-resistance-pending",
-      summary: "<strong>Dispel Magic:</strong> no effect owner was targeted; no effect was removed. Select the token carrying the effect."
-    });
-    return results;
-  }
+  // Always-cast principle (2026-12-07): without a selected owner the cast is
+  // resolved and its cost paid — the card carries NO cancellation context and
+  // NO verdict; the GM manages any outcome.
+  if (!owners.length) return [];
+  const results = [];
 
   // Eligibility first: ineligible effects are reported and never compared.
   const { eligible, ineligible, emptyOwners } = collectDispelCandidates(owners);
@@ -832,54 +936,72 @@ export async function resolveDispelCancellation({ targets, successValue, automat
     return results;
   }
 
-  // CR I p. 167 fallback: an unrecorded original SV is determined again at
-  // cancellation time. It is never silently replaced by 0.
-  let reDetermined = null;
-  if (automaticSuccess !== true && effectRecordedSuccessValue(chosen.effect.system) === null) {
-    const recover = dialogs.recoverSuccessValue || defaultRecoverCancellationSuccessValue;
-    reDetermined = await recover({ target: chosen.target, effect: chosen.effect, mechanism: "dispel" });
-    if (!Number.isInteger(reDetermined) || reDetermined < 0) {
-      results.push(cancellationStatusLine(
-        chosen.target,
-        cancellationEffectName(chosen.effect),
-        "its original Success Value is not recorded and no re-determined value was provided (CR I p. 167). It was NOT treated as 0; nothing was removed.",
-        { pending: true, ineligible: false }
-      ));
+  // Success Value authority (CR I p. 167): a RECORDED SV is compared locally —
+  // the local comparison only avoids a round trip when it already resists. An
+  // UNRECORDED SV is determined AGAIN by the GM at authorization time: the
+  // requester never proposes it, so the request goes straight to the relay
+  // without a transported value.
+  const recorded = effectRecordedSuccessValue(chosen.effect.system);
+  let attempt = null;
+  if (automaticSuccess || recorded !== null) {
+    attempt = resolveCancellationAttempt({
+      mechanism: "dispel",
+      attemptSuccessValue: successValue,
+      system: chosen.effect.system,
+      automaticSuccess
+    });
+    if (!attempt.cancelled) {
+      results.push({
+        ...cancellationStatusLine(chosen.target, cancellationEffectName(chosen.effect), escape(attempt.reason), { pending: true, ineligible: false }),
+        cancellationEligible: true,
+        countsForOutcome: true,
+        selected: true,
+        cancelled: false,
+        resisted: true,
+        attemptSuccessValue: Number(successValue),
+        effectSuccessValue: attempt.effectSuccessValue,
+        automaticSuccess: attempt.automaticSuccess,
+        automaticFailure: false
+      });
       reportUntargeted(chosen);
       return results;
     }
   }
 
-  const attempt = resolveCancellationAttempt({
+  // The relay's `cancel` operation is the authoritative resolution: the GM
+  // revalidates eligibility, recovers an unrecorded SV itself (CR I p. 167)
+  // and owns the removal. The ack decides the card line.
+  const outcome = await requestSw25EffectOperation("cancel", {
+    actorUuid: chosen.target.uuid,
+    effectId: chosen.effect.id,
+    casterUuid: caster?.uuid ?? null,
     mechanism: "dispel",
-    attemptSuccessValue: successValue,
-    system: chosen.effect.system,
-    automaticSuccess,
-    effectSuccessValue: reDetermined ?? undefined
+    attemptSuccessValue: Number(successValue),
+    automaticSuccess
   });
   let cancelled = false;
-  let removalNote = "";
-  if (attempt.cancelled) {
-    const shared = isSharedSpaceEffect(chosen.effect.system);
-    const group = collectCancellationRemovalGroup(chosen, cancellationRemovalOwners(owners, shared));
-    const { removed, failures } = await removeCancellationMembers(group.members);
-    cancelled = failures.length === 0 && removed.length > 0;
-    if (failures.length) {
-      removalNote = group.members.length === 1
-        ? ` The removal failed (${escape(failures[0].removal?.code ?? failures[0].removal?.error ?? "unknown error")}).`
-        : ` The removal failed (${failures.map(failure => `${escape(failure.member.target?.name ?? "Target")}: ${escape(failure.removal?.code ?? failure.removal?.error ?? "unknown error")}`).join("; ")}).`;
+  let note = "";
+  let text;
+  if (outcome?.ok === true && outcome.code === "cancelled") {
+    cancelled = true;
+    text = typeof outcome.reason === "string" && outcome.reason ? outcome.reason : (attempt?.reason ?? "the effect is cancelled.");
+    if (Number(outcome.removedCount ?? 1) > 1) {
+      note = ` The /Space spell is one effect for the whole area: its ${Number(outcome.removedCount)} representations were removed (CR I p. 167).`;
     }
-    if (group.incomplete) {
-      removalNote += " Only the declared representation could be identified: the casting has no recorded castId, so the other /Space representations were NOT removed.";
-    } else if (shared && removed.length > 1) {
-      removalNote += ` The /Space spell is one effect for the whole area: its ${removed.length} representations were removed (CR I p. 167).`;
-    }
+  } else if (outcome?.ok === true && outcome.code === "resisted") {
+    text = typeof outcome.reason === "string" && outcome.reason ? outcome.reason : "the effect was not cancelled.";
+  } else if (outcome?.ok === false && outcome.code === "missing-success-value") {
+    text = "its original Success Value is not recorded; the GM must determine it (CR I p. 167). Nothing was removed.";
+  } else {
+    // A rejected authorization or a failed authoritative removal is reported
+    // and never presented as a cancellation.
+    text = `The removal failed (${escape(String(outcome?.code ?? "unknown"))}).`;
   }
   results.push({
     ...cancellationStatusLine(
       chosen.target,
       cancellationEffectName(chosen.effect),
-      `${escape(attempt.reason)}${removalNote}`,
+      `${text}${note}`,
       { cancelled }
     ),
     cancellationEligible: true,
@@ -888,8 +1010,8 @@ export async function resolveDispelCancellation({ targets, successValue, automat
     cancelled,
     resisted: !cancelled,
     attemptSuccessValue: Number(successValue),
-    effectSuccessValue: attempt.effectSuccessValue,
-    automaticSuccess: attempt.automaticSuccess,
+    effectSuccessValue: outcome?.effectSuccessValue ?? attempt?.effectSuccessValue,
+    automaticSuccess: attempt?.automaticSuccess === true,
     automaticFailure: false
   });
   reportUntargeted(chosen);
@@ -976,6 +1098,26 @@ function spellCastEffectScope(spell) {
  *   (SW25_SUCCESS_VALUE_SOURCES), supplied by the cast flow.
  * @param {string|null} [context.castId] - Identity of THIS casting, shared by
  *   every representation the cast creates (T6.1/DEC-8).
+ * @param {Array<{key: string, type?: string, value: *}>} [context.changes] -
+ *   Explicit rider changes for THIS application (a resolved cast-time choice,
+ *   Task 3); copied, and overrides the registry entry when present.
+ * @param {string[]} [context.conditions] - Explicit applied conditions of the
+ *   closed M05 vocabulary (Phase 1, M05); when absent the curated
+ *   spell -> condition table supplies them. ONE EFFECT = ONE CONDITION: the
+ *   EffectService creates one effect document per condition from ONE
+ *   application payload (one stacking decision for the cast).
+ * @param {object} [context.durationOverride] - Per-target duration clamp
+ *   (Phase 3b, CR II p. 128): replaces the spell's own duration data for THIS
+ *   application only (`{ durationScale: "rounds", initialDuration: 1,
+ *   remainingDuration: 1 }` from createCastEffects). In combat the override
+ *   rides the caster anchor; out of combat it keeps the authored 10-second
+ *   identity on the manual scale.
+ * @param {boolean} [context.timeExtensionImmune] - Metamagic/Time guard
+ *   (Phase 3b, CR II p. 128): true when the outcome was `temporaryResisted`,
+ *   or for a spell whose own text declares the immunity (CR II p. 148
+ *   precedent — populated by Phase 11's curated data). Stored on the effect;
+ *   the future metamagic engine (Phase 11, M29) refuses any extension when
+ *   set. No metamagic engine exists yet.
  * @returns {Promise<void>}
  */
 export async function applyInstantXPersistentEffect(actor, context = {}) {
@@ -988,8 +1130,8 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
   if (!spell && typeof fromUuid === "function") {
     try { spell = await fromUuid(spellUuid); } catch { spell = null; }
   }
-  if (!spell || !isInstantXSpell(spell)) return;
-  const spellData = getInstantXSpellData(spell);
+  if (!spell || !hasCastPersistentComponent(spell)) return;
+  const spellData = getPersistentSpellData(spell);
   if (!spellData) {
     console.warn(`sw25-taka: the persistent component of "${spell.name}" was NOT created: its Duration ("${getSpellDuration(spell)}") has no parseable persistent part.`);
     return;
@@ -1018,7 +1160,25 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
   // not created (D4 skip preserved).
   let durationAnchor = null;
   let scaleData = spellData;
-  if (spellData.durationScale === "rounds" || spellData.durationScale === "turns") {
+  if (context.durationOverride && typeof context.durationOverride === "object") {
+    // Phase 3b (CR II p. 128): a temporary-resisted target clamps THIS
+    // application to exactly 1 round. A rounds/turns override rides the caster
+    // anchor like any counted-rounds duration; out of combat (or any manual
+    // override) it keeps its authored 10-second identity on the manual scale
+    // (no counters invented, same fallback philosophy as Phase 2). The
+    // anchor is resolved only for combat scales so a manual override never
+    // carries an anchor. The spell's base duration data is never touched.
+    const overrideScale = context.durationOverride.durationScale;
+    const overrideAnchor = overrideScale === "rounds" || overrideScale === "turns"
+      ? resolveSw25CasterAnchor(casterUuid)
+      : null;
+    if (overrideAnchor) {
+      durationAnchor = overrideAnchor;
+      scaleData = context.durationOverride;
+    } else {
+      scaleData = { durationScale: "other", initialDuration: null, remainingDuration: null, sourceDuration: { unit: "seconds", amount: 10 } };
+    }
+  } else if (spellData.durationScale === "rounds" || spellData.durationScale === "turns") {
     durationAnchor = resolveSw25CasterAnchor(casterUuid);
     if (!durationAnchor) {
       if (spellData.outOfCombat) {
@@ -1035,7 +1195,13 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
   const application = {
     family: identity.family,
     rank: identity.rank,
-    cast: { successValue },
+    cast: {
+      successValue,
+      // Phase 3b (CR II p. 128): the Metamagic/Time guard travels in the cast
+      // context; the EffectService stores it on the effect (Phase 11, M29
+      // reads it — no metamagic engine exists yet).
+      ...(context.timeExtensionImmune === true ? { timeExtensionImmune: true } : {})
+    },
     // T6.1/DEC-7: the SV provenance is transmitted by the cast flow (an
     // ordinary check, an automatic success whose +5 is already inside the SV,
     // or a no-check modality). It is never inferred from the numeric value.
@@ -1047,7 +1213,13 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
     // (`/Space`, `/All`, `/Z`) for the forced-removal area rule.
     castId: typeof context.castId === "string" && context.castId.trim() !== "" ? context.castId.trim() : null,
     effectScope: spellCastEffectScope(spell),
-    changes: [],
+    // T5.7 rider support: spells registered in SPELL_EFFECT_CHANGES carry their
+    // mechanical modifiers as real `changes` on THIS SAME persistent effect —
+    // same castId, same duration, so Dispel/Wordbreak remove them together.
+    // An explicit context.changes (a resolved cast-time choice) wins.
+    changes: Array.isArray(context?.changes)
+      ? context.changes.map(change => ({ ...change }))
+      : spellEffectChangesFor(spell?.name),
     durationScale: scaleData.durationScale,
     initialDuration: scaleData.initialDuration,
     remainingDuration: scaleData.remainingDuration,
@@ -1067,12 +1239,31 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
     origin: spell.uuid ?? spellUuid,
     casterUUID: casterUuid,
     damageType: nature || attribute ? { nature, ...(attribute ? { attribute } : {}) } : null,
+    // Phase 1 (M05): a curated spell applies its conditions through THIS
+    // application payload. ONE EFFECT = ONE CONDITION: the EffectService
+    // creates one effect document per condition, all sharing this
+    // application's identity, durations and cast id, and the stacking
+    // decision covers the whole cast (a recast replaces every condition of
+    // the previous cast together). `context.conditions` wins for an explicit
+    // caller; otherwise the curated table supplies the list. An empty list
+    // means the spell only modifies values.
+    conditions: Array.isArray(context.conditions)
+      ? [...context.conditions]
+      : sw25ConditionApplicationsForSpell(spell?.name),
     // EffectService boundary (DEC-R): the ONLY resistance information the
     // effect engine ever receives. The cast flow has already resolved every
     // resistance; a resisted target never gets here. The service accepts the
     // field for transport and ignores it — it never interprets resistance.
     resisted: false
   };
+  // Purely visual token override (2026-11-30, e.g. Pigeon Form): the
+  // persistent component doubles as the lifecycle anchor of the image swap.
+  // The ORIGINAL texture is captured ONCE here, from the actor's active token
+  // (or its prototypeToken), and stamped into the effect flags; later
+  // re-applications never overwrite it. `flags` is an approved relay field
+  // and EffectService persists it verbatim on the document.
+  const tokenOverrideFlags = tokenVisualOverrideFlagsFor(actor, spell?.name);
+  if (tokenOverrideFlags) application.flags = tokenOverrideFlags;
   const result = await requestSw25EffectOperation("apply", { actorUuid: actor.uuid, ...application });
   if (result && result.ok === false) {
     console.warn(`sw25-taka: the persistent component of "${spell.name}" was NOT created (${result.code}): ${result.error}`);
@@ -1080,13 +1271,16 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
 }
 
 // Immediate components are deliberately keyed by explicit spell identity:
-// spell descriptions are source text, not executable rules data. These two
+// spell descriptions are source text, not executable rules data. These
 // handlers are the initial coverage set (spell compendium sourceUrl):
 //   Chilling Breath — https://sw25.wikidot.com/spell:chilling-breath
 //   Healing Water   — https://sw25.wikidot.com/fspell:healing-water
+//   Immortal Image  — Abyss Breaker p. 24 (manual healing flow)
 //
 // Damage remains a manual Roll Damage action. Healing Water creates the water
 // at cast time; drinking it and rolling its healing remain a later action.
+// Immortal Image exposes a manual Roll Healing action: the card never applies
+// healing at cast time.
 const INSTANT_X_IMMEDIATE_HANDLERS = new Map([
   ["chilling breath", ({ target }) => ({
     kind: "manual-damage",
@@ -1095,6 +1289,11 @@ const INSTANT_X_IMMEDIATE_HANDLERS = new Map([
   })],
   ["healing water", ({ target }) => ({
     kind: "created-water",
+    targetUuid: target.uuid,
+    targetName: target.name
+  })],
+  ["immortal image", ({ target }) => ({
+    kind: "manual-healing",
     targetUuid: target.uuid,
     targetName: target.name
   })]
@@ -1133,6 +1332,170 @@ export function registerSw25InstantXImmediateHandler(spellName, handler) {
   };
 }
 
+// Persistent-component `changes` registry (T5.7, extended 2026-11-28): spells
+// whose rules attach mechanical modifiers to the persistent part of their
+// effect register them here. The entries ride the SAME sw25Effect the cast
+// already creates (same castId, same duration) — never a second effect that
+// could desync. Keys are canonical exactly like the immediate handlers
+// (⏩/△ stripped).
+//
+// Entry forms:
+//   - an ARRAY of changes: a static rider (Freeze — CR III p. 166: -4 on ALL
+//     Skill Checks for 10 seconds (1 round); in SW2.5 every check is a Skill
+//     Check, CR I pp. 116-118, so the wildcard destination `skill.all` is
+//     used);
+//   - `{ choices: [changes, ...] }`: mutually exclusive alternatives the
+//     caster picks once per cast (Petrovenom: Dexterity OR Agility; Paralyze:
+//     Accuracy OR Evasion);
+//   - an EMPTY array `[]`: a duration-only REMINDER marker. The persistent
+//     component is still created — it identifies the spell (family + origin)
+//     and carries its duration so the engine can expire it — but it carries
+//     no `changes`, so no attribute is modified (Abyss Corridor: corridor
+//     creation, movement and Shallow connection stay GM-managed, Abyss
+//     Breaker p. 25).
+//
+// Citations are the printed pages of the original Sword World 2.5 PDFs.
+// Documented exclusions (design spec 2026-11-27-spell-roll-penalty-riders):
+// the 2d6-table spells †Banish (CR I p. 231), ‡Fear (CR II p. 323) and
+// Insanity (CR II p. 180) — branch-dependent penalty AND duration, not a
+// static rider; conditional riders (Mitigate Fairy, ‡Resignation, Spirit
+// Domination, Hide in Nature, Imitating Shadow, Wire Anchor, Drive Away,
+// Nature's Reprisal, Nap); Banish-skill riders (Evil Contract, Mighty Daemon —
+// no Banish skill definition exists); riders that only exist in the text of
+// bare-Instant spells (Pessimism, Death Cloud, ...); and scan false positives
+// that REMOVE penalties (Smoke Bomb, ...).
+
+// CR I p. 114: an Action Check is every Skill Check except the Death,
+// Fortitude and Willpower checks. The union is the four combat roll keys
+// plus every defined skill check — never the `skill.all` wildcard (which also
+// covers the resistance checks).
+const ACTION_CHECK_COMBAT_KEYS = ["combat.accuracy", "combat.evasion", "combat.initiative", "combat.magicPower"];
+
+/**
+ * The `changes` for an "N to all action checks" rider (CR I p. 114): one add
+ * entry per combat roll key and per defined skill check, with the same value.
+ * @param {number} value - Signed modifier (negative for penalties).
+ * @returns {Array<{key: string, type: string, value: number}>}
+ */
+export function actionCheckChanges(value) {
+  return [
+    ...ACTION_CHECK_COMBAT_KEYS.map(key => ({ key, type: "add", value })),
+    ...SKILL_DEFINITIONS.map(definition => ({ key: `skill.${definition.key}`, type: "add", value }))
+  ];
+}
+
+const SPELL_EFFECT_CHANGES = new Map([
+  // ── Phase 2 (2026-12-08): the hardcoded rider data was REPLACED ──────────
+  // The 33 source-verified legacy entries now live as rule-validated
+  // structured M04 bindings (module/data/spell-mechanics-bindings.json, the
+  // exact oracle is scripts/fixtures/spell-rider-bindings.json). This map is
+  // the THIN COMPATIBILITY LAYER's registration target: runtime registrations
+  // (tests, future overrides) still override the binding-first resolution.
+]);
+
+/** Whether a value is a valid changes array of { key, value } entries. */
+function isValidSpellEffectChanges(changes) {
+  return Array.isArray(changes) && changes.every(change =>
+    change && typeof change === "object" && !Array.isArray(change) &&
+    typeof change.key === "string" && change.key.trim() !== "" &&
+    change.value !== undefined
+  );
+}
+
+/** Whether a value is a valid { choices: [non-empty changes arrays] } entry. */
+function isValidSpellEffectChoices(entry) {
+  return entry != null && typeof entry === "object" && !Array.isArray(entry) &&
+    Array.isArray(entry.choices) && entry.choices.length > 0 &&
+    entry.choices.every(alternative => Array.isArray(alternative) && alternative.length > 0 && isValidSpellEffectChanges(alternative));
+}
+
+/**
+ * Register the persistent-component `changes` of a spell. The spell name is
+ * stored under its CANONICAL key: registering "⏩Freeze" and "Freeze" target
+ * the same entry. The value is copied on every application, so a registered
+ * entry is never mutated by the effect pipeline.
+ * @param {string} spellName
+ * @param {Array<{key: string, type?: string, value: *}>|{choices: Array<Array<{key: string, type?: string, value: *}>>}} changesOrChoices
+ * @returns {() => void} unregister callback
+ */
+export function registerSw25SpellEffectChanges(spellName, changesOrChoices) {
+  const key = canonicalSpellKey(spellName);
+  const valid = isValidSpellEffectChanges(changesOrChoices) || isValidSpellEffectChoices(changesOrChoices);
+  if (!key || !valid) throw new TypeError("A spell name and a changes array (or a { choices: [...] } of non-empty changes arrays) are required.");
+  const previous = SPELL_EFFECT_CHANGES.get(key);
+  SPELL_EFFECT_CHANGES.set(key, changesOrChoices);
+  return () => {
+    if (SPELL_EFFECT_CHANGES.get(key) !== changesOrChoices) return;
+    if (previous) SPELL_EFFECT_CHANGES.set(key, previous);
+    else SPELL_EFFECT_CHANGES.delete(key);
+  };
+}
+
+/**
+ * The registered persistent `changes` for a spell (fresh copy per call), or
+ * an empty list for unregistered spells, for `choices` entries (whose
+ * alternatives are read through `spellEffectChoicesFor`), and for
+ * duration-only reminder entries (an explicit empty array).
+ * @param {string} spellName
+ * @returns {Array<object>}
+ */
+export function spellEffectChangesFor(spellName) {
+  // Phase 2: the reviewed M04 bindings are the DATA source; an explicit
+  // runtime registration (the compatibility layer) still overrides them.
+  const entry = SPELL_EFFECT_CHANGES.get(canonicalSpellKey(spellName));
+  if (Array.isArray(entry)) return entry.map(change => ({ ...change }));
+  const riders = sw25SpellRiders(spellName);
+  if (riders.source === "binding") return riders.changes;
+  return [];
+}
+
+/**
+ * The registered mutually exclusive `changes` alternatives for a spell (fresh
+ * deep copy per call), or null when the spell has no choices entry.
+ * @param {string} spellName
+ * @returns {Array<Array<object>>|null}
+ */
+export function spellEffectChoicesFor(spellName) {
+  // Phase 2: any reviewed binding with structured `choices` alternatives gets
+  // the once-per-cast rider-choice flow automatically; an explicit runtime
+  // registration (compatibility layer) still overrides the binding.
+  const entry = SPELL_EFFECT_CHANGES.get(canonicalSpellKey(spellName));
+  if (entry && Array.isArray(entry.choices)) {
+    return entry.choices.map(alternative => alternative.map(change => ({ ...change })));
+  }
+  const riders = sw25SpellRiders(spellName);
+  if (riders.choices) return riders.choices;
+  return null;
+}
+
+/**
+ * Whether a cast of this spell creates a persistent component at all.
+ * Instant/X spells always do; a timed spell WITHOUT an Instant/ part does
+ * only when it has a registry entry — a changes array, a choices object,
+ * or an EMPTY changes array (a duration-only reminder marker: created, but
+ * modifying no attribute). Unregistered timed buffs keep creating no marker
+ * (route extension 2026-11-28, gated on the registry so no mass markers
+ * appear for every timed spell).
+ * @param {object} spell - Spell Item document.
+ * @returns {boolean}
+ */
+export function hasCastPersistentComponent(spell) {
+  if (isInstantXSpell(spell)) return true;
+  if (getSpellDurationData(spell).persistent === null) return false;
+  // A curated spell that applies conditions (Phase 1, M05) owns persistent
+  // condition effects even when it has no Instant/ component and no rider
+  // registry entry (e.g. Deafness, 3 minutes). The duration must still be
+  // parseable, which the check above guarantees.
+  if (sw25ConditionApplicationsForSpell(spell?.name).length > 0) return true;
+  // Phase 2: a reviewed M04 binding with structured riders (changes INCLUDING
+  // the empty duration-only reminder form, or choices) opens the gate.
+  if (sw25HasSpellRiders(spell?.name)) return true;
+  // An explicit registry entry gates the route, including the empty-array
+  // reminder form (spellEffectChangesFor alone cannot tell them apart).
+  const entry = SPELL_EFFECT_CHANGES.get(canonicalSpellKey(spell?.name));
+  return Array.isArray(entry) || spellEffectChoicesFor(spell?.name) !== null;
+}
+
 /**
  * Resolve the explicitly modeled immediate component once for each eligible
  * target in this cast. Results are transient UI instructions, never effect
@@ -1150,7 +1513,7 @@ export async function resolveCastImmediateComponents({ spell, targetResults }) {
   const attemptedTargets = new Set();
   for (const result of targetResults ?? []) {
     const target = result?.target;
-    if (!target || result.resisted) continue;
+    if (!target || result.resisted || result.excluded) continue;
     const targetKey = target.uuid ?? target.id ?? target;
     if (attemptedTargets.has(targetKey)) continue;
     attemptedTargets.add(targetKey);
@@ -1166,9 +1529,13 @@ export async function resolveCastImmediateComponents({ spell, targetResults }) {
 
 /**
  * Resolve the explicit immediate component and create the persistent
- * Instant/X component for every target that did NOT resist. Immediate data is
- * returned only for the cast card and is never included in the EffectService
- * payload.
+ * component for every target that did NOT resist. Immediate data is returned
+ * only for the cast card and is never included in the EffectService payload.
+ *
+ * The persistent component exists for Instant/X spells and — gated on the
+ * rider registry — for timed spells without an Instant/ part
+ * (`hasCastPersistentComponent`); unregistered timed spells create nothing,
+ * exactly as before (route extension 2026-11-28).
  * @param {object} input
  * @param {object} input.spell - Spell Item document.
  * @param {Actor} input.caster - Casting actor.
@@ -1177,29 +1544,58 @@ export async function resolveCastImmediateComponents({ spell, targetResults }) {
  * @param {string|null} [input.successValueSource] - The SV provenance
  *   (SW25_SUCCESS_VALUE_SOURCES): "check"/"automatic" for a checked cast,
  *   "none" for the no-check modalities.
+ * @param {object} [input.dialogs] - Dialog overrides (cast-time choices, Task 3).
  * @returns {Promise<Array<object>|undefined>} Transient immediate-component
- *   descriptors for the cast card; undefined for non-Instant/X or invalid SV.
+ *   descriptors for the cast card (Instant/X only); undefined for
+ *   non-Instant/X spells or an invalid SV.
  */
-export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null }) {
-  if (!isInstantXSpell(spell)) return;
+export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {} }) {
+  if (!hasCastPersistentComponent(spell)) return;
   if (typeof successValue !== "number" || !Number.isInteger(successValue) || successValue < 0) return;
   const immediateComponents = await resolveCastImmediateComponents({ spell, targetResults });
   const damageType = spellDamageNature(spell);
   // ONE identity for the whole casting: all the representations created below
   // share it, whatever their receiving Actor (T6.1/DEC-8).
   const castId = newCastId();
-  for (const result of targetResults) {
-    if (!result.target || result.resisted) continue;
+  // Phase 3 (M02): an excluded creature type receives neither the immediate
+  // components nor the persistent component of this cast.
+  const eligible = (targetResults ?? []).filter(result => result.target && !result.resisted && !result.excluded);
+  // Cast-time rider choice (Petrovenom, Paralyze): asked ONCE per cast, and
+  // only when at least one target did not resist. A cancelled/missing choice
+  // skips the persistent component of this cast — never a silent default pick.
+  const alternatives = spellEffectChoicesFor(spell?.name);
+  let chosenChanges = null;
+  if (alternatives && eligible.length > 0) {
+    const selectEffectChoice = dialogs.selectEffectChoice || DEFAULT_DIALOGS.selectEffectChoice;
+    chosenChanges = await selectEffectChoice({ spell, alternatives });
+    if (!chosenChanges) {
+      console.warn(`sw25-taka: no rider choice was made for "${spell?.name ?? "unknown spell"}"; its persistent component is not created for this cast.`);
+      return isInstantXSpell(spell) ? immediateComponents : undefined;
+    }
+  }
+  // Phase 3b (CR II p. 128): a temporary-resisted target still receives the
+  // persistent component, clamped to exactly 1 round (10 s) for THAT target
+  // only — the spell's base duration and every other target of the cast are
+  // untouched. The damage component of the damage-dealing temporary spells is
+  // NOT clamped: the rule limits only the duration.
+  for (const result of eligible) {
     await applyInstantXPersistentEffect(result.target, {
       spellUuid: spell.uuid,
       casterUuid: caster.uuid,
       successValue,
       successValueSource,
       castId,
-      damageType
+      damageType,
+      ...(result.temporaryResisted
+        ? {
+            durationOverride: { durationScale: "rounds", initialDuration: 1, remainingDuration: 1 },
+            timeExtensionImmune: true
+          }
+        : {}),
+      ...(chosenChanges ? { changes: chosenChanges } : {})
     });
   }
-  return immediateComponents;
+  return isInstantXSpell(spell) ? immediateComponents : undefined;
 }
 
 // ── Shared cast preparation (validation BEFORE any MP cost) ────────────────
@@ -1368,12 +1764,14 @@ function spellCheckBlock(check, magicPowerParts = [], detailId) {
   const parts = [`natural ${check.natural}`, `Magic Power ${check.magicPower}`];
   if (check.automaticSuccess) parts.push("<strong>+5 (automatic success)</strong>");
   // Permanent parts print as plain numbers (the sheet shows the same
-  // composition); the user-added temporary modifiers keep an explicit sign.
-  const partValue = part => part.temporary ? escape(signedValue(part.value)) : escape(String(Number(part.value) || 0));
+  // composition); temporary modifiers and the locked Effects row keep an
+  // explicit sign, and the Effects row names its sources: "Effects: -4 (Freeze)".
+  // A zero locked row with no active effect is omitted (noise, not arithmetic).
+  const partValue = part => (part.temporary || part.locked) ? escape(signedValue(part.value)) : escape(String(Number(part.value) || 0));
   const detail = magicPowerParts.length ? `
       <div class="sw25-spell-stat-detail" id="${detailId}" style="display:none;">
         <ul class="sw25-roll-breakdown">
-          ${magicPowerParts.map(part => `<li>${escape(part.label)}: ${partValue(part)}</li>`).join("")}
+          ${visibleBreakdownParts(magicPowerParts).map(part => `<li>${escape(part.label)}: ${partValue(part)}${sw25EffectSourcesSuffix(part.sources, escape)}</li>`).join("")}
         </ul>
       </div>` : "";
   return `
@@ -1388,6 +1786,13 @@ function rollDamageButton(actor, spell, castingClass, successValue, targetUuid =
   // Table never derives it. "0" is legitimate; the attribute is only absent
   // when there is genuinely no SV (impossible in a resolved cast).
   return `<button type="button" data-sw25-chat-action="roll-spell-damage" data-actor-id="${escape(actor.id)}" data-item-id="${escape(spell.id)}" data-class-id="${escape(castingClass.id)}" data-target-id="${escape(targetUuid)}" data-success-value="${Number(successValue)}"><i class="fas fa-dice-d6"></i> Roll Damage</button>`;
+}
+
+function rollHealingButton(actor, spell, castingClass, successValue, targetUuid = "") {
+  // Mirrors the damage-button transport contract so the healing action can
+  // resolve the same actor/item/class/target. The cast SV travels as a record
+  // only: healing depends on the Power Table and Magic Power, never the SV.
+  return `<button type="button" data-sw25-chat-action="roll-spell-healing" data-actor-id="${escape(actor.id)}" data-item-id="${escape(spell.id)}" data-class-id="${escape(castingClass.id)}" data-target-id="${escape(targetUuid)}" data-success-value="${Number(successValue)}"><i class="fas fa-heart"></i> Roll Healing</button>`;
 }
 
 function spellCastMetadata({ actor, spell, castingClass, cost }) {
@@ -1442,11 +1847,19 @@ async function postAutomaticFailureCard({ actor, spell, castingClass, cost, chec
 // cast data (Magic Power, MP cost, Resistance), and the damage action. The
 // spell's metadata/description stay on the item sheet — the card keeps only
 // the mechanical result of this cast.
-async function postCastCard({ actor, spell, castingClass, cost, modality, check = null, targetResults = [], magicPowerParts = [], immediateComponents = [] }) {
+// Exported for the cast-card routing tests (the action block is the contract
+// under test; the function stays internal to the cast flow otherwise).
+export async function postCastCard({ actor, spell, castingClass, cost, modality, check = null, targetResults = [], magicPowerParts = [], immediateComponents = [] }) {
   const detailId = spellCardId();
   const automaticSuccess = modality === "major" && check?.automaticSuccess === true;
   const successValue = modality === "major" ? Number(check?.successValue ?? 0) : 0;
-  const outcomeBadge = spellOutcomeBadge(automaticSuccess, targetResults);
+  // Always-cast principle (2026-12-07): a Dispel cast with NO selected owner
+  // resolves with zero result lines and carries NO success/failure verdict —
+  // only the cast, the roll and the cost; the GM manages the outcome. Any
+  // dispel cast WITH result lines keeps its badge (NO VALID TARGET included).
+  const outcomeBadge = isDispelMagicSpell(spell) && !targetResults.length
+    ? ""
+    : spellOutcomeBadge(automaticSuccess, targetResults);
 
   const lines = [];
   if (modality === "major") {
@@ -1458,11 +1871,13 @@ async function postCastCard({ actor, spell, castingClass, cost, modality, check 
   }
   if (targetResults.length) {
     lines.push(`<ul class="sw25-resistance-results">${targetResults.map(result => {
-      const statusClass = result.statusClass ?? (result.pending
-        ? "sw25-resistance-pending"
-        : result.resisted
-          ? result.halfDamage ? "sw25-resistance-partial" : "sw25-resistance-resisted"
-          : "sw25-resistance-affected");
+      // Phase 3b: the pending branch is gone (temporary resolves through the
+      // Neg machinery). A temporary-resisted target renders with the affected
+      // class — the effect DOES apply (clamped to 1 round); the summary text
+      // carries the "resisted (Temporary)" distinction.
+      const statusClass = result.statusClass ?? (result.resisted
+        ? result.halfDamage ? "sw25-resistance-partial" : "sw25-resistance-resisted"
+        : "sw25-resistance-affected");
       return `<li class="sw25-resistance-line ${statusClass}">${result.summary}</li>`;
     }).join("")}</ul>`);
   }
@@ -1471,13 +1886,49 @@ async function postCastCard({ actor, spell, castingClass, cost, modality, check 
   if (immediateComponents.some(component => component.kind === "created-water")) {
     lines.push('<p class="sw25-spell-immediate-result">The Healing Water is created now. A character must drink it using a Major Action to receive the listed healing; drinking and healing are not automatic.</p>');
   }
+  const healingComponents = immediateComponents.filter(component => component.kind === "manual-healing");
   const damageComponents = immediateComponents.filter(component => component.kind === "manual-damage");
-  const powerRoll = spell.system.hasPowerTable && !isNaturalPower(spell)
-    ? `<p class="sw25-spell-damage-action">${damageComponents.length
-      ? damageComponents.map(component => `${escape(component.targetName)}: ${rollDamageButton(actor, spell, castingClass, successValue, component.targetUuid)}`).join("<br>")
-      : rollDamageButton(actor, spell, castingClass, successValue, targetResults.length === 1 ? targetResults[0].target?.uuid ?? "" : "")}</p>`
-    : "";
-  lines.push(powerRoll);
+  // Phase 3 review I-2: the M02 healing behavior owns the action block for
+  // power-table spells (the roll routes the undead inversion itself), and the
+  // generic damage fallback never serves an EXCLUDED target ("no effect on"
+  // leaves nothing to roll against — CR II p. 176 / CR III p. 146). Resisted
+  // targets keep their damage roll: a resisted half application still rolls,
+  // then applies half.
+  const healingBehavior = sw25SpellHealingBehavior(spell?.name);
+  const healingTargets = (targetResults ?? []).filter(result => result.target && !result.resisted && !result.excluded);
+  const damageTargets = (targetResults ?? []).filter(result => result.target && !result.excluded);
+  let actionBlock = "";
+  if (healingComponents.length) {
+    actionBlock = `<p class="sw25-spell-healing-action">${healingComponents.map(component => `${escape(component.targetName)}: ${rollHealingButton(actor, spell, castingClass, successValue, component.targetUuid)}`).join("<br>")}</p><p class="sw25-spell-healing-note"><em>The +4 to Fortitude, Willpower, and Death Checks for 1 round is tracked manually.</em></p>`;
+  } else if (healingBehavior && spell.system.hasPowerTable && !isNaturalPower(spell)) {
+    actionBlock = healingTargets.length
+      ? `<p class="sw25-spell-healing-action">${healingTargets.map(result => `${escape(result.target.name)}: ${rollHealingButton(actor, spell, castingClass, successValue, result.target.uuid ?? result.target.id ?? "")}`).join("<br>")}</p>`
+      : "";
+  } else if (spell.system.hasPowerTable && !isNaturalPower(spell)) {
+    // Legacy convention: a targeted spell's card always offers damage
+    // initiation (no targets → empty target-id → selection dialog). The I-2
+    // gate only removes the button when EVERY resolved target was excluded.
+    actionBlock = (!targetResults.length || damageTargets.length)
+      ? `<p class="sw25-spell-damage-action">${damageComponents.length
+        ? damageComponents.map(component => `${escape(component.targetName)}: ${rollDamageButton(actor, spell, castingClass, successValue, component.targetUuid)}`).join("<br>")
+        : rollDamageButton(actor, spell, castingClass, successValue, damageTargets.length === 1 ? damageTargets[0].target?.uuid ?? "" : "")}</p>`
+      : "";
+  } else {
+    // Phase 3 (M02 transfer): the binding-driven transfer flow. ONE button
+    // carries every eligible target — the paid amount is split across all of
+    // them (equal-down), so per-target buttons would break the split.
+    const transferBehavior = sw25SpellHealingBehavior(spell?.name);
+    if (transferBehavior?.transfer) {
+      const eligibleUuids = (targetResults ?? [])
+        .filter(result => result.target && !result.resisted && !result.excluded)
+        .map(result => result.target.uuid ?? result.target.id)
+        .filter(uuid => typeof uuid === "string" && uuid !== "");
+      if (eligibleUuids.length) {
+        actionBlock = `<p class="sw25-spell-transfer-action">${transferHpButton(actor, eligibleUuids, transferBehavior.transfer.min, transferBehavior.transfer.max, spell.name)}</p><p class="sw25-spell-healing-note"><em>${escape(actor.name)} pays HP from their own total; each target receives twice as much, split equally (rounded down).</em></p>`;
+      }
+    }
+  }
+  lines.push(actionBlock);
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
     content: `<div class="sw25-chat-card sw25-spell-card"><h3>${escape(spell.name)}</h3>${spellModalityBadge(modality)}${outcomeBadge}${lines.join("")}</div>`
@@ -1541,7 +1992,10 @@ async function dispatchSpellConsequences({ actor, spell, castingClass, targetRes
  * @returns {Promise<{cast: boolean, automaticFailure?: boolean, check?: object,
  *   targetResults?: Array, mpSpent: number}>}
  */
-export async function castSpellAsMajor({ actor, spell, applyCost = true, dialogs = {}, promptModifiers = null } = {}) {
+export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = true, dialogs = {}, promptModifiers = null } = {}) {
+  // A sheet opened from an unlinked token passes the synthetic actor view;
+  // the cast (MP, casterUUID, combat anchor) always runs on the base Actor.
+  const actor = resolveSw25BaseActor(rawActor);
   const prepared = prepareSpellCast({ actor, spell });
   if (prepared.blocked) { warn(prepared.reason); return { cast: false, mpSpent: 0 }; }
 
@@ -1589,6 +2043,13 @@ export async function castSpellAsMajor({ actor, spell, applyCost = true, dialogs
     dispelDeclaration = declaration.selection;
   }
 
+  // (2c) A single-creature Target declares its ONE target BEFORE the MP cost
+  // (the Dispel Magic declaration-before-cost convention): cancelling the
+  // pick aborts the cast with no side effects. Self-targeted spells always
+  // resolve onto the caster, ignoring any token selection.
+  const singleTargetDeclaration = await declareSingleTarget({ actor, spell, dialogs });
+  if (singleTargetDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
+
   // (3) MP deduction happens immediately BEFORE the roll; a fizzle below
   // never refunds it.
   if (applyCost) await deductCastMP(actor, prepared.cost, spell);
@@ -1609,13 +2070,14 @@ export async function castSpellAsMajor({ actor, spell, applyCost = true, dialogs
   // so the normal resistance phase does not run (the printed Neg is the
   // effect-SV comparison, CR I pp. 166-167). Eligible effects only are
   // compared and removed through EffectService (DEC-7/DEC-8).
-  targets = targets ?? castSpellTargetList({ actor, spell, prepared });
+  targets = targets ?? castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
   let targetResults;
   if (isDispelMagicSpell(spell)) {
     targetResults = await resolveDispelCancellation({
       targets,
       successValue: check.successValue,
       automaticSuccess: check.automaticSuccess,
+      caster: actor,
       declared: dispelDeclaration,
       dialogs
     });
@@ -1638,7 +2100,8 @@ export async function castSpellAsMajor({ actor, spell, applyCost = true, dialogs
     caster: actor,
     targetResults,
     successValue: check.successValue,
-    successValueSource: check.automaticSuccess ? "automatic" : "check"
+    successValueSource: check.automaticSuccess ? "automatic" : "check",
+    dialogs
   });
 
   // (8) The cast card (with the check, the resistance results and the damage
@@ -1696,13 +2159,22 @@ export async function castSpellInCombatPreparation({ actor, spell, applyCost = t
 // Shared body of the two no-check modalities. They stay separate entry
 // points with distinct rules and distinct cards; only the mechanical core
 // (validate → pay → SV 0 → resistances → effects → consequences) is shared.
-async function castSpellWithoutCheck({ actor, spell, applyCost, dialogs, modality }) {
+async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialogs, modality }) {
+  // Same canonicalization as castSpellAsMajor: the base Actor is the caster of
+  // record for the Minor (⏩) and Combat Preparation (△) modalities too.
+  const actor = resolveSw25BaseActor(rawActor);
   const prepared = prepareSpellCast({ actor, spell });
   if (prepared.blocked) { warn(prepared.reason); return { cast: false, mpSpent: 0 }; }
+  // The single-target declaration precedes the MP cost (declaration-before-
+  // cost convention), so a cancelled pick returns mpSpent: 0 — unlike the
+  // Dispel declaration below, which postdates this flow's historical cost
+  // order and reports the already-spent cost.
+  const singleTargetDeclaration = await declareSingleTarget({ actor, spell, dialogs });
+  if (singleTargetDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
   if (applyCost) await deductCastMP(actor, prepared.cost, spell);
   // No dice are rolled, so no automatic failure can occur (CR1 p. 174).
   const successValue = 0;
-  const targets = castSpellTargetList({ actor, spell, prepared });
+  const targets = castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
   // Dispel Magic also declares its single target effect before the attempt
   // is resolved (no check is rolled in these modalities).
   let dispelDeclaration = null;
@@ -1712,7 +2184,7 @@ async function castSpellWithoutCheck({ actor, spell, applyCost, dialogs, modalit
     dispelDeclaration = declaration.selection;
   }
   const targetResults = isDispelMagicSpell(spell)
-    ? await resolveDispelCancellation({ targets, successValue, declared: dispelDeclaration, dialogs })
+    ? await resolveDispelCancellation({ targets, successValue, declared: dispelDeclaration, caster: actor, dialogs })
     : await resolveCastTargets({
       caster: actor,
       spell,
@@ -1721,7 +2193,7 @@ async function castSpellWithoutCheck({ actor, spell, applyCost, dialogs, modalit
       targets,
       dialogs
     });
-  const immediateComponents = await createCastEffects({ spell, caster: actor, targetResults, successValue, successValueSource: "none" });
+  const immediateComponents = await createCastEffects({ spell, caster: actor, targetResults, successValue, successValueSource: "none", dialogs });
   await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: prepared.cost, modality, check: null, targetResults, immediateComponents });
   await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults });
   return { cast: true, successValue, targetResults, mpSpent: prepared.cost };
@@ -1737,9 +2209,12 @@ async function castSpellWithoutCheck({ actor, spell, applyCost, dialogs, modalit
  * @param {object} input
  * @returns {Actor[]}
  */
-function castSpellTargetList({ actor, spell, prepared }) {
+function castSpellTargetList({ actor, spell, prepared, declaredTargets = null }) {
   if (isDoubleStomp(spell)) return prepared.doubleStompTargets;
   if (regenerationSpellData(spell)) return [prepared.regenerationTarget];
+  // The pre-cost single-target declaration (pick dialog or Self override)
+  // replaces the raw token selection whenever it produced a target list.
+  if (Array.isArray(declaredTargets)) return declaredTargets;
   const targets = castTargetsFromTokens();
   if (targets.length) return targets;
   const resistanceType = getSpellResistance(spell);

@@ -25,6 +25,7 @@
 // caller).
 
 import { buildSw25CanonicalName, sw25RankToRoman } from "./effect-identity.mjs";
+import { SW25_CONDITION_LABELS } from "./conditions.mjs";
 import { normalizeSw25EffectSystem, SEVERITY_REVIEW, repairSw25Effect } from "./effect-repair.mjs";
 import {
   SW25_EFFECT_SUBTYPE, SW25_DURATION_SCALES, SW25_COMBAT_DURATION_SCALES,
@@ -32,6 +33,7 @@ import {
   SW25_ANCHOR_REGIMES, SW25_ANCHOR_EDGES, SW25_ANCHOR_STATES
 } from "./effect-model.mjs";
 import { sw25AnchorAvailability } from "./duration-engine.mjs";
+import { resolveSw25BaseActor } from "../rules/actor-identity.mjs";
 
 /** The system's registered ActiveEffect subtype shown by the tab. */
 export { SW25_EFFECT_SUBTYPE } from "./effect-model.mjs";
@@ -443,6 +445,15 @@ export function describeSw25Effect(effect, resolve = null, options = {}) {
     ? sw25AnchorAvailability(options.combat, anchor)
     : null;
 
+  // Applied condition (Phase 1, M05): read-only presentation of the persisted
+  // single id (ONE EFFECT = ONE CONDITION). Unknown ids are shown verbatim
+  // (the audit above flags them); they are never silently renamed or dropped
+  // in the display path.
+  const condition = typeof system.condition === "string" && system.condition.trim() !== ""
+    ? { id: system.condition, label: SW25_CONDITION_LABELS[system.condition] ?? system.condition }
+    : null;
+  const conditionLabel = condition ? condition.label : null;
+
   const changes = Array.isArray(system.changes)
     ? system.changes.map(change => ({
       key: typeof change?.key === "string" ? change.key : null,
@@ -462,7 +473,12 @@ export function describeSw25Effect(effect, resolve = null, options = {}) {
     // is shown instead (real document data; nothing invented) and the row is
     // flagged for review by the audit above.
     canonicalName: canonical,
-    displayName: canonical ?? effect?.name ?? "(unnamed effect)",
+    // Condition effects of one spell share the canonical name; the applied
+    // condition is appended PRESENTATION-ONLY (the document name and the
+    // persisted identity are untouched, DEC-16/DEC-49).
+    displayName: canonical && conditionLabel
+      ? `${canonical} (${conditionLabel})`
+      : canonical ?? effect?.name ?? "(unnamed effect)",
     family: typeof system.family === "string" ? system.family : null,
     rank: typeof system.rank === "number" ? system.rank : null,
     rankRoman: sw25RankToRoman(system.rank ?? null),
@@ -501,6 +517,9 @@ export function describeSw25Effect(effect, resolve = null, options = {}) {
     durationAnchor: anchor,
     anchorLabel,
     anchorAvailable: anchorAvailability?.available ?? null,
+    // Precomputed presence flag (E3-R/D2): Handlebars has no `!==` operator,
+    // so the template branches on this boolean instead of comparing to null.
+    anchorAvailabilityKnown: anchorAvailability !== null,
     anchorUnavailableReason: anchorAvailability?.reason ?? null,
     // Provenance (DEC-49: metadata, never identity).
     originUUID: origin.uuid,
@@ -515,6 +534,10 @@ export function describeSw25Effect(effect, resolve = null, options = {}) {
     stateLabel: state.label,
     // Mechanical changes.
     changes,
+    // Applied condition (Phase 1, M05), as stored: primary + co-applied ids
+    // with display labels; null when the effect applies no condition.
+    condition,
+    conditionLabel,
     // Read-only audit result (T1.3 contract, no write).
     needsReview: reviewIssues.length > 0 || audit.futureVersion,
     futureVersion: audit.futureVersion,
@@ -572,6 +595,7 @@ export function prepareSw25EffectRows(effects, resolve = null, options = {}) {
       durationAnchor: description.durationAnchor,
       anchorLabel: description.anchorLabel,
       anchorAvailable: description.anchorAvailable,
+      anchorAvailabilityKnown: description.anchorAvailabilityKnown,
       anchorUnavailableReason: description.anchorUnavailableReason,
       originUUID: description.originUUID,
       originLabel: description.originName,
@@ -640,7 +664,9 @@ export function describeSw25NativeStatus(actor) {
  * @returns {{rows: Array, nativeStatusRow: object|null, needsReviewCount: number,
  *   futureCount: number, canRepair: boolean, reviewNote: string|null}}
  */
-export function prepareSw25EffectsTab(actor, isGM) {
+export function prepareSw25EffectsTab(rawActor, isGM) {
+  // A sheet opened from an unlinked token shows the BASE actor's sw25Effects.
+  const actor = resolveSw25BaseActor(rawActor);
   const resolve = uuid => {
     if (typeof uuid !== "string" || uuid === "") return null;
     try {

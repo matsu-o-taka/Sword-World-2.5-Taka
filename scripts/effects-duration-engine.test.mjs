@@ -1075,4 +1075,41 @@ console.log("=== 21. Generic creator descriptors persist and expire through the 
   record("generic descriptor → configured application → persisted fixed SV/counters → roundEnd discount and removal");
 }
 
+// ── Unlinked combatant: a combatant whose token is unlinked exposes a
+// synthetic actor via combatant.actor; the engine must process the BASE
+// actor's sw25Effects (spec 2026-11-27-unlinked-token-effects-design.md) ──
+
+console.log("=== Unlinked combatant token: engine works on the BASE actor ===");
+{
+  const baseTarget = new MockActor("ut-target", "Unlinked Target");
+  const syntheticTarget = {
+    id: "ut-target", name: "Unlinked Target", type: "character", isToken: true,
+    uuid: "Scene.scene1.Token.tok-ut.Actor.ut-target",
+    token: { id: "tok-ut", actorId: "ut-target", actorLink: false },
+    effects: [] // the synthetic view never carries sw25Effects
+  };
+  const casterActor = new MockActor("ut-caster", "UT Caster");
+  const savedActors = game.actors;
+  game.actors = { get: id => (id === "ut-target" ? baseTarget : null) };
+  const caster = makeCombatant("cmbt-ut-caster", casterActor, { tokenId: "tok-utc" });
+  const targetCombatant = new MockCombatant("cmbt-ut-target", syntheticTarget, { tokenId: "tok-ut" });
+  const combat = new MockCombat({ combatants: [caster, targetCombatant] });
+
+  const effect = await applyEffect(baseTarget, {
+    family: "Freeze",
+    initialDuration: 2,
+    remainingDuration: 2,
+    durationScale: "rounds",
+    durationAnchor: { regime: "casterTurn", edge: "begin", combatantId: "cmbt-ut-caster", tokenId: "tok-utc" }
+  });
+
+  const summary = await processSw25DurationEvent(combat, { kind: "turn-begin", combatantId: "cmbt-ut-caster" });
+  assert.equal(summary.ok, true);
+  assert.equal(summary.discounted.length, 1, "the BASE actor's effect is discounted even though the combatant exposes the synthetic actor");
+  assert.equal(effect.system.remainingDuration, 1);
+  assert.equal(syntheticTarget.effects.length, 0, "the synthetic view never receives sw25Effects");
+  game.actors = savedActors;
+  record("unlinked combatant → engine processes the base actor's effect collection");
+}
+
 console.log("\nAll duration engine checks passed.");

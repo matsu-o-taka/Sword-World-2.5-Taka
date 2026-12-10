@@ -200,6 +200,10 @@ globalThis.game = {
   combats: { get: () => null }
 };
 
+// The cancellation SERVICE (reached through the relay's local GM execution)
+// enumerates token placeables for /Space removal groups.
+globalThis.canvas = { tokens: { placeables: [] } };
+
 // ── Fixtures ───────────────────────────────────────────────────────────────
 
 const CLASS = (id, name, level) => ({ type: "class", id, name, system: { level, category: "B", classType: "Wizard" } });
@@ -231,14 +235,17 @@ const setCombat = () => {
 };
 const clearCombat = () => { combatState = null; };
 
-// Generic Power Table spell, Resistance: Half, Instant/X (2 rounds).
+// Generic Power Table spell, Resistance: Half, Instant/X (2 rounds). The
+// area/All shape is deliberate: cases 8 and 10c exercise per-target
+// resistance independence against SEVERAL targets, which only a multi-target
+// spell may legally do (single-creature Targets declare exactly one target).
 const frostWave = SPELL("frost-wave", "Frost Wave", {
   mpCost: 6,
   hasPowerTable: true,
   critical: 10,
   powerTable: { 3: 4, 4: 5, 5: 6, 6: 7, 7: 8, 8: 9, 9: 10, 10: 12, 11: 14, 12: 16 },
-  metadata: "Target: 1 enemy\nDuration: Instant/2 rounds\nResistance: Half",
-  target: "character",
+  metadata: "Target: 1 area (3m radius)/All\nDuration: Instant/2 rounds\nResistance: Half",
+  target: { type: "area", areaCount: 1, radius: 3, selection: "all", maxTargets: null },
   duration: "Instant/2 rounds",
   resistance: "half"
 });
@@ -247,7 +254,7 @@ const frostWave = SPELL("frost-wave", "Frost Wave", {
 // to Fortitude. This must change only the target defense, not the outcome rules.
 const fortitudeWave = SPELL("fortitude-wave", "Fortitude Wave", {
   ...frostWave.system,
-  metadata: "Target: 1 enemy\nDuration: Instant/2 rounds\nResistance: Fortitude/Half",
+  metadata: "Target: 1 area (3m radius)/All\nDuration: Instant/2 rounds\nResistance: Fortitude/Half",
   resistance: "half",
   usesFortitude: true
 });
@@ -286,8 +293,8 @@ const wardSigil = SPELL("ward-sigil", "△Ward Sigil", {
 const venomMark = SPELL("venom-mark", "Venom Mark", {
   mpCost: 8,
   hasPowerTable: false,
-  metadata: "Target: 1 enemy\nDuration: Instant/3 rounds\nResistance: Negates\nType: Poison",
-  target: "character",
+  metadata: "Target: 1 area (3m radius)/All\nDuration: Instant/3 rounds\nResistance: Negates\nType: Poison",
+  target: { type: "area", areaCount: 1, radius: 3, selection: "all", maxTargets: null },
   duration: "Instant/3 rounds",
   resistance: "neg",
   damageType: { nature: null, attribute: "Poison" }
@@ -322,6 +329,32 @@ const chillingBreath = SPELL("chilling-breath", "Chilling Breath", {
   resistance: "half",
   damageType: { nature: "magical", attribute: "Water/Ice" }
 });
+
+const immortalImage = SPELL("immortal-image", "Immortal Image", {
+  mpCost: 14,
+  hasPowerTable: true,
+  critical: 0,
+  powerTable: { 3: 4, 4: 5, 5: 6, 6: 7, 7: 9, 8: 10, 9: 11, 10: 11, 11: 12, 12: 13 },
+  target: "character",
+  duration: "Instant / 10 seconds (1 round)",
+  resistance: null
+});
+
+// Freeze — Fairy Magic L14, CR III p. 166: Power 40 + Magic Power Water/Ice,
+// Half; -4 on ALL Skill Checks for 10 seconds (1 round). The rider rides the
+// same persistent Instant/X component as real `changes` (registry entry).
+const freezeSystem = {
+  mpCost: 12,
+  hasPowerTable: true,
+  critical: 10,
+  powerTable: { 3: 4, 4: 5, 5: 6, 6: 7, 7: 9, 8: 10, 9: 11, 10: 11, 11: 12, 12: 13 },
+  target: "character",
+  duration: "Instant/10 seconds (1 round)",
+  resistance: "half",
+  damageType: { nature: "magical", attribute: "Water/Ice" }
+};
+const freeze = SPELL("freeze", "Freeze", freezeSystem);
+const freezeMarkered = SPELL("freeze-markered", "⏩Freeze", freezeSystem);
 
 const monsterOf = (id, name, willpower, activeCombatRolls) => {
   const monster = new MockActor(id, name, {
@@ -375,6 +408,7 @@ const service = await import("../module/effects/effect-service.mjs");
 const spellCastModule = await import("../module/rules/spell-cast.mjs");
 const spellDamageModule = await import("../module/rules/spell-damage.mjs");
 const criticalModule = await import("../module/rules/critical-failure.mjs");
+const deathModule = await import("../module/rules/death-check.mjs");
 
 const { registerSw25StackingResolver, initializeEffectService } = service;
 const {
@@ -393,10 +427,13 @@ const {
   resolveTargetResistance,
   resolveCastingClass,
   spellAlreadyCastInCombatPreparation,
-  registerSw25InstantXImmediateHandler
+  registerSw25InstantXImmediateHandler,
+  registerSw25SpellEffectChanges,
+  spellcastingMagicPowerParts
 } = spellCastModule;
 const { addNaturalPowerMP, expireNaturalPower, rollSpellPowerTableDamage } = spellDamageModule;
 const { registerAutomaticFailure } = criticalModule;
+const { deathCheckModifier } = deathModule;
 
 registerSw25StackingResolver(() => ({ outcome: "accumulate" }));
 initializeEffectService();
@@ -450,6 +487,52 @@ record("monster X(Y) resistance notation parsed (active/passive)");
   record("character Willpower/Fortitude = highest class level + ability + corresponding ledger");
 }
 
+// skill.all = "all Skill Checks" (CR I pp. 100/114/116-118): every check
+// consumer adds it alongside its specific key. Resistance checks
+// (Fortitude/Willpower) and the Death Check are Skill Checks too.
+{
+  const actor = new MockActor("w2", "Frozen One", {
+    items: [CLASS("c2", "Fighter", 5)],
+    abilityBases: { mind: 12, body: 12 },
+    abilityAdjustments: {}
+  });
+  assert.equal(characterWillpower(actor), 7, "no ledger: 5 + Spirit 2");
+  assert.equal(deathCheckModifier(actor), 7, "no ledger: 5 + Vitality 2");
+  actor.system.sw25EffectMods = { resistances: { willpower: 1 }, skills: { all: -4 } };
+  assert.equal(characterWillpower(actor), 4, "skill.all -4 joins the Willpower check (5+2+1-4)");
+  assert.equal(characterFortitude(actor), 3, "skill.all -4 joins the Fortitude check (5+2-4)");
+  assert.equal(deathCheckModifier(actor), 3, "skill.all -4 joins the Death Check modifier (5+2-4)");
+  record("skill.all rider joins Willpower/Fortitude resistance checks and the Death Check");
+}
+
+// spellcastingMagicPowerParts: the Effects row is LOCKED and sums
+// skill.all + combat.magicPower — the Spellcasting check is a Skill Check
+// (CR I pp. 106/116), so the rider enters the SV through the Magic Power.
+{
+  const actor = new MockActor("mp1", "Ledger Caster", {
+    items: [CLASS("c-mp", "Sorcerer", 5)],
+    abilityBases: { mind: 12 },
+    abilityAdjustments: {}
+  });
+  const cls = CLASS("c-mp", "Sorcerer", 5);
+  let parts = spellcastingMagicPowerParts(actor, cls);
+  assert.equal(parts.length, 3);
+  assert.equal(parts[0].label, "Sorcerer level");
+  assert.equal(parts[1].label, "Intelligence bonus");
+  let row = parts.find(p => p.label === "Effects");
+  assert.ok(row, "an Effects row exists");
+  assert.equal(row.locked, true, "the Effects row is locked (cannot be toggled/removed)");
+  assert.equal(row.enabled, true, "the Effects row is always enabled");
+  assert.equal(row.temporary, false);
+  assert.equal(row.value, 0, "no ledger: Effects is 0 (total-neutral but visible)");
+  actor.system.sw25EffectMods = { combat: { magicPower: 2 }, skills: { all: -4 } };
+  parts = spellcastingMagicPowerParts(actor, cls);
+  row = parts.find(p => p.label === "Effects");
+  assert.equal(row.value, -2, "Effects = skill.all (-4) + combat.magicPower (2)");
+  assert.equal(row.locked, true);
+  record("spellcastingMagicPowerParts: locked Effects row = skill.all + combat.magicPower");
+}
+
 // Pure resistance resolution: ordinary comparison is STRICT (ties resist).
 {
   const affected = resolveTargetResistance({ type: "neg", successValue: 15, roll: { dice: [{ results: [{ result: 5, active: true }, { result: 5, active: true }] }], total: 10 } });
@@ -468,8 +551,12 @@ record("monster X(Y) resistance notation parsed (active/passive)");
   const passiveHit = resolveTargetResistance({ type: "half", successValue: 11, passiveDifficulty: 10 });
   assert.equal(passiveHit.resisted, false);
   assert.equal(passiveHit.halfDamage, false, "a non-resisted Half outcome keeps full damage");
-  const pending = resolveTargetResistance({ type: "temporary" });
-  assert.equal(pending.pending, true, "Temporary stays pending (no invented rule)");
+  const temporaryFull = resolveTargetResistance({ type: "temporary", successValue: 15, roll: { dice: [{ results: [{ result: 3, active: true }, { result: 5, active: true }] }], total: 8 } });
+  assert.equal(temporaryFull.resisted, false, "a failed Temporary resistance never negates the spell");
+  assert.equal(temporaryFull.temporaryResisted, false, "a failed Temporary resistance keeps the full duration");
+  const temporaryHeld = resolveTargetResistance({ type: "temporary", successValue: 10, roll: { dice: [{ results: [{ result: 4, active: true }, { result: 6, active: true }] }], total: 10 } });
+  assert.equal(temporaryHeld.resisted, false, "a successful Temporary resistance never negates the spell");
+  assert.equal(temporaryHeld.temporaryResisted, true, "a successful Temporary resistance clamps the effect to 1 round (CR II p. 128)");
   const optionalReject = resolveTargetResistance({ type: "optional", decision: true });
   assert.equal(optionalReject.resisted, true, "an Optional target that wants to resist automatically succeeds");
   const optionalAccept = resolveTargetResistance({ type: "optional", decision: false });
@@ -810,6 +897,37 @@ record("casting class resolved from the spell assignment");
   record("case 10: monster active resistance 2d6+X with automatic results");
 }
 
+// ── 10c. skill.all rider (Freeze) joins character and monster resistance rolls ──
+
+{
+  resetDialogs();
+  clearCombat();
+  caster.system.mp.value = 20;
+  const frozenChar = new MockActor("frozen-char", "Frozen Knight", {
+    type: "character",
+    items: [CLASS("c-frozen", "Fighter", 4)],
+    abilityBases: { mind: 12 },
+    abilityAdjustments: {},
+    hp: { value: 10 }
+  });
+  frozenChar.system.sw25EffectMods = { skills: { all: -4 } };
+  actorsCollection.push(frozenChar);
+  const frozenMonster = monsterOf("frozen-m", "Frozen Beast", "6 (8)", true);
+  frozenMonster.system.sw25EffectMods = { skills: { all: -4 } };
+  gameTargets = [{ actor: frozenChar }, { actor: frozenMonster }];
+  rollQueue = [[5, 5], [4, 4], [3, 4]]; // cast SV 17; char 2d6+2 → 10; monster 2d6+2 → 9
+  chatCreations.length = 0;
+  const result = await castSpellAsMajor({ actor: caster, spell: venomMark, dialogs });
+  assert.equal(result.cast, true);
+  const charMsg = rollMessages.find(m => String(m.message.flavor).includes("Frozen Knight"));
+  assert.ok(charMsg, "character resistance roll posted");
+  assert.equal(charMsg.formula, "2d6 + 2", "character Willpower 6 with skill.all -4 rolls 2d6 + 2");
+  const monMsg = rollMessages.find(m => String(m.message.flavor).includes("Frozen Beast"));
+  assert.ok(monMsg, "monster active resistance roll posted");
+  assert.equal(monMsg.formula, "2d6 + 2", "monster active 6 with skill.all -4 rolls 2d6 + 2");
+  record("case 10c: skill.all rider subtracts from character and monster active resistance rolls");
+}
+
 // ── 10b. Mixed monsters: independent configuration, no defense dialog ─────
 
 {
@@ -917,8 +1035,8 @@ record("casting class resolved from the spell assignment");
   gameTargets = [{ actor: accepting }, { actor: rejecting }];
   const optionalSpell = SPELL("charm", "△Charm Person", {
     mpCost: 5,
-    metadata: "Target: 1 character\nDuration: Instant/1 hour\nResistance: Optional",
-    target: "character",
+    metadata: "Target: 1 area (3m radius)/All\nDuration: Instant/1 hour\nResistance: Optional",
+    target: { type: "area", areaCount: 1, radius: 3, selection: "all", maxTargets: null },
     duration: "Instant/1 hour",
     resistance: "optional",
     combatPreparation: true
@@ -1369,7 +1487,9 @@ record("casting class resolved from the spell assignment");
   assert.ok(card.includes("Roll Damage"), "Chilling Breath keeps its manual damage action");
   assert.ok(card.includes(`data-target-id="${target.uuid}"`), "the immediate damage component enables a target-specific manual roll");
   assert.equal(target.effects.length, 1, "the persistent Instant/X component is still created");
-  assert.equal(target.effects[0].system.changes.length, 0, "immediate data is not stored in the ActiveEffect");
+  assert.deepEqual(target.effects[0].system.changes,
+    [{ key: "combat.accuracy", type: "add", value: -2 }, { key: "combat.evasion", type: "add", value: -2 }],
+    "Chilling Breath's registered rider (Monstrous Lore p. 24) rides the persistent effect; immediate data is not stored");
   assert.ok(!("instantX" in target.effects[0].system), "DEC-49 schema remains unchanged");
   assert.equal(rollQueue.length, 0, "casting consumed only its spellcasting check; damage was not rolled automatically");
 
@@ -1386,6 +1506,37 @@ record("casting class resolved from the spell assignment");
   assert.equal(waterRecipient.effects[0].system.changes.length, 0);
   assert.equal(rollQueue.length, 0);
   record("case 19: damage and non-damage immediate components resolve at cast; only persistent data is stored");
+}
+
+// Immortal Image (Abyss Breaker p. 24): the healing action replaces the
+// generic damage roll. The rider remains manual and casting rolls nothing.
+{
+  setCombat();
+  combatState.started = true;
+  caster.system.mp.value = 30;
+  const healee = monsterOf("instant-x-immortal", "Wounded Ally", "1 (1)");
+  gameTargets = [{ actor: healee }];
+  rollQueue = [[4, 4]];
+  chatCreations.length = 0;
+  const result = await castSpellAsMajor({ actor: caster, spell: immortalImage, dialogs });
+  assert.equal(result.cast, true);
+  const card = lastCastCard();
+  assert.ok(card.includes("Roll Healing"), "Immortal Image exposes a manual healing roll");
+  assert.ok(card.includes(`data-target-id="${healee.uuid}"`), "the healing action targets the cast target");
+  assert.ok(!card.includes("Roll Damage"), "the healing spell never offers a damage roll");
+  assert.ok(!card.includes('data-sw25-chat-action="roll-spell-damage"'), "no damage button is rendered");
+  assert.ok(card.includes("The +4 to Fortitude, Willpower, and Death Checks for 1 round is tracked manually."), "the rider is disclosed as manual");
+  assert.equal(healee.effects.length, 1, "the persistent Instant/X component is still created");
+  assert.equal(rollQueue.length, 0, "casting never rolls the healing automatically");
+
+  caster.system.mp.value = 30;
+  gameTargets = [];
+  rollQueue = [[3, 5]];
+  chatCreations.length = 0;
+  const selfResult = await castSpellAsMajor({ actor: caster, spell: immortalImage, dialogs });
+  assert.equal(selfResult.cast, true);
+  assert.ok(lastCastCard().includes(`data-target-id="${caster.uuid}"`), "a no-target N/A cast resolves the healing on the caster");
+  record("case 19b: Immortal Image exposes manual healing instead of a damage roll");
 }
 
 {
@@ -1415,6 +1566,112 @@ record("casting class resolved from the spell assignment");
     console.error = originalError;
   }
   record("case 20: immediate failure is not replayed and does not prevent the persistent component");
+}
+
+// ── Freeze rider: the spell-effect-changes registry fills the persistent
+// component's `changes` (CR III p. 166: -4 on all Skill Checks, 1 round) ────
+
+{
+  setCombat();
+  combatState.started = true;
+  caster.system.mp.value = 30;
+  const target = monsterOf("freeze-target", "Frozen Troll", "1 (10)");
+  gameTargets = [{ actor: target }];
+  rollQueue = [[4, 4]]; // SV 15 > passive 10 → affected
+  chatCreations.length = 0;
+  const result = await castSpellAsMajor({ actor: caster, spell: freeze, dialogs });
+  assert.equal(result.cast, true);
+  assert.equal(target.effects.length, 1, "the persistent Instant/X component is created");
+  assert.deepEqual(
+    target.effects[0].system.changes,
+    [{ key: "skill.all", type: "add", value: -4 }],
+    "Freeze's rider is stored as a real change on the same effect (same castId/duration)"
+  );
+  record("case 20b: Freeze persistent effect carries the skill.all -4 change");
+}
+
+{
+  // Resisted (Half) target: no marker, hence no rider.
+  setCombat();
+  combatState.started = true;
+  caster.system.mp.value = 30;
+  const resisted = monsterOf("freeze-resisted", "Iron Troll", "1 (30)");
+  gameTargets = [{ actor: resisted }];
+  rollQueue = [[4, 4]]; // SV 15 does not exceed passive 30 → resisted
+  chatCreations.length = 0;
+  const result = await castSpellAsMajor({ actor: caster, spell: freeze, dialogs });
+  assert.equal(result.cast, true);
+  assert.equal(result.targetResults[0].resisted, true);
+  assert.equal(resisted.effects.length, 0, "a resisted target gets no effect and no rider");
+  record("case 20c: resisted Half target receives no persistent effect (no rider)");
+}
+
+{
+  // The registry key is canonical: a markered spelling resolves the same entry.
+  setCombat();
+  combatState.started = true;
+  caster.system.mp.value = 30;
+  const target = monsterOf("freeze-marked-target", "Marked Troll", "1 (10)");
+  gameTargets = [{ actor: target }];
+  rollQueue = [[4, 4]];
+  chatCreations.length = 0;
+  const result = await castSpellAsMajor({ actor: caster, spell: freezeMarkered, dialogs });
+  assert.equal(result.cast, true);
+  assert.equal(target.effects.length, 1);
+  assert.deepEqual(target.effects[0].system.changes, [{ key: "skill.all", type: "add", value: -4 }],
+    "⏩Freeze resolves the canonical \"freeze\" registry entry");
+  record("case 20d: markered spell name resolves the canonical registry key");
+}
+
+{
+  // Unregistered spells keep changes: [] (Chilling Breath behavior preserved).
+  setCombat();
+  combatState.started = true;
+  caster.system.mp.value = 30;
+  const target = monsterOf("chilling-target", "Chilled Troll", "1 (10)");
+  gameTargets = [{ actor: target }];
+  rollQueue = [[4, 4]];
+  chatCreations.length = 0;
+  const result = await castSpellAsMajor({ actor: caster, spell: chillingBreath, dialogs });
+  assert.equal(result.cast, true);
+  assert.equal(target.effects.length, 1);
+  assert.deepEqual(target.effects[0].system.changes,
+    [{ key: "combat.accuracy", type: "add", value: -2 }, { key: "combat.evasion", type: "add", value: -2 }],
+    "Chilling Breath (registered, Monstrous Lore p. 24) carries its rider changes");
+  record("case 20e: registered spells carry their rider changes on the persistent effect");
+}
+
+{
+  // The registry is exportable: future spells register their own changes.
+  const riderSpell = SPELL("cold-rain-probe", "Cold Rain Probe", {
+    mpCost: 5,
+    hasPowerTable: false,
+    target: "character",
+    duration: "Instant/10 seconds (1 round)",
+    resistance: "half"
+  });
+  assert.throws(() => registerSw25SpellEffectChanges("", []), TypeError);
+  assert.throws(() => registerSw25SpellEffectChanges("x", "not-an-array"), TypeError);
+  const unregister = registerSw25SpellEffectChanges("Cold Rain Probe", [{ key: "combat.evasion", type: "add", value: -1 }]);
+  setCombat();
+  combatState.started = true;
+  caster.system.mp.value = 30;
+  const target = monsterOf("cold-rain-target", "Rained Troll", "1 (10)");
+  gameTargets = [{ actor: target }];
+  rollQueue = [[4, 4]];
+  chatCreations.length = 0;
+  const result = await castSpellAsMajor({ actor: caster, spell: riderSpell, dialogs });
+  assert.equal(result.cast, true);
+  assert.deepEqual(target.effects[0].system.changes, [{ key: "combat.evasion", type: "add", value: -1 }],
+    "a registered spell's changes land on its persistent effect");
+  unregister();
+  const target2 = monsterOf("cold-rain-target-2", "Rained Troll 2", "1 (10)");
+  gameTargets = [{ actor: target2 }];
+  rollQueue = [[4, 4]];
+  chatCreations.length = 0;
+  await castSpellAsMajor({ actor: caster, spell: riderSpell, dialogs });
+  assert.deepEqual(target2.effects[0].system.changes, [], "after unregister the changes are gone again");
+  record("case 20f: registerSw25SpellEffectChanges is exportable and reversible");
 }
 
 // ── 21. Dispel Magic: eligibility, strict SV comparison, EffectService ─────
@@ -1562,16 +1819,23 @@ const addProbeEffect = (actor, id, overrides = {}) => {
 }
 
 {
+  // Always-cast principle (2026-12-07): a targetless Dispel is NEVER blocked —
+  // the cast resolves, the MP cost is paid and the card reports the cast and
+  // the roll with NO success/failure verdict and NO cancellation context; the
+  // GM manages the outcome.
   caster.system.mp.value = 20;
   gameTargets = [];
   rollQueue = [[4, 4]];
   chatCreations.length = 0;
   const result = await castSpellAsMajor({ actor: caster, spell: dispelMagic, dialogs });
   assert.equal(result.cast, true, "no target does not abort the cast after the MP cost");
+  assert.equal(caster.system.mp.value, 17, "the MP cost is deducted without a target");
+  assert.equal(result.check.successValue, 15, "the Spellcasting check is rolled without a target");
   const card = lastCastCard();
-  assert.ok(card.includes("no effect owner was targeted"), "a targetless Dispel explains that nothing was removed");
-  assertOutcomeBadge(card, "NO VALID TARGET", "sw25-spell-outcome-failure");
-  record("case 21e-bis: Dispel Magic — no selected effect owner is explicit, not a misleading success");
+  assert.ok(card.includes("natural 8"), "the card reports the roll itself");
+  assert.ok(!card.includes("no effect owner was targeted"), "a targetless Dispel reports no cancellation context");
+  assert.ok(!card.includes("sw25-spell-outcome-badge"), "a targetless Dispel carries NO success/failure verdict");
+  record("case 21e-bis: Dispel Magic — targetless cast: cost paid, roll reported, no verdict");
 }
 
 {
@@ -1888,20 +2152,14 @@ const addProbeEffect = (actor, id, overrides = {}) => {
   gameTargets = [{ actor: target }];
   rollQueue = [[4, 4]];
   chatCreations.length = 0;
-  let recoverCalls = 0;
-  const result = await castSpellAsMajor({
-    actor: caster,
-    spell: dispelMagic,
-    dialogs: {
-      ...dialogs,
-      recoverSuccessValue: async () => { recoverCalls += 1; return 20; }
-    }
-  });
+  const dialogsBefore = dialogV2Calls.length;
+  dialogV2Answers.push(20); // the GM determines the unrecorded SV in the recovery dialog
+  const result = await castSpellAsMajor({ actor: caster, spell: dispelMagic, dialogs });
   assert.equal(result.cast, true);
-  assert.equal(recoverCalls, 1, "the unrecorded SV is determined again at cancellation time (CR I p. 167)");
-  assert.equal(target.effects.length, 1, "the re-determined SV 20 resists SV 15 — no silent zero was used");
+  assert.ok(dialogV2Calls.length > dialogsBefore, "the GM-side recovery dialog opens for the unrecorded SV (CR I p. 167)");
+  assert.equal(target.effects.length, 1, "the GM-determined SV 20 resists SV 15 — no silent zero was used");
   assert.ok(lastCastCard().includes("does not exceed the effect's SV 20"));
-  record("case 21p: Dispel Magic — an unrecorded SV is re-determined, never treated as 0");
+  record("case 21p: Dispel Magic — an unrecorded SV is determined by the GM, never treated as 0");
 }
 
 {
@@ -1911,15 +2169,12 @@ const addProbeEffect = (actor, id, overrides = {}) => {
   gameTargets = [{ actor: target }];
   rollQueue = [[4, 4]];
   chatCreations.length = 0;
-  const result = await castSpellAsMajor({
-    actor: caster,
-    spell: dispelMagic,
-    dialogs: { ...dialogs, recoverSuccessValue: async () => null }
-  });
+  dialogV2Answers.push(null); // the GM declines to determine a value
+  const result = await castSpellAsMajor({ actor: caster, spell: dispelMagic, dialogs });
   assert.equal(result.cast, true);
-  assert.equal(target.effects.length, 1, "without a re-determined value nothing is removed");
+  assert.equal(target.effects.length, 1, "without a GM-determined value nothing is removed");
   assert.ok(lastCastCard().includes("not recorded"), "the card explains the missing Success Value");
-  record("case 21p-bis: Dispel Magic — an unrecoverable SV removes nothing");
+  record("case 21p-bis: Dispel Magic — an SV the GM declines to determine removes nothing");
 }
 
 {
@@ -1929,14 +2184,10 @@ const addProbeEffect = (actor, id, overrides = {}) => {
   gameTargets = [{ actor: target }];
   rollQueue = [[4, 4]];
   chatCreations.length = 0;
-  let recoverCalls = 0;
-  const result = await castSpellAsMajor({
-    actor: caster,
-    spell: dispelMagic,
-    dialogs: { ...dialogs, recoverSuccessValue: async () => { recoverCalls += 1; return 99; } }
-  });
+  const dialogsBefore = dialogV2Calls.length;
+  const result = await castSpellAsMajor({ actor: caster, spell: dispelMagic, dialogs });
   assert.equal(result.cast, true);
-  assert.equal(recoverCalls, 0, "a recorded SV 0 is authoritative: no recovery is requested");
+  assert.equal(dialogV2Calls.length, dialogsBefore, "a recorded SV 0 is authoritative: no recovery dialog opens");
   assert.equal(target.effects.length, 0, "SV 15 beats the legitimate SV 0");
   record("case 21q: Dispel Magic — a legitimate SV 0 is not confused with a missing value");
 }
@@ -1997,6 +2248,37 @@ const addProbeEffect = (actor, id, overrides = {}) => {
   assert.deepEqual(offered, ["cast-repeat-1", "cast-repeat-2"], "two castings of one spell are separate declarations");
   assert.deepEqual(target.effects.map(effect => effect.id), ["probe-cast-1"], "only the declared casting is removed");
   record("case 21s: Dispel Magic — separate castings of the same spell remain independently identifiable");
+}
+
+{
+  // 21t — Combat Preparation (△) parity: the no-check modalities resolve the
+  // declaration through the same relay-based path with SV 0 (provenance
+  // "none"), and a recorded SV 0 is still authoritative (no recovery dialog).
+  setCombat();
+  resetDialogs();
+  const prepDispel = SPELL("dispel-magic", "Dispel Magic", {
+    mpCost: 3,
+    hasPowerTable: false,
+    metadata: "Target: 1 Spell\nDuration: Instant\nResistance: Neg",
+    target: "spell",
+    duration: "Instant",
+    resistance: "neg",
+    combatPreparation: true
+  });
+  const target = monsterOf("dispel-target-t", "Dispel Target T", "1 (1)");
+  addProbeEffect(target, "probe-prep", { name: "Prep Probe", system: { successValue: 0, successValueSource: "check" } });
+  caster.flags["sw25-taka:combatPreparationCasts"] = undefined;
+  caster.system.mp.value = 20;
+  gameTargets = [{ actor: target }];
+  chatCreations.length = 0;
+  const dialogsBefore = dialogV2Calls.length;
+  const result = await castSpellInCombatPreparation({ actor: caster, spell: prepDispel, dialogs });
+  assert.equal(result.cast, true);
+  assert.equal(result.successValue, 0, "the Combat Preparation SV is 0");
+  assert.equal(target.effects.length, 1, "SV 0 vs SV 0 is a tie: the declared effect survives");
+  assert.ok(lastCastCard().includes("does not exceed the effect's SV 0"));
+  assert.equal(dialogV2Calls.length, dialogsBefore, "no recovery dialog opens for a recorded SV");
+  record("case 21t: Dispel Magic — the Combat Preparation path resolves through the same cancellation rules");
 }
 
 // ── 22. Cancellation eligibility data is recorded when effects are created ─
@@ -2088,7 +2370,418 @@ const addProbeEffect = (actor, id, overrides = {}) => {
   record("case 23c: area casts record their scope and share one castId across targets");
 }
 
+// ── 24. Single-target declaration: spell.system.target governs ─────────────
+// Design 2026-11-25 (healing UI and targeting corrections, scope 3): a
+// single-creature Target with several tokens selected declares its ONE target
+// before the MP cost; Self spells ignore any token selection; the
+// exactly-one invariant never depends on the dialog UI being available.
+
+{
+  resetDialogs();
+  setCombat();
+  combatState.started = true; // initiative rolled: Major Action casting is allowed again (strict mode persists from case 16)
+  const singleProbe = SPELL("single-probe", "Single Probe", {
+    mpCost: 4,
+    hasPowerTable: false,
+    metadata: "Target: 1 enemy\nDuration: Instant/3 rounds\nResistance: Can't",
+    target: "character",
+    duration: "Instant/3 rounds",
+    resistance: "cant"
+  });
+
+  // 24a. Two tokens selected: the pick dialog resolves exactly one target.
+  {
+    const first = monsterOf("single-target-1", "Single One", "1 (1)");
+    const second = monsterOf("single-target-2", "Single Two", "1 (1)");
+    caster.system.mp.value = 20;
+    gameTargets = [{ actor: first }, { actor: second }];
+    rollQueue = [[4, 4]];
+    let stubCalls = 0;
+    const resultA = await castSpellAsMajor({
+      actor: caster, spell: singleProbe,
+      dialogs: { ...dialogs, selectSingleTarget: async ({ candidates }) => { stubCalls += 1; return candidates[1]; } }
+    });
+    assert.equal(resultA.cast, true);
+    assert.equal(stubCalls, 1, "the pick dialog is consulted once");
+    assert.equal(resultA.targetResults.length, 1, "exactly one target flows on");
+    assert.equal(resultA.targetResults[0].target, second, "the dialog's choice is the cast's target");
+    assert.equal(first.effects.length, 0, "the unpicked token receives nothing");
+    assert.equal(second.effects.length, 1, "the picked target receives the effect");
+    assert.equal(caster.system.mp.value, 16, "MP is spent once for the one declared target");
+    record("case 24a: a single-target spell cast at several tokens picks exactly one via the dialog");
+  }
+
+  // 24b. Cancelling the pick aborts the cast BEFORE the MP cost.
+  {
+    const first = monsterOf("single-cancel-1", "Cancel One", "1 (1)");
+    const second = monsterOf("single-cancel-2", "Cancel Two", "1 (1)");
+    caster.system.mp.value = 20;
+    gameTargets = [{ actor: first }, { actor: second }];
+    rollQueue = [[4, 4]];
+    const resultB = await castSpellAsMajor({
+      actor: caster, spell: singleProbe,
+      dialogs: { ...dialogs, selectSingleTarget: async () => null }
+    });
+    assert.deepEqual(resultB, { cast: false, cancelled: true, mpSpent: 0 });
+    assert.equal(caster.system.mp.value, 20, "a cancelled pick spends no MP");
+    assert.equal(second.effects.length, 0, "a cancelled cast creates nothing");
+    record("case 24b: cancelling the single-target pick aborts before the MP cost");
+  }
+
+  // 24c. Without an injected pick, the default DialogV2 radio form opens;
+  // dismissing it (the mock resolves a non-choice) cancels the cast.
+  {
+    const first = monsterOf("single-default-1", "Default One", "1 (1)");
+    const second = monsterOf("single-default-2", "Default Two", "1 (1)");
+    caster.system.mp.value = 20;
+    gameTargets = [{ actor: first }, { actor: second }];
+    rollQueue = [[4, 4]];
+    const dialogsBeforeC = dialogV2Calls.length;
+    const resultC = await castSpellAsMajor({ actor: caster, spell: singleProbe, dialogs });
+    assert.deepEqual(resultC, { cast: false, cancelled: true, mpSpent: 0 });
+    assert.equal(dialogV2Calls.length, dialogsBeforeC + 1, "the default pick dialog opened");
+    assert.ok(dialogV2Calls.at(-1).content.includes('type="radio"'), "the pick dialog offers the selected tokens as radios");
+    assert.ok(dialogV2Calls.at(-1).content.includes('name="target"'), "the pick dialog transports the choice as a radio group");
+    record("case 24c: the default pick is a DialogV2 radio form; dismissing it cancels");
+  }
+
+  // 24d. Without any dialog UI, the first selected token is used with a
+  // warning: exactly-one never depends on the UI being available.
+  {
+    const first = monsterOf("single-fallback-1", "Fallback One", "1 (1)");
+    const second = monsterOf("single-fallback-2", "Fallback Two", "1 (1)");
+    caster.system.mp.value = 20;
+    gameTargets = [{ actor: first }, { actor: second }];
+    rollQueue = [[4, 4]];
+    const uiBefore = uiMessages.length;
+    const backupDialogV2 = foundry.applications.api.DialogV2;
+    foundry.applications.api.DialogV2 = undefined;
+    try {
+      const resultD = await castSpellAsMajor({ actor: caster, spell: singleProbe, dialogs });
+      assert.equal(resultD.cast, true);
+      assert.equal(resultD.targetResults.length, 1, "the fallback keeps the exactly-one invariant");
+      assert.equal(resultD.targetResults[0].target, first, "the fallback resolves the first selected token");
+      assert.equal(first.effects.length, 1, "the fallback target receives the effect");
+      assert.ok(uiMessages.slice(uiBefore).some(m => m.kind === "warn" && m.message.includes("one character")),
+        "the fallback warns that the selection was collapsed to one token");
+    } finally {
+      foundry.applications.api.DialogV2 = backupDialogV2;
+    }
+    record("case 24d: without dialog UI the first selected token is used with a warning");
+  }
+
+  // 24e. A Self-targeted spell resolves onto the caster even with an enemy
+  // token selected: the selection never hijacks a self-cast.
+  {
+    const selfProbe = SPELL("self-probe", "Self Probe", {
+      mpCost: 2,
+      hasPowerTable: false,
+      metadata: "Target: Self\nDuration: Instant/3 rounds\nResistance: Can't",
+      target: "caster",
+      duration: "Instant/3 rounds",
+      resistance: "cant"
+    });
+    const enemy = monsterOf("self-enemy-1", "Self Enemy", "1 (1)");
+    caster.system.mp.value = 20;
+    gameTargets = [{ actor: enemy }];
+    rollQueue = [[4, 4]];
+    const casterEffectsBefore = caster.effects.length;
+    const resultE = await castSpellAsMajor({ actor: caster, spell: selfProbe, dialogs });
+    assert.equal(resultE.cast, true);
+    assert.equal(resultE.targetResults.length, 1, "a Self spell has exactly one receiver");
+    assert.equal(resultE.targetResults[0].target, caster, "a Self spell targets the caster");
+    assert.equal(caster.effects.length, casterEffectsBefore + 1, "the effect lands on the caster");
+    assert.equal(enemy.effects.length, 0, "the selected enemy receives nothing");
+    record("case 24e: a Self spell ignores token selection and resolves onto the caster");
+  }
+
+  // 24f. Exactly one token selected: no pick is needed, the cast flows on.
+  {
+    const only = monsterOf("single-only-1", "Only One", "1 (1)");
+    caster.system.mp.value = 20;
+    gameTargets = [{ actor: only }];
+    rollQueue = [[4, 4]];
+    let stubCallsF = 0;
+    const resultF = await castSpellAsMajor({
+      actor: caster, spell: singleProbe,
+      dialogs: { ...dialogs, selectSingleTarget: async () => { stubCallsF += 1; return null; } }
+    });
+    assert.equal(resultF.cast, true);
+    assert.equal(stubCallsF, 0, "a single selected token never consults the pick dialog");
+    assert.equal(only.effects.length, 1, "the lone selected token is the target");
+    record("case 24f: exactly one selected token flows on without a pick");
+  }
+
+  // 24g. The default dialog's Cancel button has no callback, so DialogV2.wait
+  // resolves to its action id "cancel" (and a dismissed dialog to null); any
+  // value that is not a radio index must abort the cast, never fall through
+  // to candidates[0] (e.g. Number("") === 0).
+  {
+    const first = monsterOf("single-cancelid-1", "CancelId One", "1 (1)");
+    const second = monsterOf("single-cancelid-2", "CancelId Two", "1 (1)");
+    caster.system.mp.value = 20;
+    gameTargets = [{ actor: first }, { actor: second }];
+    rollQueue = [[4, 4]];
+    const dialogsBeforeG = dialogV2Calls.length;
+    dialogV2Answers.push("cancel"); // the Cancel button's action identifier
+    const resultG = await castSpellAsMajor({ actor: caster, spell: singleProbe, dialogs });
+    assert.deepEqual(resultG, { cast: false, cancelled: true, mpSpent: 0 },
+      "the Cancel button's action id aborts the cast");
+    assert.equal(dialogV2Calls.length, dialogsBeforeG + 1, "the default pick dialog opened");
+    assert.equal(caster.system.mp.value, 20, "no MP is spent on cancel");
+    dialogV2Answers.push(""); // an empty (unchecked) radio group must not select candidates[0]
+    const resultG2 = await castSpellAsMajor({ actor: caster, spell: singleProbe, dialogs });
+    assert.deepEqual(resultG2, { cast: false, cancelled: true, mpSpent: 0 },
+      "a non-index dialog value aborts instead of defaulting to the first token");
+    record("case 24g: any non-index dialog answer (\"cancel\", null, \"\") cancels the cast");
+  }
+
+  // 24h. Two tokens of the SAME actor are one candidate: no pick dialog, the
+  // cast flows on with exactly that actor.
+  {
+    const twin = monsterOf("single-twin-1", "Twin One", "1 (1)");
+    caster.system.mp.value = 20;
+    gameTargets = [{ actor: twin }, { actor: twin }];
+    rollQueue = [[4, 4]];
+    let stubCallsH = 0;
+    const resultH = await castSpellAsMajor({
+      actor: caster, spell: singleProbe,
+      dialogs: { ...dialogs, selectSingleTarget: async () => { stubCallsH += 1; return null; } }
+    });
+    assert.equal(resultH.cast, true);
+    assert.equal(stubCallsH, 0, "duplicate tokens of one actor never consult the pick dialog");
+    assert.equal(resultH.targetResults.length, 1, "exactly one target flows on");
+    assert.equal(resultH.targetResults[0].target, twin, "the shared actor is the target");
+    assert.equal(twin.effects.length, 1, "the effect lands once on the actor");
+    record("case 24h: several tokens of the same actor collapse to one candidate without a pick");
+  }
+  clearCombat();
+}
+
 // ── Completion ─────────────────────────────────────────────────────────────
+
+// ── 25. skill.all flows into the cast's effective Magic Power via the locked row ──
+
+{
+  clearCombat();
+  const fzCaster = new MockActor("fzcaster", "Frozen Caster", {
+    type: "character",
+    abilityBases: { mind: 12 },
+    abilityAdjustments: {},
+    mp: { value: 20 },
+    combat: {},
+    items: [CLASS("cls-fz", "Sorcerer", 5)],
+    sw25EffectMods: { skills: { all: -4 } }
+  });
+  actorsCollection.push(fzCaster);
+  gameTargets = [];
+  rollQueue = [[4, 4]]; // natural 8
+  chatCreations.length = 0;
+  let seed = null;
+  const result = await castSpellAsMajor({
+    actor: fzCaster, spell: fireBolt, dialogs,
+    promptModifiers: cfg => { seed = cfg.parts; return cfg.parts; }
+  });
+  assert.equal(result.cast, true);
+  const row = seed?.find(p => p.label === "Effects");
+  assert.ok(row && row.locked === true && row.value === -4, "the cast dialog seeds the locked skill.all row");
+  assert.equal(result.check.magicPower, 3, "effective Magic Power = 5 + 2 - 4 = 3 (skill.all via the locked row)");
+  assert.equal(result.check.successValue, 11, "SV = natural 8 + effective Magic Power 3");
+  record("case 25: skill.all enters the Spellcasting check SV through the locked Effects row");
+}
+
+// ── Unlinked tokens: every token->actor boundary canonicalizes to the base
+// world Actor, so sw25Effects never land on a synthetic token actor (spec
+// 2026-11-27-unlinked-token-effects-design.md) ──────────────────────────────
+
+{
+  // case 26a: a targeted UNLINKED token (synthetic actor view) receives the
+  // persistent effect on its BASE world actor, never on the synthetic view.
+  setCombat();
+  combatState.started = true;
+  caster.system.mp.value = 30;
+  const baseGoblin = monsterOf("ut-goblin", "Unlinked Goblin", "1 (10)");
+  const syntheticGoblin = new MockActor("ut-goblin", "Unlinked Goblin", {
+    type: "monster", willpower: "1 (10)",
+    combatStyles: [{ id: "s1", style: "Weapon", hp: { value: 20 } }],
+    mp: { value: 0 }, hp: { value: 20 }
+  });
+  syntheticGoblin.isToken = true;
+  syntheticGoblin.uuid = "Scene.s1.Token.tok-ut.Actor.ut-goblin";
+  syntheticGoblin.token = { id: "tok-ut", actorId: "ut-goblin", actorLink: false };
+  gameTargets = [{ actor: syntheticGoblin, name: "Unlinked Goblin" }];
+  rollQueue = [[4, 4]]; // SV 15 > passive 10 → affected
+  chatCreations.length = 0;
+  const result = await castSpellAsMajor({ actor: caster, spell: freeze, dialogs });
+  assert.equal(result.cast, true);
+  assert.equal(result.targetResults[0].target, baseGoblin,
+    "the cast target resolves to the base world actor, not the synthetic view");
+  assert.equal(baseGoblin.effects.length, 1, "the persistent effect is created on the BASE actor");
+  assert.deepEqual(baseGoblin.effects[0].system.changes, [{ key: "skill.all", type: "add", value: -4 }]);
+  assert.equal(syntheticGoblin.effects.length, 0, "the synthetic token actor never receives sw25Effects");
+  assert.equal(baseGoblin.effects[0].system.casterUUID, "Actor.caster");
+  record("case 26a: unlinked target token → effect + ledger on the base actor, synthetic untouched");
+}
+
+{
+  // case 26b: casting FROM a synthetic (unlinked) caster view uses the base
+  // actor: casterUUID is Actor.<id> and the rounds-scale anchor resolves
+  // against the caster's combatant.
+  setCombat();
+  combatState.started = true;
+  caster.system.mp.value = 30;
+  const syntheticCaster = new MockActor("caster", "Caster", {
+    type: "character",
+    abilityBases: { mind: 12 },
+    abilityAdjustments: {},
+    mp: { value: 30, max: 30 },
+    hp: { value: 20, max: 20 },
+    combat: {},
+    items: [CLASS("cls-sorcerer", "Sorcerer", 5)]
+  });
+  syntheticCaster.isToken = true;
+  syntheticCaster.uuid = "Scene.s1.Token.tok-caster.Actor.caster";
+  syntheticCaster.token = { id: "tok-caster", actorId: "caster", actorLink: false };
+  const target = monsterOf("ut-target2", "Target Troll", "1 (10)");
+  gameTargets = [{ actor: target }];
+  rollQueue = [[4, 4]];
+  chatCreations.length = 0;
+  const result = await castSpellAsMajor({ actor: syntheticCaster, spell: freeze, dialogs });
+  assert.equal(result.cast, true);
+  assert.equal(target.effects.length, 1, "the effect is created");
+  assert.equal(target.effects[0].system.casterUUID, "Actor.caster",
+    "casterUUID is the base Actor uuid (relay contract Actor.<id>), not the synthetic one");
+  assert.equal(target.effects[0].system.durationScale, "rounds");
+  assert.equal(target.effects[0].system.durationAnchor?.combatantId, "cmbt-caster",
+    "the rounds-scale anchor resolves through the base actor's combatant");
+  assert.equal(caster.system.mp.value, 30 - freeze.system.mpCost,
+    "the MP cost is deducted from the base actor");
+  record("case 26b: synthetic caster view → base-actor casterUUID, anchor and MP");
+}
+
+// ── 27. Cast card attributes the locked Effects row by effect name ─────────
+// (spec 2026-11-27-chat-card-effect-attribution): the Magic Power detail shows
+// "Effects: -4 (Freeze)" when an active sw25Effect feeds the roll, and omits the
+// row entirely when no effect is active.
+
+{
+  resetDialogs();
+  clearCombat();
+  const frozenCaster = new MockActor("frozen-caster", "Frozen Caster", {
+    type: "character",
+    abilityBases: { mind: 12 },
+    abilityAdjustments: {},
+    mp: { value: 20, max: 20 },
+    hp: { value: 20, max: 20 },
+    combat: {},
+    items: [CLASS("cls-sorcerer-frozen", "Sorcerer", 5)]
+  });
+  frozenCaster.system.sw25EffectMods = {
+    abilities: {}, resistances: {}, resources: {},
+    combat: { accuracy: 0, evasion: 0, defense: 0, magicalDefense: 0, initiative: 0, magicPower: 0, additionalDamage: 0 },
+    skills: { all: -4 }
+  };
+  frozenCaster.effects.push(new MockEffect({
+    type: "sw25Effect",
+    name: "Freeze",
+    system: { changes: [{ key: "skill.all", type: "add", value: -4 }] }
+  }));
+  actorsCollection.push(frozenCaster);
+  gameTargets = [{ actor: monsterOf("m27", "Goblin", "3 (10)") }];
+  rollQueue = [[4, 4]]; // natural 8 → SV 8 + (5 + 2 - 4) = 11 > passive 10 → affected
+  chatCreations.length = 0;
+  const promptModifiers = cfg => cfg.parts; // seed applied directly, like the sheet's normal click
+  const result = await castSpellAsMajor({ actor: frozenCaster, spell: fireBolt, dialogs, promptModifiers });
+  assert.equal(result.cast, true);
+  assert.equal(result.check.magicPower, 3, "the locked Effects row joins the effective Magic Power (5 + 2 - 4)");
+  assert.equal(result.check.successValue, 11);
+  const card = lastCastCard();
+  assert.ok(card.includes("Effects: -4 (Freeze)"), `the Magic Power detail attributes the locked row by name — card detail:\n${card.match(/sw25-roll-breakdown[\s\S]*?<\/ul>/)?.[0] ?? card}`);
+  assert.ok(!card.includes("Effects: 0"), "no empty Effects row");
+
+  // Control: a caster with NO active effect shows no Effects row at all.
+  chatCreations.length = 0;
+  rollQueue = [[4, 4]];
+  gameTargets = [{ actor: monsterOf("m27b", "Goblin", "3 (10)") }];
+  const cleanCaster = new MockActor("clean-caster", "Clean Caster", {
+    type: "character",
+    abilityBases: { mind: 12 },
+    abilityAdjustments: {},
+    mp: { value: 20, max: 20 },
+    hp: { value: 20, max: 20 },
+    combat: {},
+    items: [CLASS("cls-sorcerer-clean", "Sorcerer", 5)]
+  });
+  actorsCollection.push(cleanCaster);
+  const cleanResult = await castSpellAsMajor({ actor: cleanCaster, spell: fireBolt, dialogs, promptModifiers });
+  assert.equal(cleanResult.cast, true);
+  const cleanCard = lastCastCard();
+  assert.ok(!cleanCard.includes("Effects"), "with no active effects the card carries no Effects row (no noise)");
+  record("case 27: cast card shows 'Effects: -4 (Freeze)' only when an effect is active");
+}
+
+// ── Phase 3 review I-2: cast-card routing for M02-driven spells ────────────
+
+console.log("=== cast card routing: M02 healing behavior owns the action block (review I-2) ===");
+{
+  const cureMortality = SPELL("cure-mortality", "Cure Mortality", {
+    mpCost: 10,
+    hasPowerTable: true,
+    critical: 10,
+    powerTable: { 3: 40, 4: 50, 5: 60, 6: 70, 7: 70, 8: 80, 9: 90, 10: 90, 11: 100, 12: 110 },
+    target: "character",
+    duration: "Instant",
+    resistance: "neg"
+  });
+  const zombie = { id: "zombie-1", name: "Zombie", uuid: "Actor.zombie-1", type: "monster", system: { monsterType: "Undead" } };
+  const golem = { id: "golem-1", name: "Golem", uuid: "Actor.golem-1", type: "monster", system: { monsterType: "Constructs/Magitech" } };
+  const sorcerer = CLASS("cls-sorcerer", "Sorcerer", 5);
+
+  // Cure Mortality: undead inversion + Constructs/Magitech exclusion (CR III
+  // p. 146). The card must offer Roll HEALING (the roll routes the inversion
+  // from the target uuid), never the generic Roll Damage fallback, and the
+  // excluded construct receives no action button at all.
+  chatCreations.length = 0;
+  await spellCastModule.postCastCard({
+    actor: caster, spell: cureMortality, castingClass: sorcerer,
+    cost: 10, modality: "major", check: { successValue: 12 },
+    targetResults: [
+      { target: zombie, resisted: false },
+      { target: golem, resisted: false, excluded: true, summary: "Golem is unaffected — excluded creature type" }
+    ]
+  });
+  const inversionCard = chatCreations.at(-1).content;
+  assert.ok(inversionCard.includes('data-sw25-chat-action="roll-spell-healing"'), "the M02-driven healing route offers Roll Healing");
+  assert.ok(inversionCard.includes('data-target-id="Actor.zombie-1"'), "the healing button carries the undead target");
+  assert.ok(!inversionCard.includes("Actor.golem-1"), "the excluded construct receives no action button");
+  assert.ok(!inversionCard.includes('data-sw25-chat-action="roll-spell-damage"'), "no damage roll is offered for an M02 healing-route spell");
+  assert.ok(inversionCard.includes("unaffected — excluded creature type"), "the exclusion line is reported");
+  record("case 28a: Cure Mortality routes to Roll Healing and skips the excluded target");
+
+  // A plain damage spell (no M02 behavior) with a single EXCLUDED target:
+  // the generic fallback offers NO damage roll for a cast with no affected
+  // target ("no effect on" — nothing to roll against).
+  chatCreations.length = 0;
+  await spellCastModule.postCastCard({
+    actor: caster, spell: fireBolt, castingClass: sorcerer,
+    cost: 6, modality: "major", check: { successValue: 12 },
+    targetResults: [{ target: golem, resisted: false, excluded: true, summary: "Golem is unaffected — excluded creature type" }]
+  });
+  assert.ok(!chatCreations.at(-1).content.includes('data-sw25-chat-action="roll-spell-damage"'),
+    "an all-excluded cast offers no damage roll button");
+  record("case 28b: the damage fallback is gated on !excluded");
+
+  // The fallback keeps its button + carried uuid for a non-excluded target.
+  chatCreations.length = 0;
+  await spellCastModule.postCastCard({
+    actor: caster, spell: fireBolt, castingClass: sorcerer,
+    cost: 6, modality: "major", check: { successValue: 12 },
+    targetResults: [{ target: zombie, resisted: false }]
+  });
+  assert.ok(chatCreations.at(-1).content.includes('data-sw25-chat-action="roll-spell-damage"'), "the fallback still offers Roll Damage");
+  assert.ok(chatCreations.at(-1).content.includes('data-target-id="Actor.zombie-1"'), "the button carries the non-excluded target");
+  record("case 28c: non-excluded targets keep the generic damage fallback");
+}
 
 console.log("Spellcasting flow: all cases passed.");
 process.exit(0);

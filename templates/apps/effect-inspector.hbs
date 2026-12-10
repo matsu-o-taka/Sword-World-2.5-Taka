@@ -19,6 +19,15 @@
     </dl>
   </section>
 
+  {{#if effect.condition}}
+  <section class="sw25-effect-inspector-section">
+    <h3>Applied Condition</h3>
+    <dl>
+      <dt>Condition</dt><dd>{{effect.condition.label}} ({{effect.condition.id}})</dd>
+    </dl>
+  </section>
+  {{/if}}
+
   <section class="sw25-effect-inspector-section">
     <h3>Values &amp; Duration</h3>
     <dl>
@@ -94,7 +103,7 @@
       <dt>Combatant</dt><dd>{{#if effect.durationAnchor.combatantId}}{{effect.durationAnchor.combatantId}}{{else}}—{{/if}}</dd>
       <dt>Token</dt><dd>{{#if effect.durationAnchor.tokenId}}{{effect.durationAnchor.tokenId}}{{else}}—{{/if}}</dd>
       <dt>State</dt><dd>{{#if effect.durationAnchor.state}}{{effect.durationAnchor.state}}{{else}}—{{/if}}</dd>
-      {{#if effect.anchorAvailable !== null}}
+      {{#if effect.anchorAvailabilityKnown}}
       <dt>Availability</dt><dd>{{#if effect.anchorAvailable}}Available{{else}}Unavailable ({{effect.anchorUnavailableReason}}){{/if}}</dd>
       {{/if}}
     </dl>

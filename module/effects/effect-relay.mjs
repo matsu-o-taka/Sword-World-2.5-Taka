@@ -13,12 +13,24 @@
 //   effect-ack       GM -> player   (processing outcome for the requestId)
 //
 // Contract of the entry point `requestSw25EffectOperation(operation, request)`:
-//   { ok: true,  status: "applied"|"removed"|"toggled"|"refreshed",
-//     code, effectId?|effectUuid?|disabled?|updated?|... }
+//   { ok: true,  status: "applied"|"removed"|"toggled"|"refreshed"|"updated"
+//     |"cancelled"|"resisted",
+//     code, effectId?|effectUuid?|disabled?|updated?|reason?|removedCount?
+//     |failedCount?|effectSuccessValue?|... }
 //   { ok: false, code: "no-gm"|"gm-offline"|"invalid-operation"|"invalid-request"
-//     |"invalid-sender"|<service code>, error }
+//     |"invalid-sender"|"not-owner"|"actor-not-found"|"caster-not-found"
+//     |"missing-mechanism-item"|"target-not-visible"|"not-eligible"|<service code>, error }
 // The GM-side handler answers with the same vocabulary the EffectService
 // produces ({ok, code, ...}), so failures are never silent.
+//
+// Cancellation (`cancel`, E5-1) is the ONE operation that does not require
+// OWNER over the TARGET actor: Wordbreak normally cancels an effect on an
+// enemy the player does not own. The GM replaces that check with a
+// rules-scoped authorization — OWNER of the CASTER, the mechanism's
+// feat/spell on that caster, and at least OBSERVER on the target — and then
+// revalidates eligibility and the strict Success Value comparison itself
+// before writing. It is deliberately not part of `SW25_EFFECT_OPERATIONS`:
+// it orchestrates rules plus a write, it is not a CRUD document operation.
 //
 // Guarantees implemented here (same skeleton as the MK relay, I2):
 //   - GM authority: the GM handler is the only place that executes the
@@ -53,8 +65,27 @@ import {
   refreshSw25Effect,
   setSw25EffectTimeDuration
 } from "./effect-service.mjs";
+import { SW25_TOKEN_ACTOR_UUID_PATTERN, resolveSw25BaseActor } from "../rules/actor-identity.mjs";
+import {
+  SW25_CANCELLATION_MECHANISMS,
+  isDispelMagicSpell,
+  isWordbreakFeat
+} from "./effect-cancellation.mjs";
+import { cancelSw25Effect } from "./effect-cancellation-service.mjs";
 
 const SYSTEM_ID = "sw25-taka";
+
+/**
+ * Relay-only cancellation operation (E5-1). It is intentionally NOT part of
+ * `SW25_EFFECT_OPERATIONS`: cancellation is a rules orchestration (eligibility
+ * + comparison + write), not a CRUD document operation. It is the only
+ * operation whose authorization is based on the CASTER actor, not on OWNER
+ * permission over the target (see `authorizeCancellationRequest`).
+ */
+const CANCELLATION_OPERATION = "cancel";
+
+/** Operations the relay accepts (service CRUD operations + cancellation). */
+const RELAY_OPERATIONS = [...SW25_EFFECT_OPERATIONS, CANCELLATION_OPERATION];
 
 /** The shared system socket channel (I1: same channel as every system relay). */
 export const EFFECT_RELAY_SOCKET = "system.sw25-taka";
@@ -137,6 +168,38 @@ function notify(kind, message) {
   if (typeof ui.notifications[kind] === "function") ui.notifications[kind](message);
 }
 
+/** Document OWNER level (official CONST value, with a headless fallback). */
+const EFFECT_OWNER_LEVEL = typeof CONST !== "undefined"
+  && CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OWNER !== undefined
+  ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER
+  : 3;
+
+/**
+ * Whether a requesting player holds OWNER permission over the target actor.
+ *
+ * The GM evaluates this for the SOCKET SENDER — never for the claimed
+ * `requesterId` — using the official v14 Document#testUserPermission API. The
+ * ownership map is the fallback for plain stubs: `default` applies when the
+ * user has no explicit entry. A missing actor or user is never authorized.
+ * @param {object|null} actor - The resolved target actor (base actor).
+ * @param {object|null} user - The socket sender's User document.
+ * @returns {boolean}
+ */
+function requesterOwnsEffectActor(actor, user) {
+  if (!actor || !user) return false;
+  if (typeof actor.testUserPermission === "function") {
+    try {
+      return actor.testUserPermission(user, "OWNER") === true;
+    } catch { /* fall through to the ownership map */ }
+  }
+  const ownership = actor.ownership;
+  if (!ownership || typeof ownership !== "object") return false;
+  const userId = user.id ?? user._id ?? null;
+  const explicit = userId !== null ? ownership[userId] : undefined;
+  const level = explicit ?? ownership.default ?? 0;
+  return Number(level) >= EFFECT_OWNER_LEVEL;
+}
+
 // ── Payload validation / shaping ───────────────────────────────────────────
 
 /**
@@ -159,6 +222,11 @@ const OPERATION_FIELDS = new Map([
     // its validated rules, presentation visibility and provenance metadata;
     // EffectService remains the sole semantic validator and document writer.
     "rules", "gmOnly", "flags",
+    // Phase 1 (M05): the applied-condition payload travels with the
+    // application (single id or the cast's condition list); EffectService
+    // still validates the closed vocabulary. ONE EFFECT = ONE CONDITION:
+    // `conditions` produces one effect document per condition.
+    "condition", "conditions",
     // Cancellation eligibility (DEC-7/§55): the stored magical flag and the
     // emitting effect's resistance notation. This is NOT the resistance
     // outcome: `resisted` below remains the ONLY resolution result that
@@ -168,6 +236,12 @@ const OPERATION_FIELDS = new Map([
     // relayed application must keep them, otherwise the transport would
     // silently downgrade it to an unrecorded, ungrouped effect.
     "successValueSource", "castId", "effectScope",
+    // Phase 3 corrections: the authored out-of-combat seconds identity rides
+    // the application exactly like durationScale/durationAnchor — without it
+    // the transport silently downgraded every seconds-fallback application to
+    // "no authored identity" and the combat-entry conversion could never see
+    // it (exposed by the Phase 3b out-of-combat Temporary clamp, 2026-12-10).
+    "sourceDuration",
     // Resistance boundary (DEC-R): the cast flow resolves every resistance;
     // only the boolean outcome crosses to the effect engine, which never
     // interprets resistance types, difficulties or rolls (the field is
@@ -179,7 +253,13 @@ const OPERATION_FIELDS = new Map([
   // Phase 3: the owning user edits the unified NON-COMBAT time counter
   // (amount + unit) through the GM. Unit conversion and validation belong to
   // the service; the transport carries only the requested unit and amount.
-  ["set-duration", ["actorUuid", "effectId", "unit", "amount"]]
+  ["set-duration", ["actorUuid", "effectId", "unit", "amount"]],
+  // E5-1: cancellation. The GM revalidates eligibility and the comparison
+  // from the persisted effect; only these fields are transported. An
+  // unrecorded Success Value is recovered by the GM at authorization time
+  // (CR I p. 167) — no SV value ever travels from the requester.
+  ["cancel", ["actorUuid", "effectId", "casterUuid", "mechanism",
+    "attemptSuccessValue", "automaticSuccess"]]
 ]);
 
 /**
@@ -228,7 +308,7 @@ function relayRequestPayload(requestId, gid, operation, request) {
  * (the GM holds direct authority; see the module header comment).
  *
  * @param {string} operation - "apply" | "remove" | "toggle" | "refresh" |
- *   "set-duration".
+ *   "set-duration" | "cancel".
  * @param {object} request - Operation payload (see the service contract).
  * @param {object} [options]
  * @param {boolean} [options.notify] - Notify the requester of the outcome.
@@ -237,8 +317,8 @@ function relayRequestPayload(requestId, gid, operation, request) {
  *   successValue?: number, updated?: object, error?: string}>}
  */
 export async function requestSw25EffectOperation(operation, request, { notify: notifyEnabled = true } = {}) {
-  if (!SW25_EFFECT_OPERATIONS.includes(operation)) {
-    return { ok: false, code: "invalid-operation", error: `Unknown effect operation "${String(operation)}" (approved: ${SW25_EFFECT_OPERATIONS.join(", ")}).` };
+  if (!RELAY_OPERATIONS.includes(operation)) {
+    return { ok: false, code: "invalid-operation", error: `Unknown effect operation "${String(operation)}" (approved: ${RELAY_OPERATIONS.join(", ")}).` };
   }
   const sanitized = sanitizeEffectRequest(operation, request);
   if (!sanitized) {
@@ -288,8 +368,8 @@ export async function requestSw25EffectOperation(operation, request, { notify: n
  * @param {object} [options] - { notify }
  * @returns {Promise<{ok: boolean, status?: string, code?: string, ...}>}
  */
-async function executeEffectOperationLocally(operation, request, { notify: notifyEnabled = true } = {}) {
-  const actor = await resolveEffectActor(request.actorUuid);
+async function executeEffectOperationLocally(operation, request, { notify: notifyEnabled = true, actor: resolvedActor = null, includeGmOnly = isGmClient() } = {}) {
+  const actor = resolvedActor ?? await resolveEffectActor(request.actorUuid);
   if (!actor) {
     const result = { ok: false, code: "actor-not-found", error: "The actor referenced by the effect request could not be resolved." };
     if (notifyEnabled) notify("error", `Effect request failed (${result.code}).`);
@@ -297,6 +377,11 @@ async function executeEffectOperationLocally(operation, request, { notify: notif
   }
   const { actorUuid, ...payload } = request;
   let result;
+  if (operation === CANCELLATION_OPERATION) {
+    result = await cancelSw25Effect(actor, payload, { notify: notifyEnabled, includeGmOnly });
+    if (result.ok) return { status: result.code, ...result };
+    return result;
+  }
   if (operation === "apply") result = await applySw25Effect(actor, payload, { notify: notifyEnabled });
   else if (operation === "remove") result = await removeSw25Effect(actor, payload.effectId, { notify: notifyEnabled });
   else if (operation === "toggle") result = await toggleSw25Effect(actor, payload.effectId, { active: payload.active ?? null, notify: notifyEnabled });
@@ -316,6 +401,10 @@ async function executeEffectOperationLocally(operation, request, { notify: notif
  * Resolve the target actor from a UUID on the GM side. The GM never trusts a
  * bare actor id carried over the socket: the UUID is re-resolved here (same
  * integrity rule as the MK relay re-deriving the species).
+ * The relay contract is "Actor.<id>"; a token-scoped synthetic uuid
+ * (Scene.x.Token.y.Actor.z, unlinked tokens) is canonicalized to the base
+ * Actor so sw25Effects never land on an ephemeral token view (spec
+ * 2026-11-27-unlinked-token-effects-design.md).
  * @param {string} actorUuid - Actor document UUID ("Actor.<id>").
  * @returns {Promise<object|null>} The actor document, or null.
  */
@@ -327,7 +416,14 @@ async function resolveEffectActor(actorUuid) {
   if (!actor && game?.actors?.get) {
     actor = game.actors.get(String(actorUuid).replace(/^Actor\./, "")) ?? null;
   }
-  return actor ?? null;
+  // Defense in depth: synthetic token-actor uuids resolve to the base Actor.
+  const tokenScoped = typeof actorUuid === "string" ? SW25_TOKEN_ACTOR_UUID_PATTERN.exec(actorUuid) : null;
+  if (tokenScoped) {
+    const base = game?.actors?.get?.(tokenScoped[1])
+      ?? (Array.isArray(game?.actors) ? game.actors.find(entry => entry?.id === tokenScoped[1]) ?? null : null);
+    if (base) actor = base;
+  }
+  return resolveSw25BaseActor(actor) ?? null;
 }
 
 /**
@@ -364,6 +460,53 @@ async function rejectEffectRequest(requestId, requesterId, ack) {
   processedEffectRequests.set(requestId, ack);
   notify("warn", `Effect request rejected (${ack.code}).`);
   await emitAck(ack);
+}
+
+/**
+ * Authorize a `cancel` request (E5-1).
+ *
+ * Cancellation is the ONLY relay operation that does not require OWNER over
+ * the target actor: the player normally cancels an effect on an enemy. The GM
+ * replaces that check with a rules-scoped authorization:
+ *   1. Known mechanism.
+ *   2. A well-formed attempt: non-negative integer SV, mandatory boolean
+ *      `automaticSuccess`.
+ *   3. The caster actor resolves and is OWNED by the socket sender.
+ *   4. The caster holds the mechanism's feat/spell.
+ *   5. The sender can at least OBSERVE the target.
+ * Only then does the GM revalidate eligibility and compare the SV itself. No
+ * write happens on any rejection.
+ *
+ * @param {object} request - Sanitized cancel payload.
+ * @param {object} sender - Socket sender User document.
+ * @param {object} targetActor - Resolved target actor.
+ * @returns {Promise<{ok: boolean, code?: string, error?: string}>}
+ */
+async function authorizeCancellationRequest(request, sender, targetActor) {
+  if (!SW25_CANCELLATION_MECHANISMS.includes(request.mechanism)) {
+    return { ok: false, code: "invalid-mechanism", error: `Unknown cancellation mechanism "${String(request.mechanism)}".` };
+  }
+  if (!Number.isInteger(request.attemptSuccessValue) || request.attemptSuccessValue < 0) {
+    return { ok: false, code: "invalid-request", error: "attemptSuccessValue must be a non-negative integer." };
+  }
+  if (typeof request.automaticSuccess !== "boolean") {
+    return { ok: false, code: "invalid-request", error: "automaticSuccess is required and must be a boolean." };
+  }
+  const caster = await resolveEffectActor(request.casterUuid);
+  if (!caster) return { ok: false, code: "caster-not-found", error: "The Wordbreak caster could not be resolved." };
+  if (!requesterOwnsEffectActor(caster, sender)) {
+    return { ok: false, code: "not-owner", error: "The requesting user does not own the casting actor." };
+  }
+  const hasItem = [...(caster.items ?? [])].some(item => request.mechanism === "wordbreak"
+    ? isWordbreakFeat(item)
+    : isDispelMagicSpell(item));
+  if (!hasItem) {
+    return { ok: false, code: "missing-mechanism-item", error: "The casting actor does not have the required feat or spell." };
+  }
+  if (!targetActor?.testUserPermission?.(sender, "OBSERVER")) {
+    return { ok: false, code: "target-not-visible", error: "The requesting user cannot observe the target actor." };
+  }
+  return { ok: true };
 }
 
 /**
@@ -428,7 +571,7 @@ async function processEffectRequest(payload, senderId) {
   }
 
   const operation = payload.operation;
-  if (!SW25_EFFECT_OPERATIONS.includes(operation)) {
+  if (!RELAY_OPERATIONS.includes(operation)) {
     await rejectEffectRequest(requestId, requesterId, makeAck({
       action: EFFECT_RELAY_ACK_ACTION,
       requestedBy: requesterId,
@@ -450,8 +593,52 @@ async function processEffectRequest(payload, senderId) {
     return;
   }
 
+  // Ownership authorization (E3-R/D1): the GM resolves the target actor from
+  // the UUID (token-scoped UUIDs canonicalize to the base Actor) and checks
+  // that the SOCKET SENDER owns it. This is server-side authority: the client
+  // checks in configured-effect.mjs/the inspector are only affordances and
+  // are never trusted. A rejection performs no write and no local fallback.
+  const actor = await resolveEffectActor(request.actorUuid);
+  if (!actor) {
+    await rejectEffectRequest(requestId, requesterId, makeAck({
+      action: EFFECT_RELAY_ACK_ACTION,
+      requestedBy: requesterId,
+      status: "rejected",
+      code: "actor-not-found",
+      error: "The actor referenced by the effect request could not be resolved."
+    }));
+    return;
+  }
+  if (operation === CANCELLATION_OPERATION) {
+    // E5-1: cancel is authorized through the CASTER, not the target owner.
+    const authorization = await authorizeCancellationRequest(request, sender, actor);
+    if (!authorization.ok) {
+      await rejectEffectRequest(requestId, requesterId, makeAck({
+        action: EFFECT_RELAY_ACK_ACTION,
+        requestedBy: requesterId,
+        status: "rejected",
+        ...authorization
+      }));
+      return;
+    }
+  } else if (!requesterOwnsEffectActor(actor, sender)) {
+    await rejectEffectRequest(requestId, requesterId, makeAck({
+      action: EFFECT_RELAY_ACK_ACTION,
+      requestedBy: requesterId,
+      status: "rejected",
+      code: "not-owner",
+      error: "The requesting user does not own the target actor."
+    }));
+    return;
+  }
+
   try {
-    const result = await executeEffectOperationLocally(operation, request, { notify: false });
+    const result = await executeEffectOperationLocally(operation, request, {
+      notify: false,
+      actor,
+      // A player never receives gmOnly effects, whichever operation it is.
+      includeGmOnly: false
+    });
     const ack = result.ok
       ? makeAck({
         action: EFFECT_RELAY_ACK_ACTION,
@@ -464,7 +651,12 @@ async function processEffectRequest(payload, senderId) {
         successValue: typeof result.successValue === "number" ? result.successValue : null,
         updated: result.updated ?? null,
         // Bloque 4: the ids the replacement deleted (apply only).
-        replacedIds: Array.isArray(result.replacedIds) ? result.replacedIds : null
+        replacedIds: Array.isArray(result.replacedIds) ? result.replacedIds : null,
+        // E5-1: authoritative cancellation result (also null for other ops).
+        reason: typeof result.reason === "string" ? result.reason : null,
+        removedCount: Number.isInteger(result.removedCount) ? result.removedCount : null,
+        failedCount: Number.isInteger(result.failedCount) ? result.failedCount : null,
+        effectSuccessValue: typeof result.effectSuccessValue === "number" ? result.effectSuccessValue : null
       })
       : makeAck({
         action: EFFECT_RELAY_ACK_ACTION,
@@ -532,7 +724,9 @@ function handleEffectAck(ack, senderId) {
  * @returns {{ok: boolean, status?: string, code?: string, error?: string, ...}}
  */
 function normalizeAck(ack) {
-  if (ack?.status === "applied" || ack?.status === "removed" || ack?.status === "toggled" || ack?.status === "refreshed") {
+  if (ack?.status === "applied" || ack?.status === "removed" || ack?.status === "toggled"
+    || ack?.status === "refreshed" || ack?.status === "updated"
+    || ack?.status === "cancelled" || ack?.status === "resisted") {
     return {
       ok: true,
       status: ack.status,
@@ -542,7 +736,12 @@ function normalizeAck(ack) {
       disabled: typeof ack.disabled === "boolean" ? ack.disabled : null,
       successValue: typeof ack.successValue === "number" ? ack.successValue : null,
       updated: ack.updated ?? null,
-      replacedIds: Array.isArray(ack.replacedIds) ? ack.replacedIds : null
+      replacedIds: Array.isArray(ack.replacedIds) ? ack.replacedIds : null,
+      // E5-1 cancellation result: the client treats these as authoritative.
+      reason: typeof ack.reason === "string" ? ack.reason : null,
+      removedCount: Number.isInteger(ack.removedCount) ? ack.removedCount : null,
+      failedCount: Number.isInteger(ack.failedCount) ? ack.failedCount : null,
+      effectSuccessValue: typeof ack.effectSuccessValue === "number" ? ack.effectSuccessValue : null
     };
   }
   return {

@@ -2680,7 +2680,8 @@ form.sw25-official-sheet .weapon-table .combat-weapon-row .weapon-mods-toggle in
   display: flex;
   flex-direction: column;
 }
-.sw25-damage-card .sw25-damage-actions button.sw25-apply-damage {
+.sw25-damage-card .sw25-damage-actions button.sw25-apply-damage,
+.sw25-damage-card .sw25-damage-actions button.sw25-apply-healing {
   width: 100%;
 }
 
@@ -2797,8 +2798,18 @@ form.sw25-official-sheet .weapon-table .combat-weapon-row .weapon-mods-toggle in
 .sw25-spell-card .sw25-resistance-line.sw25-resistance-resisted { border-left-color: #b3261e; }
 .sw25-spell-card .sw25-resistance-line.sw25-resistance-partial  { border-left-color: #a87d3d; }
 .sw25-spell-card .sw25-resistance-line.sw25-resistance-pending  { border-left-color: #a87d3d; }
+/* Phase 3 (M02 creature gate): an excluded creature is unaffected, not
+   resisted — neutral color, distinct from every resistance outcome. */
+.sw25-spell-card .sw25-resistance-line.sw25-resistance-excluded { border-left-color: #6e7b8b; }
 
 .sw25-spell-card .sw25-spell-damage-action { margin: 8px 0 0; }
+.sw25-spell-card .sw25-spell-healing-action { margin: 8px 0 0; }
+.sw25-spell-card .sw25-spell-transfer-action { margin: 8px 0 0; }
+.sw25-spell-card .sw25-spell-healing-note {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 0.9em;
+}
 .sw25-spell-card .sw25-spell-mp-note {
   margin: 8px 0 0;
   text-align: center;
@@ -2855,6 +2866,17 @@ form.sw25-official-sheet .weapon-table .combat-weapon-row .weapon-mods-toggle in
   text-align: center;
   font-weight: 600;
   color: #6f6455;
+}
+/* Per-effect attribution of a locked "Effects" row (chat cards + dialog):
+   compact muted suffix, e.g. "(Freeze -4, Bless +2)". */
+.sw25-modifier-sources {
+  font-size: 0.85em;
+  font-style: italic;
+  color: #6f6455;
+  white-space: nowrap;
+}
+.sw25-roll-breakdown li {
+  overflow-wrap: anywhere;
 }
 .sw25-modifier-remove {
   width: 24px;

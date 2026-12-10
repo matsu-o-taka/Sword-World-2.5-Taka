@@ -53,6 +53,10 @@ function receivingActor() {
   return selected.length === 1 ? selected[0].actor : null;
 }
 
+// Unique per-card breakdown id: the summary's data-target must point at one
+// detail element in the shared chat DOM (spell-damage.mjs precedent).
+const recoveryCardId = () => `recovery-card-${foundry.utils.randomID()}`;
+
 async function applyRecovery(button) {
   const actor = receivingActor();
   if (!actor) return ui.notifications.warn("Assign a character to your user, or select exactly one owned character token.");
@@ -60,12 +64,16 @@ async function applyRecovery(button) {
   const amount = Math.max(0, Number(button.dataset.amount ?? 0));
   const current = characterResourceValue(actor, resource);
   const maximum = Math.max(0, resourceMaximum(actor, resource));
-  const next = maximum > 0 ? Math.min(maximum, current + amount) : current + amount;
+  // Overhealing never reduces the resource: when the current value already
+  // exceeds the effective maximum, recovery grants nothing (spell-healing
+  // precedent) instead of clamping the actor down to the maximum.
+  const next = maximum > 0 ? Math.max(current, Math.min(maximum, current + amount)) : current + amount;
   const recovered = next - current;
   await updateCharacterResourceValue(actor, resource, next);
+  const resultId = recoveryCardId();
   await ChatMessage.create({
     speaker:ChatMessage.getSpeaker({ actor }),
-    content:`<div class="sw25-chat-card"><h3>${escape(actor.name)} Recovers</h3><p><strong>${recovered} ${resource.toUpperCase()}</strong> recovered. (${next}${maximum > 0 ? `/${maximum}` : ""})</p></div>`
+    content:`<div class="sw25-chat-card sw25-damage-card sw25-recovery-result"><h3>${escape(actor.name)} Recovers</h3><div class="sw25-damage-stat sw25-damage-result" data-target="${resultId}-total"><div class="sw25-damage-stat-summary sw25-damage-result-summary" role="button" tabindex="0"><span class="sw25-damage-result-label">Recovered</span><span class="sw25-damage-result-value">${recovered} ${resource.toUpperCase()}</span><span class="sw25-damage-result-hint">breakdown</span></div><div class="sw25-damage-stat-detail" id="${resultId}-total" style="display:none;"><ul class="sw25-roll-breakdown"><li><strong>Applied recovery:</strong> ${amount}</li><li><strong>Effective maximum:</strong> ${maximum > 0 ? maximum : "—"}</li><li><strong>${resource.toUpperCase()} after:</strong> ${next}${maximum > 0 ? `/${maximum}` : ""}</li><li class="sw25-damage-breakdown-final"><strong>Recovered:</strong> ${recovered} ${resource.toUpperCase()}</li></ul></div></div></div>`
   });
 }
 
@@ -78,15 +86,16 @@ async function rollRecoveryItem(button) {
   if (criticalFailure) {
     await roll.toMessage({
       speaker:ChatMessage.getSpeaker({ actor }),
-      flavor:`<div class="sw25-chat-card"><h3>${escape(item.name)} Recovery</h3>${criticalFailureHTML()}${automaticFailureButton(actor)}<p>No HP or MP is recovered.</p></div>`
+      flavor:`<div class="sw25-chat-card sw25-damage-card sw25-recovery-result"><h3>${escape(item.name)} Recovery</h3>${criticalFailureHTML()}<p class="sw25-damage-failure-note">No HP or MP is recovered.</p>${automaticFailureButton(actor)}</div>`
     });
     return;
   }
   const resolved = recoveryPowerResult(item, roll.total);
   const resource = recoveryResource(item);
+  const rollId = recoveryCardId();
   await roll.toMessage({
     speaker:ChatMessage.getSpeaker({ actor }),
-    flavor:`<div class="sw25-chat-card sw25-recovery-result"><h3>${escape(item.name)}</h3><p><strong>Power roll:</strong> ${Number(roll.total)} → ${resolved.tableResult}</p>${resolved.additional ? `<p><strong>Additional recovery:</strong> +${resolved.additional}</p>` : ""}<p class="sw25-weapon-total"><strong>Total: ${resolved.total} ${resource.toUpperCase()}</strong></p><button type="button" data-sw25-chat-action="apply-recovery" data-resource="${resource}" data-amount="${resolved.total}"><i class="fas fa-plus"></i> Add ${resolved.total} ${resource.toUpperCase()}</button></div>`
+    flavor:`<div class="sw25-chat-card sw25-damage-card sw25-recovery-result"><h3>${escape(item.name)}</h3><div class="sw25-damage-stat sw25-damage-result" data-target="${rollId}-total"><div class="sw25-damage-stat-summary sw25-damage-result-summary" role="button" tabindex="0"><span class="sw25-damage-result-label">Total</span><span class="sw25-damage-result-value">${resolved.total} ${resource.toUpperCase()}</span><span class="sw25-damage-result-hint">breakdown</span></div><div class="sw25-damage-stat-detail" id="${rollId}-total" style="display:none;"><ul class="sw25-roll-breakdown"><li><strong>Power roll:</strong> ${Number(roll.total)} → ${resolved.tableResult}</li>${resolved.additional ? `<li><strong>Additional recovery:</strong> +${resolved.additional}</li>` : ""}<li class="sw25-damage-breakdown-final"><strong>Total: ${resolved.total} ${resource.toUpperCase()}</strong></li></ul></div></div><div class="sw25-damage-actions"><button type="button" data-sw25-chat-action="apply-recovery" data-resource="${resource}" data-amount="${resolved.total}"><i class="fas fa-plus"></i> Add ${resolved.total} ${resource.toUpperCase()}</button></div></div>`
   });
 }
 

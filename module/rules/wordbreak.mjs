@@ -10,21 +10,26 @@
 
 import {
   collectCancellationCandidates,
-  collectCancellationRemovalGroup,
   effectRecordedSuccessValue,
-  isSharedSpaceEffect,
   resolveCancellationAttempt
 } from "../effects/effect-cancellation.mjs";
 import { requestSw25EffectOperation } from "../effects/effect-relay.mjs";
-import { isInstantXSpell } from "./spell-effects.mjs";
+import { effectInstantX } from "./spell-effects.mjs";
 import { spellDamageMagicPower } from "./spell-damage.mjs";
 import { isCriticalFailure, isNaturalDouble } from "./critical-failure.mjs";
-
+import { sw25ActorFromToken } from "./actor-identity.mjs";
 const escape = value => foundry.utils.escapeHTML(String(value ?? "")).replace(/\n/g, "<br>");
 
 export function wordbreakTargetActors(targets = []) {
-  const tokens = [...(targets ?? [])].filter(token => token?.actor);
-  const unique = new Map(tokens.map(token => [token.actor.uuid ?? token.actor.id, { token, actor: token.actor }]));
+  // Unlinked tokens resolve to their base Actor: cancellation candidates are
+  // always persistent world Actors, never synthetic token views.
+  const unique = new Map();
+  for (const token of targets ?? []) {
+    const actor = sw25ActorFromToken(token);
+    if (!actor) continue;
+    const key = actor.uuid ?? actor.id;
+    if (!unique.has(key)) unique.set(key, { token, actor });
+  }
   return [...unique.values()];
 }
 
@@ -63,24 +68,11 @@ export function resolveWordbreakCastingClass(actor) {
     ?? null;
 }
 
-function instantXFor(effect) {
-  const origin = effect?.origin ?? effect?.system?.origin;
-  let item = origin && typeof game?.items?.get === "function" ? game.items.get(origin) : null;
-  // Instant/X casts normally originate from an OWNED spell, whose UUID is
-  // `Actor.<id>.Item.<id>`, not a world-Item id. Foundry v14 resolves those
-  // already-loaded embedded documents synchronously; an unresolved origin
-  // remains unclassified rather than being guessed from the effect name.
-  if (!item && origin) {
-    try { item = foundry?.utils?.fromUuidSync?.(origin) ?? null; } catch { item = null; }
-  }
-  return item ? isInstantXSpell(item) : false;
-}
-
 function candidatesFor(target, includeGmOnly = false) {
   return collectCancellationCandidates(
     target,
     "wordbreak",
-    instantXFor,
+    effectInstantX,
     { includeGmOnly }
   ).filter(candidate => candidate.eligibility.eligible)
     .map(candidate => ({ ...candidate, target }));
@@ -112,62 +104,6 @@ async function defaultDeclare({ candidates }) {
 async function defaultRoll({ magicPower }) {
   const roll = await new Roll(`2d6 + ${Number(magicPower)}`).evaluate();
   return { roll, automaticSuccess: isNaturalDouble(roll, 6), automaticFailure: isCriticalFailure(roll) };
-}
-
-async function defaultRecoverSuccessValue({ target, effect }) {
-  const DialogV2 = foundry?.applications?.api?.DialogV2;
-  if (typeof DialogV2?.wait !== "function") return null;
-  return DialogV2.wait({
-    window: { title: "Wordbreak — Success Value not recorded" },
-    modal: true,
-    content: `<p>Determine the original Success Value of <strong>${escape(effect?.name ?? "Effect")}</strong> on ${escape(target?.name ?? "target")} again. Nothing is assumed to be 0.</p><p><input type="number" name="successValue" min="0" step="1"></p>`,
-    buttons: [{
-      action: "submit",
-      label: "Use Success Value",
-      callback: (_event, button) => {
-        const raw = button?.form?.elements?.successValue?.value;
-        // Number("") is 0, but a blank input means the original SV was not
-        // re-determined. Only an explicitly supplied non-negative integer may
-        // authorize the comparison; missing data must never become SV 0.
-        if (raw === null || raw === undefined || String(raw).trim() === "") return null;
-        const value = Number(raw);
-        return Number.isInteger(value) && value >= 0 ? value : null;
-      }
-    }, { action: "none", label: "Do not cancel", callback: () => null }]
-  });
-}
-
-function cancellationRemovalOwners(target, shared) {
-  if (!shared) return [target];
-  // /Space is global to the casting, including representations on unlinked
-  // token Actors (which are not members of game.actors). Deduplicate linked
-  // tokens by UUID so one document never receives two removal requests.
-  const owners = new Map();
-  const candidates = [
-    ...(game?.actors ?? []),
-    ...(canvas?.tokens?.placeables ?? []).map(token => token?.actor),
-    target
-  ];
-  for (const actor of candidates) {
-    if (!actor) continue;
-    const key = actor.uuid ?? actor.id ?? actor;
-    if (!owners.has(key)) owners.set(key, actor);
-  }
-  return [...owners.values()];
-}
-
-async function removeMembers(members, effectOperation = requestSw25EffectOperation) {
-  const removed = [];
-  const failures = [];
-  for (const member of members) {
-    const result = await effectOperation("remove", {
-      actorUuid: member.target.uuid,
-      effectId: member.effect.id
-    });
-    if (result?.ok === true) removed.push(member);
-    else failures.push({ member, result });
-  }
-  return { removed, failures };
 }
 
 function resultLine(target, effectName, text, fields = {}) {
@@ -207,10 +143,24 @@ export async function activateWordbreak({
   sendChat = chatFeedback
 } = {}) {
   const resolution = resolveWordbreakTarget({ targets });
+  if (!resolution.ok && resolution.code === "no-target") {
+    // Always-cast principle (2026-12-07, user decision): an activation is
+    // never blocked by a missing target. The check is still rolled and
+    // reported — Magic Power and Success Value only, NO verdict lines, no
+    // declaration and no cancellation request; the GM manages the outcome.
+    // Wordbreak has no MP cost to deduct.
+    const noTargetCasting = castingClass ?? resolveWordbreakCastingClass(actor);
+    const noTargetMagicPower = spellDamageMagicPower(actor, noTargetCasting);
+    const noTargetRoll = dialogs.rollCheck
+      ? await dialogs.rollCheck({ actor, target: null, magicPower: noTargetMagicPower, candidates: [] })
+      : await defaultRoll({ magicPower: noTargetMagicPower });
+    const noTargetSuccessValue = Number(noTargetRoll?.successValue
+      ?? (Number(noTargetRoll?.roll?.total ?? 0) + (noTargetRoll?.automaticSuccess === true ? 5 : 0)));
+    await sendChat(actor, [], noTargetMagicPower, noTargetSuccessValue);
+    return { ok: true, code: "no-target", results: [], successValue: noTargetSuccessValue };
+  }
   if (!resolution.ok) {
-    const reason = resolution.code === "no-target" ? "Target one token for Wordbreak."
-      : "Wordbreak affects one target at a time.";
-    const results = [resultLine(null, "No valid target", reason)];
+    const results = [resultLine(null, "No valid target", "Wordbreak affects one target at a time.")];
     if (typeof ChatMessage?.create === "function") await sendChat(actor, results, null);
     return { ok: false, code: resolution.code, results };
   }
@@ -262,42 +212,53 @@ export async function activateWordbreak({
     return { ok: true, code: "stale-selection", results, successValue };
   }
 
-  let recovered = undefined;
-  if (!automaticSuccess && effectRecordedSuccessValue(chosen.effect.system) === null) {
-    const recover = dialogs.recoverSuccessValue || defaultRecoverSuccessValue;
-    recovered = await recover({ target: freshTarget, effect: chosen.effect });
-    if (!Number.isInteger(recovered) || recovered < 0) {
-      const results = [resultLine(freshTarget, chosen.effect.name, "the effect's original Success Value was not recovered; nothing was removed.", { eligible: true, selected: true })];
+  // Success Value authority (CR I p. 167): a RECORDED SV is compared locally —
+  // the local comparison only avoids a round trip when it already resists. An
+  // UNRECORDED SV is determined AGAIN by the GM at authorization time: the
+  // requester never proposes it, so the request goes straight to the relay
+  // without a transported value.
+  const recorded = effectRecordedSuccessValue(chosen.effect.system);
+  let attempt = null;
+  if (automaticSuccess || recorded !== null) {
+    attempt = resolveCancellationAttempt({
+      mechanism: "wordbreak",
+      attemptSuccessValue: successValue,
+      system: chosen.effect.system,
+      automaticSuccess,
+      instantX: effectInstantX(chosen.effect)
+    });
+    if (!attempt.cancelled) {
+      const results = [resultLine(freshTarget, chosen.effect.name, attempt.reason, { eligible: true, selected: true, resisted: true, automaticSuccess })];
       await sendChat(actor, results, magicPower, successValue);
-      return { ok: true, code: "missing-success-value", results, successValue };
+      return { ok: true, code: "resisted", results, successValue };
     }
   }
 
-  const attempt = resolveCancellationAttempt({
+  // Persist through the relay's `cancel` operation: the GM revalidates the
+  // persisted effect, repeats the comparison (recovering an unrecorded SV
+  // itself, CR I p. 167) and owns the write. The ack is the authoritative
+  // outcome.
+  const outcome = await effectOperation("cancel", {
+    actorUuid: freshTarget.uuid,
+    effectId: chosen.effect.id,
+    casterUuid: actor?.uuid ?? null,
     mechanism: "wordbreak",
     attemptSuccessValue: successValue,
-    system: chosen.effect.system,
-    automaticSuccess,
-    instantX: instantXFor(chosen.effect),
-    effectSuccessValue: recovered
+    automaticSuccess
   });
   let cancelled = false;
   let removalText = "";
-  let outcomeText = attempt.reason;
-  if (attempt.cancelled) {
-    const shared = isSharedSpaceEffect(chosen.effect.system);
-    const actors = cancellationRemovalOwners(freshTarget, shared);
-    const group = collectCancellationRemovalGroup(chosen, actors);
-    const removal = await removeMembers(group.members, effectOperation);
-    cancelled = removal.failures.length === 0 && removal.removed.length > 0;
-    if (removal.failures.length) removalText = ` Removal failed for ${removal.failures.length} representation(s).`;
-    if (!cancelled) {
-      // The rules comparison succeeded, but persistence did not. Do not show
-      // the comparison's unqualified "the effect is cancelled" phrase as the
-      // final user-facing outcome when EffectService rejected the removal.
-      outcomeText = "The cancellation check succeeded, but authoritative effect removal did not complete.";
-    }
-    if (group.incomplete) removalText += " The /Space effect has no castId; only the declared representation was identifiable.";
+  let outcomeText;
+  if (outcome?.ok === true && outcome.code === "cancelled") {
+    cancelled = true;
+    outcomeText = typeof outcome.reason === "string" && outcome.reason ? outcome.reason : (attempt?.reason ?? "the effect is cancelled.");
+  } else if (outcome?.ok === true && outcome.code === "resisted") {
+    outcomeText = typeof outcome.reason === "string" && outcome.reason ? outcome.reason : "the effect was not cancelled.";
+  } else if (outcome?.ok === false && outcome.code === "missing-success-value") {
+    outcomeText = "its original Success Value is not recorded; the GM must determine it (CR I p. 167). Nothing was removed.";
+  } else {
+    outcomeText = "The cancellation check succeeded, but authoritative effect removal did not complete.";
+    removalText = ` Removal failed for ${Number(outcome?.failedCount ?? 1)} representation(s).`;
   }
   const results = [resultLine(
     freshTarget,
@@ -306,5 +267,8 @@ export async function activateWordbreak({
     { eligible: true, selected: true, cancelled, resisted: !cancelled, automaticSuccess }
   )];
   await sendChat(actor, results, magicPower, successValue);
-  return { ok: true, code: cancelled ? "cancelled" : "resisted", results, successValue };
+  const code = cancelled ? "cancelled"
+    : outcome?.ok === false && outcome.code === "missing-success-value" ? "missing-success-value"
+      : "resisted";
+  return { ok: true, code, results, successValue };
 }

@@ -3,6 +3,7 @@ import { processRegenerationTurn } from "../rules/spell-effects.mjs";
 import { resolveClassAssignment } from "../rules/skill-resolution.mjs";
 import { abilityBonus } from "../rules/weapon-damage.mjs";
 import { processSw25DurationEvent } from "../effects/duration-engine.mjs";
+import { sw25EffectModifier } from "../effects/effective-values.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 const FLAG_KEY = "sideInitiative";
@@ -46,7 +47,9 @@ export const playerInitiativeModifier = (scoutLevel = 0, tacticianLevel = 0, agi
  * Initiative modifier of a character Actor, computed exactly like the sheet:
  * the resolved Scout/Tactician class level (saved selection while valid,
  * otherwise the highest-level one) + Agility bonus + saved bonus. Without a
- * Scout/Tactician class the ability modifier is never added (RAW).
+ * Scout/Tactician class the ability modifier is never added (RAW). Initiative
+ * is a Skill Check (CR I pp. 104/116), so the prepared ledger's `skill.all`
+ * entry (e.g. Freeze's -4, CR III p. 166) joins the modifier too.
  * Lets the native tracker dice produce `2d6 + modifier` without persisting
  * derived data into the Actor document.
  */
@@ -64,7 +67,7 @@ export function characterInitiativeModifier(actor) {
     0,
     abilityBonus(system, "agility"),
     Number(system.combat?.initiativeBonus ?? 0)
-  );
+  ) + sw25EffectModifier(actor, "skill.all");
 }
 
 export const sideTransition = (startingSide, completedSide) => ({

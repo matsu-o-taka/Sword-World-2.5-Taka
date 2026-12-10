@@ -218,6 +218,20 @@ export function prepareSw25EffectiveValues(actor) {
 }
 
 /**
+ * Signed arithmetic amount of one change entry, or null when the change is
+ * never applied arithmetically (unsupported type, non-finite value). Shared by
+ * the ledger writer and the per-effect attribution so both always agree.
+ * @param {object} change - `{ key, type, value }` change entry.
+ * @returns {number|null}
+ */
+function sw25ChangeAmount(change) {
+  if (!APPLIED_SW25_CHANGE_TYPES.has(change?.type)) return null;
+  const amount = Number(change?.value);
+  if (!Number.isFinite(amount)) return null;
+  return change.type === "subtract" ? -amount : amount;
+}
+
+/**
  * Apply one change entry onto the ledger.
  * @param {object} ledger - Fresh ledger (mutated).
  * @param {object} change - `{ key, type, value }` change entry.
@@ -235,15 +249,73 @@ function applySw25EffectChange(ledger, change) {
   if (!APPLIED_SW25_CHANGE_TYPES.has(change?.type)) {
     return { code: "unsupported-change-type", key, type: change?.type ?? null, value: change?.value ?? null };
   }
-  const amount = Number(change?.value);
-  if (!Number.isFinite(amount)) {
+  const signed = sw25ChangeAmount(change);
+  if (signed === null) {
     return { code: "unsupported-value", key, value: change?.value ?? null };
   }
-  const signed = change.type === "subtract" ? -amount : amount;
   if (!addToLedgerPath(ledger, target.ledger, signed)) {
     return { code: "unknown-ledger-path", key, value: change?.value ?? null };
   }
   return null;
+}
+
+/**
+ * READ-ONLY per-effect attribution of the active system effects: for each active
+ * `sw25Effect` on the actor, the signed sum of its changes whose catalog key
+ * resolves to one of the requested keys' ledger paths. Used to name the sources
+ * of a locked "Effects" row in roll chat cards (`Effects: -4 (Freeze)`) without
+ * touching the prepared ledger, which stays the single mechanical authority.
+ *
+ * Same semantics as the ledger writer: known arithmetic keys only (unknown and
+ * reserved keys never attribute), add/subtract with finite values only, disabled
+ * effects and foreign subtypes skipped, each effect document counted once, and an
+ * effect whose net contribution for the requested keys is 0 is excluded.
+ *
+ * @param {object} actor - Actor document or stub exposing `effects` (array, Map
+ *   or Collection with `contents`) and `system`.
+ * @param {string|string[]} keys - Catalog keys the roll uses (e.g.
+ *   `["skill.all", "combat.accuracy"]`).
+ * @returns {Array<{effectId: string|null, name: string, value: number}>}
+ */
+export function sw25ActiveEffectSources(actor, keys = []) {
+  const wanted = new Set();
+  for (const key of Array.isArray(keys) ? keys : [keys]) {
+    const { ok, code, target } = resolveSw25EffectTargetKey(key);
+    if (ok && code === "known-target" && target?.ledger) wanted.add(String(target.ledger));
+  }
+  if (wanted.size === 0) return [];
+
+  const effects = actor?.effects instanceof Map
+    ? [...actor.effects.values()]
+    : Array.isArray(actor?.effects)
+      ? actor.effects
+      : Array.isArray(actor?.effects?.contents)
+        ? actor.effects.contents
+        : [];
+
+  const seen = new Set();
+  const sources = [];
+  for (const effect of effects) {
+    if (!effect || effect.type !== SW25_EFFECT_SUBTYPE || effect.disabled === true) continue;
+    const dedupeKey = effect.id ?? effect;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+    const changes = Array.isArray(effect.system?.changes) ? effect.system.changes : [];
+    let value = 0;
+    let matched = false;
+    for (const change of changes) {
+      const { ok, code, target } = resolveSw25EffectTargetKey(change?.key);
+      if (!ok || code !== "known-target" || !target?.ledger) continue;
+      if (!wanted.has(String(target.ledger))) continue;
+      const amount = sw25ChangeAmount(change);
+      if (amount === null) continue;
+      value += amount;
+      matched = true;
+    }
+    if (!matched || value === 0) continue;
+    sources.push({ effectId: effect.id ?? null, name: effect.name ?? "Effect", value });
+  }
+  return sources;
 }
 
 // ── Installation into the Actor preparation flow ────────────────────────────

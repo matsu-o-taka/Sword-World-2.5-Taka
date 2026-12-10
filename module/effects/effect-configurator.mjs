@@ -17,6 +17,7 @@ import {
   SW25_CURSE_EFFECT_TYPE,
   SW25_WORDBREAK_PHYSICAL_STATE_TYPES
 } from "./effect-cancellation.mjs";
+import { sw25ActorFromToken } from "../rules/actor-identity.mjs";
 
 /** Initial Damage Vulnerability form values (session-only, not a setting). */
 export const SW25_DAMAGE_VULNERABILITY_DEFAULTS = Object.freeze({
@@ -45,7 +46,8 @@ export const SW25_GENERIC_EFFECT_DEFAULTS = Object.freeze({
   successValue: "0",
   effectType: "",
   durationScale: "",
-  durationValue: "1"
+  durationValue: "1",
+  conditionId: ""
 });
 
 /** Magical-classification choices (maps to the boolean `isMagical` field). */
@@ -134,6 +136,13 @@ export function buildSw25GenericEffectConfiguration(input) {
     ? Number(durationText)
     : rawDurationValue;
 
+  // Phase 1 (M05): the condition editor supplies ONE condition per effect
+  // (ONE EFFECT = ONE CONDITION). Blank means "no condition".
+  const rawConditionId = values.conditionId === undefined || values.conditionId === null
+    ? "" : values.conditionId;
+  const conditionId = typeof rawConditionId === "string" ? rawConditionId.trim() : rawConditionId;
+  const condition = conditionId === "" ? null : conditionId;
+
   return buildSw25ConfiguredEffect({
     id: values.id,
     name: values.name,
@@ -149,6 +158,7 @@ export function buildSw25GenericEffectConfiguration(input) {
     // A hidden round input from an earlier form state is irrelevant when the
     // selected scale is manual or absent.
     initialDuration: durationScale === "rounds" ? durationValue : null,
+    condition,
     rules: []
   });
 }
@@ -206,7 +216,8 @@ export function buildSw25DamageVulnerabilityConfiguration(input) {
 export function resolveSw25ControlledActor(controlled) {
   const actors = new Map();
   for (const token of controlled ?? []) {
-    const actor = token?.actor;
+    // Unlinked controlled tokens resolve to their base Actor (Actor.<id>).
+    const actor = sw25ActorFromToken(token);
     if (actor?.uuid) actors.set(actor.uuid, actor);
   }
   if (actors.size === 1) return { ok: true, actor: [...actors.values()][0] };

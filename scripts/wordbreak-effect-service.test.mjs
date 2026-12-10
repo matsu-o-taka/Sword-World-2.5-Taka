@@ -83,11 +83,14 @@ class MockEffect {
 }
 
 class MockActor {
-  constructor(id, name = id) {
+  constructor(id, name = id, ownership = { default: 0, "player-1": 3 }) {
     this.id = id;
     this.uuid = `Actor.${id}`;
     this.name = name;
     this.type = "character";
+    // Relay authorization (E3-R/D1 for CRUD; E5-1 for cancel): fixture-specific
+    // ownership so a player can own the caster and only observe the target.
+    this.ownership = ownership;
     this.items = [];
     this.effects = [];
     this.system = {
@@ -95,6 +98,15 @@ class MockActor {
       abilityAdjustments: { e: {} },
       combat: {}
     };
+  }
+  // Mirrors Document#testUserPermission (official v14).
+  testUserPermission(user, permission) {
+    const levels = { INHERIT: -1, NONE: 0, LIMITED: 1, OBSERVER: 2, OWNER: 3 };
+    const required = typeof permission === "number" ? permission : (levels[permission] ?? 0);
+    const userId = user?.id ?? user?._id ?? null;
+    const explicit = userId !== null ? this.ownership[userId] : undefined;
+    const level = explicit ?? this.ownership.default ?? 0;
+    return Number(level) >= required;
   }
 }
 
@@ -167,6 +179,7 @@ globalThis.canvas = { scene: { grid: { distance: 5 } }, grid: {}, tokens: { plac
 
 const { initializeEffectService } = await import("../module/effects/effect-service.mjs");
 const { initializeEffectRelay } = await import("../module/effects/effect-relay.mjs");
+const { requestSw25EffectOperation } = await import("../module/effects/effect-relay.mjs");
 const { activateWordbreak } = await import("../module/rules/wordbreak.mjs");
 initializeEffectService();
 initializeEffectRelay();
@@ -184,9 +197,14 @@ function resetWorld() {
   blockedDeletionIds.clear();
   embeddedDocuments.clear();
   authoritativeActorOverrides.clear();
-  caster = new MockActor("caster", "Caster");
-  target = new MockActor("target", "Target");
+  caster = new MockActor("caster", "Caster", { default: 0, "player-1": 3 });
+  target = new MockActor("target", "Target", { default: 2, "gm-user": 3 });
   actorsCollection.push(caster, target);
+  caster.items.push({
+    name: "Wordbreak",
+    type: "feat",
+    system: { sourceUrl: "https://sw25.wikidot.com/feat:wordbreak" }
+  });
   targetToken = { actor: target };
   canvas.tokens.placeables = [targetToken];
   currentUser.id = "gm-user";
@@ -276,7 +294,8 @@ async function activate(effectId, successValue = 12, offered = null) {
 }
 
 // Player activation travels through the real socket handler. The designated
-// GM resolves Actor.<id> + effectId, executes removeSw25Effect and acknowledges.
+// GM authorizes the caster and executes the cancellation service, which
+// revalidates and removes the effect with GM authority.
 {
   resetWorld();
   const selected = addEffect(target, "relay-selected", { successValue: 2 });
@@ -289,14 +308,21 @@ async function activate(effectId, successValue = 12, offered = null) {
   assert.deepEqual(target.effects.map(effect => effect.id), ["relay-unrelated"]);
   const request = socketEmissions.find(emission => emission.payload.action === "effect-request");
   assert.equal(request.senderId, "player-1");
-  assert.equal(request.payload.operation, "remove");
-  assert.deepEqual(request.payload.request, { actorUuid: target.uuid, effectId: selected.id });
+  assert.equal(request.payload.operation, "cancel");
+  assert.deepEqual(request.payload.request, {
+    actorUuid: target.uuid,
+    effectId: selected.id,
+    casterUuid: caster.uuid,
+    mechanism: "wordbreak",
+    attemptSuccessValue: 12,
+    automaticSuccess: false
+  });
   const ack = socketEmissions.find(emission => emission.payload.action === "effect-ack");
   assert.equal(ack.senderId, "gm-user");
-  assert.equal(ack.payload.status, "removed");
-  assert.equal(ack.payload.code, "removed");
+  assert.equal(ack.payload.status, "cancelled");
+  assert.equal(ack.payload.code, "cancelled");
   assert.equal(ack.payload.effectId, selected.id);
-  console.log("  player relay: request -> GM EffectService removal -> real ack");
+  console.log("  player relay: request -> GM cancellation service -> real ack");
 }
 
 // The player's declaration can be stale by the time the GM executes it. The
@@ -339,6 +365,124 @@ async function activate(effectId, successValue = 12, offered = null) {
   assert.ok(chats.at(-1).content.includes("Removal failed"), "the chat reports the authoritative failure");
   assert.ok(!chats.at(-1).content.includes("the effect is cancelled."), "failed persistence is not described as successful cancellation");
   console.log("  removal failure: cancelled delete is acknowledged as failure, not success");
+}
+
+// ── E5-1: a player cancels an effect on an actor they only observe ─────────
+//
+// The relay's `cancel` operation is authorized by the CASTER (owned by the
+// player, carrying the Wordbreak feat) plus OBSERVER visibility of the target.
+// The GM revalidates eligibility and the comparison before writing.
+
+async function attemptCancel(overrides = {}, configure = () => {}) {
+  resetWorld();
+  target.ownership = { default: 2, "gm-user": 3 };
+  caster.items.push({
+    name: "Wordbreak",
+    type: "feat",
+    system: { sourceUrl: "https://sw25.wikidot.com/feat:wordbreak" }
+  });
+  const selected = addEffect(target, "unowned-selected", { successValue: 10 });
+  currentUser.id = "player-1";
+  currentUser.isGM = false;
+  configure({ selected, target, caster });
+  const result = await requestSw25EffectOperation("cancel", {
+    actorUuid: target.uuid,
+    effectId: selected.id,
+    casterUuid: caster.uuid,
+    mechanism: "wordbreak",
+    attemptSuccessValue: 12,
+    automaticSuccess: false,
+    ...overrides
+  });
+  return { result, selected, target };
+}
+
+{
+  resetWorld();
+  target.ownership = { default: 2, "gm-user": 3 };
+  caster.items.push({
+    name: "Wordbreak",
+    type: "feat",
+    system: { sourceUrl: "https://sw25.wikidot.com/feat:wordbreak" }
+  });
+  const selected = addEffect(target, "unowned-selected", { successValue: 10 });
+  addEffect(target, "unowned-other", { successValue: 1 });
+  currentUser.id = "player-1";
+  currentUser.isGM = false;
+  const result = await requestSw25EffectOperation("cancel", {
+    actorUuid: target.uuid,
+    effectId: selected.id,
+    casterUuid: caster.uuid,
+    mechanism: "wordbreak",
+    attemptSuccessValue: 12,
+    automaticSuccess: false
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.code, "cancelled");
+  assert.deepEqual(selected.deleteCalls, ["gm-user"]);
+  assert.deepEqual(target.effects.map(effect => effect.id), ["unowned-other"]);
+  console.log("  E5-1: player cancels on an observed target through the GM");
+}
+
+// Negative authorization cases never write: the target effect must survive.
+{
+  const { result, selected, target: fixture } = await attemptCancel({ casterUuid: "Actor.does-not-exist" });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "caster-not-found");
+  assert.ok(fixture.effects.some(effect => effect.id === selected.id), "caster-not-found leaves the effect in place");
+  assert.equal(selected.deleteCalls.length, 0);
+}
+{
+  const { result, selected, target: fixture } = await attemptCancel({}, ({ target: owned }) => {
+    owned.ownership = { default: 0, "gm-user": 3 };
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "target-not-visible");
+  assert.ok(fixture.effects.some(effect => effect.id === selected.id));
+}
+{
+  const { result, selected, target: fixture } = await attemptCancel({}, ({ caster: casterActor }) => {
+    casterActor.items = [];
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "missing-mechanism-item");
+  assert.ok(fixture.effects.some(effect => effect.id === selected.id));
+}
+{
+  const { result, selected, target: fixture } = await attemptCancel({}, ({ caster: casterActor }) => {
+    casterActor.ownership = { default: 0, "gm-user": 3 };
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "not-owner");
+  assert.ok(fixture.effects.some(effect => effect.id === selected.id));
+}
+{
+  const { result, selected, target: fixture } = await attemptCancel({}, ({ selected: declared }) => {
+    declared.system.gmOnly = true;
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "not-eligible");
+  assert.ok(fixture.effects.some(effect => effect.id === selected.id), "a gmOnly effect is never removed for a player");
+}
+{
+  const { result } = await attemptCancel({ mechanism: "hex" });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "invalid-mechanism");
+}
+{
+  const { result } = await attemptCancel({ attemptSuccessValue: -1 });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "invalid-request");
+}
+{
+  const { result } = await attemptCancel({ automaticSuccess: undefined });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "invalid-request");
+}
+{
+  const { result } = await attemptCancel({ automaticSuccess: "true" });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "invalid-request");
 }
 
 console.log("wordbreak-effect-service.test.mjs: all real service/relay integration assertions passed.");

@@ -1,0 +1,1513 @@
+{
+ "comment": "Phase 2 regression fixture: the source-verified SPELL_EFFECT_CHANGES registry entries (written and cited 2026-11-28), captured 2026-12-08 from the live module BEFORE the Phase 2 data replacement. The M04 bindings for these 33 spells must emit exactly these riders.",
+ "spells": {
+  "freeze": {
+   "changes": [
+    {
+     "key": "skill.all",
+     "type": "add",
+     "value": -4
+    }
+   ]
+  },
+  "dark mist": {
+   "changes": [
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "cold rain": {
+   "changes": [
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -1
+    }
+   ]
+  },
+  "chilling breath": {
+   "changes": [
+    {
+     "key": "combat.accuracy",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "holy light ii": {
+   "changes": [
+    {
+     "key": "resistance.willpower",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "holy tree": {
+   "changes": [
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -4
+    }
+   ]
+  },
+  "mind bomb": {
+   "changes": [
+    {
+     "key": "combat.magicPower",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.performance-spirit",
+     "type": "add",
+     "value": -4
+    }
+   ]
+  },
+  "noisy disturbance": {
+   "changes": [
+    {
+     "key": "combat.magicPower",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.performance-spirit",
+     "type": "add",
+     "value": -4
+    }
+   ]
+  },
+  "hallucinogenic spores": {
+   "changes": [
+    {
+     "key": "combat.accuracy",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "combat.initiative",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "combat.magicPower",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.concealment-dexterity",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.disable-dexterity",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.disguise-dexterity",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.first-aid-dexterity",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.pickpocket-dexterity",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.set-trap-dexterity",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.acrobatics-agility",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.climb-agility",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.follow-agility",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.stealth-agility",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.jump-agility",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.ride-agility",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.swim-agility",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.swim-combat--agility",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.tumble-agility",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.climb-strength",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.strength-strength",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.appraisal-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.archaeology-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.cartography-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.detect-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.engineering-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.evade-trap-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.evocation-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.herbology-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.insight-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.investigation-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.knowledge-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.literature-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.listen-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.medicine-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.pathology-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.perception-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.reference-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.search-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.sense-danger-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.spot-traps-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.track-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.weakness-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.weather-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.monster-knowledge-intelligence",
+     "type": "add",
+     "value": -4
+    },
+    {
+     "key": "skill.performance-spirit",
+     "type": "add",
+     "value": -4
+    }
+   ]
+  },
+  "shock bomb": {
+   "changes": [
+    {
+     "key": "ability.agility",
+     "type": "add",
+     "value": -12
+    }
+   ]
+  },
+  "berserk": {
+   "changes": [
+    {
+     "key": "combat.accuracy",
+     "type": "add",
+     "value": 3
+    },
+    {
+     "key": "resistance.fortitude",
+     "type": "add",
+     "value": 3
+    },
+    {
+     "key": "resistance.willpower",
+     "type": "add",
+     "value": 3
+    },
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -3
+    }
+   ]
+  },
+  "petrovenom": {
+   "choices": [
+    [
+     {
+      "key": "ability.dexterity",
+      "type": "add",
+      "value": -6
+     }
+    ],
+    [
+     {
+      "key": "ability.agility",
+      "type": "add",
+      "value": -6
+     }
+    ]
+   ]
+  },
+  "abyss corridor": {
+   "changes": []
+  },
+  "pigeon form": {
+   "changes": []
+  },
+  "atrophy": {
+   "changes": [
+    {
+     "key": "combat.initiative",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "anaconda constrictor": {
+   "changes": [
+    {
+     "key": "combat.accuracy",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "bad halation": {
+   "changes": [
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -1
+    },
+    {
+     "key": "resistance.willpower",
+     "type": "add",
+     "value": -1
+    }
+   ]
+  },
+  "bad steam": {
+   "changes": [
+    {
+     "key": "combat.accuracy",
+     "type": "add",
+     "value": -1
+    },
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -1
+    }
+   ]
+  },
+  "bind operation": {
+   "changes": [
+    {
+     "key": "combat.accuracy",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.initiative",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.magicPower",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.concealment-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.disable-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.disguise-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.first-aid-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.pickpocket-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.set-trap-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.acrobatics-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.climb-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.follow-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.stealth-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.jump-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.ride-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.swim-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.swim-combat--agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.tumble-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.climb-strength",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.strength-strength",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.appraisal-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.archaeology-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.cartography-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.detect-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.engineering-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.evade-trap-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.evocation-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.herbology-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.insight-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.investigation-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.knowledge-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.literature-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.listen-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.medicine-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.pathology-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.perception-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.reference-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.search-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.sense-danger-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.spot-traps-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.track-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.weakness-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.weather-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.monster-knowledge-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.performance-spirit",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "binding thorn": {
+   "changes": [
+    {
+     "key": "combat.accuracy",
+     "type": "add",
+     "value": -1
+    },
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -1
+    }
+   ]
+  },
+  "blood mist": {
+   "changes": [
+    {
+     "key": "combat.accuracy",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "daemon's scream": {
+   "changes": [
+    {
+     "key": "resistance.fortitude",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "resistance.willpower",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "desultory": {
+   "changes": [
+    {
+     "key": "combat.magicPower",
+     "type": "add",
+     "value": -4
+    }
+   ]
+  },
+  "enticing aroma": {
+   "changes": [
+    {
+     "key": "skill.all",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "entrapment": {
+   "changes": [
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "fanaticism": {
+   "changes": [
+    {
+     "key": "combat.accuracy",
+     "type": "add",
+     "value": 2
+    },
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "goof adventurer": {
+   "changes": [
+    {
+     "key": "skill.search-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.disable-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.spot-traps-intelligence",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "lightning bind": {
+   "changes": [
+    {
+     "key": "combat.accuracy",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.initiative",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.magicPower",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.concealment-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.disable-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.disguise-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.first-aid-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.pickpocket-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.set-trap-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.acrobatics-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.climb-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.follow-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.stealth-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.jump-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.ride-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.swim-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.swim-combat--agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.tumble-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.climb-strength",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.strength-strength",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.appraisal-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.archaeology-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.cartography-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.detect-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.engineering-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.evade-trap-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.evocation-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.herbology-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.insight-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.investigation-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.knowledge-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.literature-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.listen-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.medicine-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.pathology-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.perception-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.reference-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.search-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.sense-danger-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.spot-traps-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.track-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.weakness-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.weather-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.monster-knowledge-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.performance-spirit",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "mental boost": {
+   "changes": [
+    {
+     "key": "resistance.fortitude",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "resistance.willpower",
+     "type": "add",
+     "value": 2
+    }
+   ]
+  },
+  "paralyze": {
+   "choices": [
+    [
+     {
+      "key": "combat.accuracy",
+      "type": "add",
+      "value": -2
+     }
+    ],
+    [
+     {
+      "key": "combat.evasion",
+      "type": "add",
+      "value": -2
+     }
+    ]
+   ]
+  },
+  "signal bullet": {
+   "changes": [
+    {
+     "key": "combat.accuracy",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.initiative",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.magicPower",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.concealment-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.disable-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.disguise-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.first-aid-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.pickpocket-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.set-trap-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.acrobatics-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.climb-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.follow-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.stealth-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.jump-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.ride-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.swim-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.swim-combat--agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.tumble-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.climb-strength",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.strength-strength",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.appraisal-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.archaeology-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.cartography-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.detect-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.engineering-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.evade-trap-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.evocation-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.herbology-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.insight-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.investigation-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.knowledge-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.literature-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.listen-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.medicine-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.pathology-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.perception-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.reference-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.search-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.sense-danger-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.spot-traps-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.track-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.weakness-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.weather-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.monster-knowledge-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.performance-spirit",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "suppressing gaze": {
+   "changes": [
+    {
+     "key": "combat.accuracy",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.initiative",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "combat.magicPower",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.concealment-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.disable-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.disguise-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.first-aid-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.pickpocket-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.set-trap-dexterity",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.acrobatics-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.climb-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.follow-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.stealth-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.jump-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.ride-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.swim-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.swim-combat--agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.tumble-agility",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.climb-strength",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.strength-strength",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.appraisal-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.archaeology-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.cartography-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.detect-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.engineering-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.evade-trap-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.evocation-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.herbology-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.insight-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.investigation-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.knowledge-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.literature-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.listen-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.medicine-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.pathology-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.perception-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.reference-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.search-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.sense-danger-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.spot-traps-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.track-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.weakness-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.weather-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.monster-knowledge-intelligence",
+     "type": "add",
+     "value": -2
+    },
+    {
+     "key": "skill.performance-spirit",
+     "type": "add",
+     "value": -2
+    }
+   ]
+  },
+  "surrounding attackers": {
+   "changes": [
+    {
+     "key": "combat.evasion",
+     "type": "add",
+     "value": -1
+    }
+   ]
+  }
+ }
+}

@@ -269,6 +269,14 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
       successValueSource: new fields.StringField({
         required: false, nullable: true, blank: false, initial: null
       }),
+      // Phase 3b (CR II p. 128): a Temporary-resisted application — or a spell
+      // whose own text declares it (CR II p. 148 precedent) — can never have
+      // its duration extended by Metamagic/Time. Inert metadata until the
+      // metamagic engine exists (Phase 11, M29). Additive optional boolean,
+      // schema stays v1 (DEC-41); absent reads as false.
+      timeExtensionImmune: new fields.BooleanField({
+        required: false, nullable: false, initial: false
+      }),
 
       // ── Casting instance identity and target scope (Bloque 6, T6.1) ──────
       // DEC-7/DEC-8 (CR I pp. 166-167): `castId` groups every effect created
@@ -456,6 +464,19 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
           required: false, nullable: true, initial: null, min: 0
         })
       }, { required: false, nullable: true, initial: null }),
+
+      // ── Applied condition (Phase 1, M05) ─────────────────────────────────
+      // Closed-vocabulary condition applied by this effect (see
+      // module/effects/conditions.mjs). ONE EFFECT = ONE CONDITION: the value
+      // is a single catalog id; a spell that applies several conditions
+      // creates one effect per condition (each with its own record, duration
+      // and cancellation entry) sharing the cast identity. Nullable and absent
+      // for ordinary effects; semantic validation belongs to EffectService
+      // and the repair layer. Additive optional field, schema stays v1
+      // (DEC-41).
+      condition: new fields.StringField({
+        required: false, nullable: true, blank: false, initial: null
+      }),
 
       // ── Presentation visibility (gmOnly) ─────────────────────────────────
       // Presentation-layer visibility flag for the system's own effect

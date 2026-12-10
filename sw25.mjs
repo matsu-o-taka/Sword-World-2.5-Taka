@@ -16,6 +16,7 @@ import { registerAutomaticFailure } from "./module/rules/critical-failure.mjs";
 import { initializeSpellEffects } from "./module/rules/spell-effects.mjs";
 import { initializeEvasionChallenges } from "./module/combat/evasion-challenge.mjs";
 import { initializeRecoveryItems } from "./module/rules/recovery-items.mjs";
+import { initializeSpellHealing, rollSpellPowerTableHealing } from "./module/rules/spell-healing.mjs";
 import { initializeClassGrants } from "./module/rules/class-grants.mjs";
 import { initializeStandardScenes } from "./module/scenes/standard-scenes.mjs";
 import { initializeMonsterKnowledgeRegistry, getOrCreateMkRegistryFolder, getOrCreateSessionFolder, getOrCreateCampaignFolder } from "./module/knowledge/monster-knowledge-registry.mjs";
@@ -34,6 +35,7 @@ import { initializeDefeatedStatusSync } from "./module/actor/defeated-status.mjs
 import { initializePortraitGauges } from "./module/actor/portrait-gauges.mjs";
 import { initializeResourceMaxima } from "./module/actor/resource-maxima.mjs";
 import { initializePowerTableCatalog } from "./module/rules/power-table-catalog.mjs";
+import { initializeTokenVisualOverride } from "./module/effects/token-visual-override.mjs";
 
 
 Hooks.once("init", () => {
@@ -198,9 +200,11 @@ Hooks.once("ready", initializeDamageApplication);
 Hooks.once("ready", initializeSpellEffects);
 Hooks.once("ready", initializeEvasionChallenges);
 Hooks.once("ready", initializeRecoveryItems);
+Hooks.once("ready", initializeSpellHealing);
 Hooks.once("ready", initializeClassGrants);
 Hooks.once("ready", initializeStandardScenes);
 Hooks.once("ready", initializeConcealedMainSection);
+Hooks.once("ready", initializeTokenVisualOverride);
 Hooks.once("ready", initializeMonsterKnowledgeRegistry);
 Hooks.once("ready", initializeMonsterKnowledgeRelay);
 // EffectService (T2.1): write guards for the system's sw25Effect subtype.
@@ -326,6 +330,29 @@ Hooks.on("renderChatMessageHTML", (message, html) => {
       // damage roll posted outside a cast) and no value is fabricated.
       const rawSuccessValue = button.dataset.successValue;
       await rollSpellPowerTableDamage({
+        actor,
+        spell,
+        castingClass,
+        targetActorUuid: button.dataset.targetId || null,
+        successValue: rawSuccessValue !== undefined && rawSuccessValue !== "" ? Number(rawSuccessValue) : null
+      });
+    });
+  });
+
+  html.querySelectorAll("[data-sw25-chat-action='roll-spell-healing']").forEach(button => {
+    button.addEventListener("click", async event => {
+      event.preventDefault();
+      const actor = game.actors.get(button.dataset.actorId);
+      const spell = actor?.items.get(button.dataset.itemId);
+      const castingClass = actor?.items.get(button.dataset.classId);
+      if (!actor || !spell || !castingClass) return ui.notifications.warn("The actor, spell, or casting class could not be found.");
+      button.disabled = true;
+      // Immortal Image (Abyss Breaker p. 24): the healing total is the Power
+      // Table result plus Magic Power. The cast card stamps the authentic
+      // Spellcasting Value; it travels as a record only and is never used in
+      // the healing formula (DEC-6: the SV is never re-derived here).
+      const rawSuccessValue = button.dataset.successValue;
+      await rollSpellPowerTableHealing({
         actor,
         spell,
         castingClass,

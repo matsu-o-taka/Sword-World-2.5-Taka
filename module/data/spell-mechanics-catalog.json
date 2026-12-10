@@ -1,0 +1,516 @@
+{
+ "version": 1,
+ "generated": "2026-11-28",
+ "source": "reports/sw25-taka/2026-11-28-spell-mechanics-map.json (Compendium sw25-library.spells, world kkk, 656 documents) + reports/sw25-taka/2026-11-28-spell-mechanics-audit.md (rule refs)",
+ "reviewStates": [
+  "auto",
+  "reviewed",
+  "rule-validated"
+ ],
+ "provisionalMechanics": [
+  "M10",
+  "M29"
+ ],
+ "effectTypes": [
+  "poison",
+  "disease",
+  "curse",
+  "psychic",
+  "petrification",
+  "magical",
+  "physical"
+ ],
+ "mechanics": [
+  {
+   "id": "M01",
+   "name": "HP damage (Power + Magic Power, optional Power Table, critical, resistance)",
+   "params": [
+    "power",
+    "powerTable",
+    "criticalModifier",
+    "resistance",
+    "damageType.nature",
+    "damageType.attribute",
+    "bonusVsType (e.g. +5 vs Undead/Construct)"
+   ],
+   "paramKeys": [
+    "attribute",
+    "bands",
+    "bonusVsType",
+    "critical",
+    "criticalModifier",
+    "nature",
+    "power",
+    "powerTable",
+    "resistance"
+   ],
+   "ruleRefs": [
+    "CR I pp. 134-138 (power table, Crit Value, Extra Damage p. 135), pp. 167-170 (resistance), p. 100 (Fort/Will)"
+   ],
+   "spellCount": 144
+  },
+  {
+   "id": "M02",
+   "name": "HP healing (Power + Magic Power; auto or later action; undead inversion; construct/magitech exclusion)",
+   "params": [
+    "power",
+    "powerTable",
+    "mode (automatic / manual use)",
+    "undeadInversion",
+    "excludedTypes"
+   ],
+   "paramKeys": [
+    "allowedTypes",
+    "attribute",
+    "excludedTypes",
+    "mode",
+    "power",
+    "powerTable",
+    "transfer",
+    "undeadInversion"
+   ],
+   "ruleRefs": [
+    "CR I pp. 134-137, pp. 184-186 (recovery/resurrection), p. 380 (construct/undead immunities)"
+   ],
+   "spellCount": 51
+  },
+  {
+   "id": "M03",
+   "name": "MP damage / MP recovery",
+   "params": [
+    "kind (damage|heal)",
+    "amount or Power-based",
+    "limit",
+    "conversion (damage->MP)"
+   ],
+   "paramKeys": [
+    "kind"
+   ],
+   "ruleRefs": [
+    "CR I p. 158 (MP), CR I pp. 203/295 (mako stone)"
+   ],
+   "spellCount": 21
+  },
+  {
+   "id": "M04",
+   "name": "Numeric modifier on a declared effect target (ability / resistance / combat value / skill check / SV / max HP-MP / crit threshold / movement / range), incl. caster-choice alternatives and 'all action checks'",
+   "params": [
+    "key (EFFECT_TARGETS catalog)",
+    "value",
+    "choices",
+    "scope (all action checks = CR I p. 114 union)"
+   ],
+   "paramKeys": [
+    "abilities",
+    "changes",
+    "choices",
+    "combat",
+    "criticalModifier",
+    "family",
+    "note",
+    "resistances",
+    "skills",
+    "value"
+   ],
+   "ruleRefs": [
+    "CR I p. 114 (action checks), pp. 116-118 (checks), p. 136 (crit threshold)"
+   ],
+   "spellCount": 178
+  },
+  {
+   "id": "M05",
+   "name": "Adverse condition (asleep, unconscious, prone, paralyzed/petrified, poisoned, diseased, blinded, deafened, silenced, berserk, charmed, frightened, dominated, cursed)",
+   "params": [
+    "condition",
+    "duration",
+    "resistance",
+    "contested"
+   ],
+   "paramKeys": [
+    "condition"
+   ],
+   "ruleRefs": [
+    "CR I pp. 97 (situation mods, prone -2), 102/110 (unconscious/death check), pp. 136-143"
+   ],
+   "spellCount": 107
+  },
+  {
+   "id": "M06",
+   "name": "Action / spellcasting restriction (cannot cast, cannot attack, must move, long checks canceled, feat suppressed)",
+   "params": [
+    "scope",
+    "duration"
+   ],
+   "paramKeys": [
+    "scope"
+   ],
+   "ruleRefs": [
+    "CR I p. 114, p. 139 (actions)"
+   ],
+   "spellCount": 24
+  },
+  {
+   "id": "M07",
+   "name": "Movement: restriction, speed change, forced movement, or movement mode (flight, levitation, wall/air/water walking, breathing underwater)",
+   "params": [
+    "kind",
+    "distance/mode",
+    "duration"
+   ],
+   "paramKeys": [
+    "kind"
+   ],
+   "ruleRefs": [
+    "CR I pp. 125-131, 139 (Normal = Agility, Full = 3×); CR II p. 79 (falling while flying)"
+   ],
+   "spellCount": 41
+  },
+  {
+   "id": "M08",
+   "name": "Teleport (instant relocation to location / temple / marked object / target)",
+   "params": [
+    "destination rule"
+   ],
+   "paramKeys": [],
+   "ruleRefs": [
+    "spell texts; CR I pp. 161-162 (target types)"
+   ],
+   "spellCount": 13
+  },
+  {
+   "id": "M09",
+   "name": "Summon ally or creature (fairy, daemon, golem, aetherbeast, avatar, god)",
+   "params": [
+    "creature",
+    "level cap",
+    "duration",
+    "mako-stone MP",
+    "restrictions"
+   ],
+   "paramKeys": [
+    "bands"
+   ],
+   "ruleRefs": [
+    "CR II pp. 161-163 (summoning/mako stone); CR I pp. 158, 203, 295"
+   ],
+   "spellCount": 65
+  },
+  {
+   "id": "M10",
+   "name": "Create object / construct / vehicle / doll / corridor / tunnel",
+   "params": [
+    "object",
+    "size",
+    "duration",
+    "HP",
+    "creationClass",
+    "grantTo"
+   ],
+   "paramKeys": [
+    "HP",
+    "creationClass",
+    "grantTo",
+    "object"
+   ],
+   "ruleRefs": [
+    "CR II p. 87 (golems/undead); CR III pp. 261-262 (manabikes)"
+   ],
+   "spellCount": 107
+  },
+  {
+   "id": "M11",
+   "name": "Zone / area environment (light, darkness, fog, weather, temperature, abyss field)",
+   "params": [
+    "radius",
+    "duration",
+    "effect inside"
+   ],
+   "paramKeys": [
+    "effect inside"
+   ],
+   "ruleRefs": [
+    "CR I pp. 161-162 (areas)"
+   ],
+   "spellCount": 28
+  },
+  {
+   "id": "M12",
+   "name": "Barrier (blocks passage or entry; may damage on contact)",
+   "params": [
+    "area",
+    "durability/duration",
+    "on-entry effect"
+   ],
+   "paramKeys": [],
+   "ruleRefs": [
+    "Magus Arts p. 76 (magical walls); spell texts"
+   ],
+   "spellCount": 16
+  },
+  {
+   "id": "M13",
+   "name": "Dispel / remove effect by type (poison, disease, curse, psychic, petrification, magical effects), contested check or SV comparison; Wordbreak-class forced removal",
+   "params": [
+    "effectTypes",
+    "contested",
+    "scope (one/all)"
+   ],
+   "paramKeys": [
+    "contested",
+    "effectTypes"
+   ],
+   "ruleRefs": [
+    "CR I p. 98 (contested checks), pp. 166-167/174 (cancellation), p. 264 (Wordbreak exclusions)"
+   ],
+   "spellCount": 42
+  },
+  {
+   "id": "M14",
+   "name": "Reactive defense trigger (on being hit: reduce / absorb / reflect / full immunity; uses or once-per-day)",
+   "params": [
+    "trigger",
+    "amount",
+    "uses/limit",
+    "damage types"
+   ],
+   "paramKeys": [
+    "kind"
+   ],
+   "ruleRefs": [
+    "spell texts (e.g. Autonomous Shield, Big Defender/Hydra)"
+   ],
+   "spellCount": 39
+  },
+  {
+   "id": "M15",
+   "name": "Damage or healing over time (at end of each turn / per round)",
+   "params": [
+    "kind",
+    "amount",
+    "per-round",
+    "area"
+   ],
+   "paramKeys": [
+    "kind"
+   ],
+   "ruleRefs": [
+    "CR I p. 227 (Raging Earth)"
+   ],
+   "spellCount": 6
+  },
+  {
+   "id": "M16",
+   "name": "Concealment / invisibility (vs five senses, magical, or mechanical perception)",
+   "params": [
+    "perception types blocked",
+    "duration"
+   ],
+   "paramKeys": [
+    "perception types blocked"
+   ],
+   "ruleRefs": [
+    "CR I p. 224 (Conceal Self)"
+   ],
+   "spellCount": 8
+  },
+  {
+   "id": "M17",
+   "name": "Illusion / disguise / transformation (form change)",
+   "params": [
+    "kind (illusion|disguise|transformation)",
+    "senses fooled",
+    "concentration",
+    "duration"
+   ],
+   "paramKeys": [
+    "kind"
+   ],
+   "ruleRefs": [
+    "CR I pp. 306, 318"
+   ],
+   "spellCount": 41
+  },
+  {
+   "id": "M18",
+   "name": "Detect / identify / appraise / reveal information + check bonuses",
+   "params": [
+    "what is revealed",
+    "check bonus",
+    "duration"
+   ],
+   "paramKeys": [
+    "what is revealed"
+   ],
+   "ruleRefs": [
+    "CR I p. 100, p. 380 (Sense Magic)"
+   ],
+   "spellCount": 38
+  },
+  {
+   "id": "M19",
+   "name": "Mind / memory / telepathy / communication (read mind, implant/forget memory, send thoughts, area voice)",
+   "params": [
+    "kind",
+    "question model",
+    "duration"
+   ],
+   "paramKeys": [
+    "kind"
+   ],
+   "ruleRefs": [
+    "spell texts"
+   ],
+   "spellCount": 14
+  },
+  {
+   "id": "M20",
+   "name": "Weapon / armor enchantment (treated as X, damage type, dull)",
+   "params": [
+    "slot",
+    "treatment",
+    "duration"
+   ],
+   "paramKeys": [],
+   "ruleRefs": [
+    "CR I pp. 134-138"
+   ],
+   "spellCount": 16
+  },
+  {
+   "id": "M21",
+   "name": "2d random table effect (branch-dependent outcome, e.g. Insanity, Banish, Fear, nature spirit attacks)",
+   "params": [
+    "table",
+    "branches"
+   ],
+   "paramKeys": [],
+   "ruleRefs": [
+    "CR I p. 231, CR II pp. 180, 323; CR II p. 146 (power table max 12)"
+   ],
+   "spellCount": 12
+  },
+  {
+   "id": "M22",
+   "name": "Revive / awaken / resurrection / HP 0 -> 1",
+   "params": [
+    "HP set value",
+    "level cap",
+    "cost"
+   ],
+   "paramKeys": [
+    "kind"
+   ],
+   "ruleRefs": [
+    "CR I pp. 102, 110, 184-186"
+   ],
+   "spellCount": 13
+  },
+  {
+   "id": "M23",
+   "name": "Action economy: extra Major Action or combined casting",
+   "params": [
+    "count",
+    "once"
+   ],
+   "paramKeys": [
+    "count",
+    "kind"
+   ],
+   "ruleRefs": [
+    "CR I p. 139"
+   ],
+   "spellCount": 6
+  },
+  {
+   "id": "M24",
+   "name": "Roll manipulation: reroll, automatic success, fixed roll value, predicted random target",
+   "params": [
+    "kind",
+    "scope"
+   ],
+   "paramKeys": [
+    "kind"
+   ],
+   "ruleRefs": [
+    "CR I pp. 91-92, 98-100"
+   ],
+   "spellCount": 16
+  },
+  {
+   "id": "M25",
+   "name": "Special MP cost (mako stone, extra MP, once-per-day, level-gated)",
+   "params": [
+    "source",
+    "limit"
+   ],
+   "paramKeys": [],
+   "ruleRefs": [
+    "CR I pp. 158, 203, 295"
+   ],
+   "spellCount": 18
+  },
+  {
+   "id": "M26",
+   "name": "Temporarily grant a combat feat / class ability / specialized spells",
+   "params": [
+    "feat or ability",
+    "prerequisites"
+   ],
+   "paramKeys": [
+    "feat or ability"
+   ],
+   "ruleRefs": [
+    "CR I p. 180 (feat acquisition)"
+   ],
+   "spellCount": 7
+  },
+  {
+   "id": "M27",
+   "name": "Object / door / lock / item interaction (lock, seal, transfer, store, destroy, preserve, control, scout via doll)",
+   "params": [
+    "operation"
+   ],
+   "paramKeys": [
+    "operation"
+   ],
+   "ruleRefs": [
+    "spell texts"
+   ],
+   "spellCount": 40
+  },
+  {
+   "id": "M28",
+   "name": "Social / narrative effect (trust, fraud, quest, pacify, business, ceremony) - manual/GM",
+   "params": [
+    "none (narrative)"
+   ],
+   "paramKeys": [
+    "kind"
+   ],
+   "ruleRefs": [
+    "narrative"
+   ],
+   "spellCount": 7
+  },
+  {
+   "id": "M29",
+   "name": "Spell modification via metamagic feats (extend duration/area/targets, combine casts)",
+   "params": [
+    "metamagic feat"
+   ],
+   "paramKeys": [],
+   "ruleRefs": [
+    "CR I pp. 254-263 (feat definitions), p. 77 (creation feat list), p. 209 (Fellow metamagic rules), p. 438 (index)",
+    "Character Building Book pp. 127-128 (core list restated)",
+    "Battle Mastery pp. 25/33 (core list + Metamagic Master restated)",
+    "CR III p. 392 (Metamagic/Number)",
+    "Magus Arts p. 74 (multi-section MP + Time never shortens)",
+    "Abyss Breaker p. 25 (Accuracy + Power Assurance MP interaction)",
+    "Ancient Blue pp. 130/134/136/138 (Magic Aptitude grants)",
+    "Kingsfall pp. 96/99 (Magic Aptitude grants + metamagic interaction)",
+    "CR II p. 367"
+   ],
+   "spellCount": 70
+  }
+ ]
+}

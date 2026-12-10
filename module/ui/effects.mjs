@@ -25,6 +25,7 @@ import {
 import {
   listSw25DamageElementOptions
 } from "../rules/damage-elements.mjs";
+import { listSw25ConditionOptions } from "../effects/conditions.mjs";
 
 const HandlebarsApplicationV2 =
   foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2);
@@ -121,6 +122,13 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       durationOptions: SW25_GENERIC_DURATION_OPTIONS.map(option => ({
         ...option,
         selected: this._genericState.durationScale === option.id
+      })),
+      conditionOptions: [
+        { id: "", label: "None" },
+        ...listSw25ConditionOptions()
+      ].map(option => ({
+        ...option,
+        selected: this._genericState.conditionId === option.id
       }))
     };
   }
@@ -176,7 +184,8 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       successValue: String(data.get("genericSuccessValue") ?? "0"),
       effectType: String(data.get("genericEffectType") ?? ""),
       durationScale: String(data.get("genericDurationScale") ?? ""),
-      durationValue: String(data.get("genericDurationValue") ?? "1")
+      durationValue: String(data.get("genericDurationValue") ?? "1"),
+      conditionId: String(data.get("genericConditionId") ?? "")
     };
   }
 

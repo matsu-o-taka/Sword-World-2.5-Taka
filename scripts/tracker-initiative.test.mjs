@@ -239,6 +239,23 @@ console.log("=== 1. characterInitiativeModifier ===");
   assert.equal(characterInitiativeModifier(actor), 9, "Tactician Lv7 + Agility bonus 2 = 9");
 }
 
+// 1e. skill.all rider (Freeze, CR III p. 166) joins the Initiative check:
+// Initiative is a Skill Check (CR I pp. 104/116), so the prepared ledger's
+// skills.all entry is part of the modifier.
+{
+  const actor = makeCharacter("pc-5", {
+    classes: [classItem("c-scout", "Scout", 4)],
+    system: {
+      abilityBases: { skill: 8 },
+      abilityAdjustments: { b: { growth: 1, correction: 0, temporary: 0 } },
+      combat: { initiativeClassId: "c-scout", initiativeBonus: 1 },
+      sw25EffectMods: { skills: { all: -4 } }
+    }
+  });
+  // Base is 6 (as in 1a); skill.all -4 -> 2
+  assert.equal(characterInitiativeModifier(actor), 2, "skill.all -4 subtracts from the Initiative check (6 - 4)");
+}
+
 // â”€â”€ 2. rollCharacterTrackerInitiative â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 console.log("=== 2. rollCharacterTrackerInitiative ===");

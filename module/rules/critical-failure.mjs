@@ -26,6 +26,8 @@
 //     (isPowerTableCritical). Never the attack double 6, never Spellcasting.
 // ---------------------------------------------------------------------------
 
+import { resolveSw25BaseActor } from "./actor-identity.mjs";
+
 // Active natural results of every die in the roll (Foundry marks dropped or
 // discarded dice as inactive; they never count toward natural detection).
 export function rollDiceResults(roll) {
@@ -72,9 +74,10 @@ export function nextAutomaticFailureCount(system = {}) {
   return Math.max(stored, legacy) + 1;
 }
 
+// The Automatic Failure counter lives on the persistent base Actor; a synthetic
+// token actor (unlinked token) resolves to it via the shared canonicalizer.
 function counterActor(actor) {
-  if (!actor?.isToken || actor.token?.actorLink !== false) return actor;
-  return game.actors.get(actor.token?.actorId || actor.id) || actor;
+  return resolveSw25BaseActor(actor);
 }
 
 // Chat-card control so the PLAYER decides whether to register an Automatic

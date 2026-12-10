@@ -42,6 +42,7 @@
 import { SW25_EFFECT_SCHEMA_VERSION, SW25_DURATION_SCALES, SW25_ANCHOR_REGIMES, SW25_ANCHOR_EDGES, SW25_ANCHOR_STATES, SW25_SUCCESS_VALUE_SOURCES, SW25_EFFECT_SCOPES } from "./effect-model.mjs";
 import { performSw25EffectRepairWrite } from "./effect-service.mjs";
 import { repairSw25RuleElements } from "./rule-elements.mjs";
+import { normalizeSw25ConditionValue } from "./conditions.mjs";
 
 /** Current schema version of the effect `system.*` payload (DEC-41). */
 export const EFFECT_SCHEMA_VERSION = SW25_EFFECT_SCHEMA_VERSION;
@@ -60,6 +61,7 @@ const SCHEMA_V1_KEYS = new Set([
   "rank",
   "successValue",
   "successValueSource",
+  "timeExtensionImmune",
   "castId",
   "effectScope",
   "initialDuration",
@@ -74,7 +76,8 @@ const SCHEMA_V1_KEYS = new Set([
   "durationAnchor",
   "sourceDuration",
   "gmOnly",
-  "rules"
+  "rules",
+  "condition"
 ]);
 
 /**
@@ -275,6 +278,18 @@ export function normalizeSw25EffectSystem(raw) {
     && !SW25_SUCCESS_VALUE_SOURCES.includes(data.successValueSource)) {
     pushIssue(issues, "successValueSource-unknown", SEVERITY_REVIEW,
       `system.successValueSource ("${data.successValueSource}") is not an approved provenance id (${SW25_SUCCESS_VALUE_SOURCES.join(", ")}). The value was NOT modified and needs GM review.`);
+  }
+  // Phase 3b (CR II p. 128): the Metamagic/Time guard. Boolean presentation
+  // flag with the schema initial `false`; absent reads as false.
+  if (data.timeExtensionImmune === undefined) {
+    // Absent ≡ false: the schema initial applies, no issue, no write.
+  } else if (data.timeExtensionImmune === null) {
+    delete data.timeExtensionImmune;
+    pushIssue(issues, "timeExtensionImmune-null-dropped", SEVERITY_AUTO_FIXED,
+      "system.timeExtensionImmune was null; normalized to absent (null ≡ absent for the boolean Metamagic/Time guard; the schema initial `false` applies).");
+  } else if (typeof data.timeExtensionImmune !== "boolean") {
+    pushIssue(issues, "timeExtensionImmune-unsupported-type", SEVERITY_REVIEW,
+      `system.timeExtensionImmune has an unsupported type (${Array.isArray(data.timeExtensionImmune) ? "array" : typeof data.timeExtensionImmune}); expected a boolean. The value was NOT modified and needs GM review.`);
   }
 
   // ── Casting instance identity and target scope (Bloque 6, T6.1) ────────
@@ -508,6 +523,59 @@ export function normalizeSw25EffectSystem(raw) {
         }
         data.sourceDuration = { unit: unit ?? null, amount: amount ?? null };
       }
+    }
+  }
+
+  // ── Applied condition (Phase 1, M05) ───────────────────────────────────
+  // ONE EFFECT = ONE CONDITION: the approved shape is a single catalog id
+  // string (module/effects/conditions.mjs). The vocabulary is CLOSED: unknown
+  // ids are KEPT untouched and reported for GM review, never mapped onto a
+  // "close enough" condition and never silently dropped (DEC-41). Lossless
+  // canonicalization (trim + case) is auto-fixed. Absent/null stays absent
+  // (the schema initial `null` applies).
+  // Legacy development shapes (uncommitted Phase 1 tree) are handled
+  // explicitly: `{ id }` migrates losslessly to the string form; `{ id, also }`
+  // CANNOT be represented by one effect, so it is KEPT raw and flagged for the
+  // GM to split it into one effect per condition.
+  if (data.condition !== undefined && data.condition !== null) {
+    if (typeof data.condition === "string") {
+      if (data.condition.trim() !== data.condition) {
+        data.condition = data.condition.trim();
+        pushIssue(issues, "condition-trimmed", SEVERITY_AUTO_FIXED,
+          "system.condition carried surrounding whitespace; it was trimmed.");
+      }
+      const normalized = normalizeSw25ConditionValue(data.condition);
+      if (!normalized.ok) {
+        pushIssue(issues,
+          normalized.code === "unknown-condition" ? "condition-unknown" : "condition-invalid",
+          SEVERITY_REVIEW,
+          normalized.code === "unknown-condition"
+            ? `system.condition carries an id outside the closed M05 vocabulary (${JSON.stringify(data.condition)}). The value was NOT modified and needs GM review.`
+            : "system.condition is not a condition id. The value was NOT modified and needs GM review.");
+      } else if (normalized.condition !== data.condition) {
+        data.condition = normalized.condition;
+        pushIssue(issues, "condition-normalized", SEVERITY_AUTO_FIXED,
+          "system.condition was canonicalized losslessly (case/spelling of the M05 vocabulary).");
+      }
+    } else if (typeof data.condition === "object" && !Array.isArray(data.condition)) {
+      const raw = data.condition;
+      const also = Array.isArray(raw.also)
+        ? raw.also.filter(entry => typeof entry === "string" && entry.trim() !== "")
+        : [];
+      if (also.length > 0) {
+        pushIssue(issues, "condition-multiple-conditions", SEVERITY_REVIEW,
+          `system.condition carries the legacy multi-condition shape (${JSON.stringify(raw)}): one effect holds ONE condition, so these conditions must become separate effects. The value was KEPT and needs GM review.`);
+      } else if (typeof raw.id === "string") {
+        data.condition = raw.id;
+        pushIssue(issues, "condition-migrated", SEVERITY_AUTO_FIXED,
+          "system.condition used the legacy { id } shape; it was migrated to the single-id string form.");
+      } else {
+        pushIssue(issues, "condition-unsupported-shape", SEVERITY_REVIEW,
+          `system.condition does not match the approved single-id string form (${JSON.stringify(raw)}). The value was NOT modified and needs GM review.`);
+      }
+    } else {
+      pushIssue(issues, "condition-unsupported-type", SEVERITY_REVIEW,
+        `system.condition has an unsupported type (${Array.isArray(data.condition) ? "array" : typeof data.condition}); expected a single condition id string. The value was NOT modified and needs GM review.`);
     }
   }
 

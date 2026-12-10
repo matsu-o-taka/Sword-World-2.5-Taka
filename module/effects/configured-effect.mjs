@@ -28,10 +28,12 @@
 import { applySw25Effect } from "./effect-service.mjs";
 import { requestSw25EffectOperation } from "./effect-relay.mjs";
 import { normalizeSw25RuleElements, getSw25RuleElementDefinition } from "./rule-elements.mjs";
+import { normalizeSw25ConditionValue, SW25_CONDITION_LABELS } from "./conditions.mjs";
 import {
   DAMAGE_VULNERABILITY_RULE_KEY, DAMAGE_VULNERABILITY_CATEGORIES
 } from "./damage-vulnerability.mjs";
 import { sw25DamageElementLabel } from "../rules/damage-elements.mjs";
+import { sw25ActorFromToken } from "../rules/actor-identity.mjs";
 
 /**
  * Discriminator of the configured-effect drag payload.
@@ -112,6 +114,10 @@ const randomId = () => globalThis.foundry?.utils?.randomID?.()
  * @param {string|null} [input.durationScale] - Supported persistent duration scale.
  * @param {number|null} [input.initialDuration] - Positive round count; required only for `rounds`.
  * @param {boolean} [input.gmOnly] - Presentation visibility.
+ * @param {string|null} [input.condition] - Applied condition of the closed
+ *   M05 vocabulary (Phase 1). ONE EFFECT = ONE CONDITION: a configured effect
+ *   carries at most one condition; a multi-condition spell is configured as
+ *   one entry per condition.
  * @returns {{ok: true, configured: object}|{ok: false, code: string, error: string}}
  */
 export function buildSw25ConfiguredEffect(input) {
@@ -168,6 +174,16 @@ export function buildSw25ConfiguredEffect(input) {
   const family = typeof input.family === "string" && input.family.trim() !== ""
     ? input.family.trim()
     : name;
+  const condition = normalizeSw25ConditionValue(input.condition);
+  if (!condition.ok) {
+    return {
+      ok: false,
+      code: condition.code,
+      error: condition.code === "unknown-condition"
+        ? "The configured condition must use the closed M05 condition vocabulary."
+        : "condition, when present, must be a single condition id (ONE EFFECT = ONE CONDITION)."
+    };
+  }
   return {
     ok: true,
     configured: {
@@ -189,6 +205,7 @@ export function buildSw25ConfiguredEffect(input) {
       // roundEnd application flow; no combatant identity is invented.
       durationAnchor: durationScale === "rounds" ? { regime: "roundEnd" } : null,
       gmOnly: input.gmOnly === true,
+      condition: condition.condition,
       rules: rules.rules
     }
   };
@@ -229,6 +246,7 @@ export function configuredEffectApplication(configured) {
     initialDuration: configured.initialDuration ?? null,
     durationAnchor: configured.durationAnchor ?? null,
     gmOnly: configured.gmOnly,
+    condition: configured.condition ?? null,
     flags: {
       [FLAG_SCOPE]: {
         configuredEffectId: configured.id,
@@ -279,11 +297,18 @@ const DURATION_SCALE_LABELS = Object.freeze({
  * @returns {string}
  */
 export function describeSw25ConfiguredEffectSummary(configured) {
+  const condition = configured?.condition
+    ? SW25_CONDITION_LABELS[configured.condition] ?? configured.condition
+    : null;
   const rules = Array.isArray(configured?.rules) ? configured.rules : [];
-  if (rules.length) return rules.map(summarizeSw25Rule).join(" · ");
+  if (rules.length) {
+    const text = rules.map(summarizeSw25Rule).join(" · ");
+    return condition ? `${text} · Condition: ${condition}` : text;
+  }
   const parts = [configured?.isMagical === true ? "Magical" : "Non-magical"];
   if (Number.isInteger(configured?.successValue)) parts.push(`SV ${configured.successValue}`);
   if (configured?.effectType) parts.push(`Type: ${configured.effectType}`);
+  if (condition) parts.push(`Condition: ${condition}`);
   if (configured?.durationScale === "rounds") {
     parts.push(`${configured.initialDuration} rounds (round end)`);
   } else if (configured?.durationScale) {
@@ -492,11 +517,14 @@ export function initializeSw25ConfiguredEffects() {
         return b && worldPos.x >= b.x && worldPos.x <= b.x + b.width &&
                worldPos.y >= b.y && worldPos.y <= b.y + b.height;
       });
-    if (!token?.actor) {
+    // Unlinked tokens resolve to their base Actor: configured effects are
+    // always applied to the persistent world document.
+    const dropActor = sw25ActorFromToken(token);
+    if (!dropActor) {
       globalThis.ui?.notifications?.warn?.("Drop the effect onto a token to apply it.");
       return;
     }
-    await applyConfiguredEffectToActor(token.actor, configured);
+    await applyConfiguredEffectToActor(dropActor, configured);
   }, true); // capture phase — intercept before Foundry's canvas drop handler
 
   configuredEffectsInitialized = true;

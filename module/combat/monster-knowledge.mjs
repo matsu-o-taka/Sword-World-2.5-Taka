@@ -1,9 +1,10 @@
 import { isCriticalFailure, criticalFailureHTML, isNaturalDouble, automaticFailureButton, naturalDiceTotal } from "../rules/critical-failure.mjs";
-import { assembleRollFormula, openRollModifiersDialog } from "../rules/roll-modifiers.mjs";
+import { assembleRollFormula, effectModifierParts, openRollModifiersDialog } from "../rules/roll-modifiers.mjs";
 import { normalizeSpeciesId, speciesId } from "../knowledge/mk-identity.mjs";
 import { isMkSpeciesKnown, registerMkDiscovery, withdrawMkDiscovery } from "../knowledge/monster-knowledge-registry.mjs";
 import { requestMkRelayDiscovery, publishMkBestiaryReveal } from "../knowledge/mk-relay.mjs";
 import { getConcealedMainSectionMkReveal } from "../combat/concealed-main-section.mjs";
+import { SW25_TOKEN_ACTOR_UUID_PATTERN, resolveSw25BaseActor, sw25ActorFromToken } from "../rules/actor-identity.mjs";
 
 const SYSTEM_ID = "sw25-taka";
 export const MK_OBSERVER_SOCKET = "system.sw25-taka";
@@ -298,7 +299,8 @@ async function persistMkDiscovery(monster, entry, level = "weakness", { suppress
 // ownership, and an ownership update on the synthetic view only writes the
 // delta, never granting real access. All permission checks and grants must
 // therefore run against the persistent base Actor document.
-const TOKEN_ACTOR_UUID_PATTERN = /^Scene\.[^.]+\.Token\.[^.]+\.Actor\.([^.]+)$/;
+// The uuid pattern itself is the shared SW25_TOKEN_ACTOR_UUID_PATTERN from
+// rules/actor-identity.mjs.
 
 /**
  * Resolve a token-scoped synthetic Actor to its base Actor document.
@@ -309,10 +311,22 @@ const TOKEN_ACTOR_UUID_PATTERN = /^Scene\.[^.]+\.Token\.[^.]+\.Actor\.([^.]+)$/;
  * @returns {object|null} The base Actor document (or the input when it is not token-scoped).
  */
 function resolveBaseActorDocument(actor) {
-  const uuid = actor?.uuid;
-  if (typeof uuid !== "string") return actor ?? null;
-  const match = TOKEN_ACTOR_UUID_PATTERN.exec(uuid);
-  if (!match) return actor ?? null;
+  if (!actor) return null;
+  // Real synthetic actors carry isToken: delegate to the shared canonicalizer.
+  if (actor.isToken === true) {
+    const base = resolveSw25BaseActor(actor);
+    if (base !== actor) {
+      console.log(`${LOG_PREFIX} resolveBaseActorDocument token-scoped actorUuid=${actor.uuid} baseActorId=${base.id ?? base.token?.actorId} baseActorUuid=${base.uuid}`);
+      return base;
+    }
+    console.log(`${LOG_PREFIX} resolveBaseActorDocument token-scoped actorUuid=${actor.uuid} not found, keeping synthetic document`);
+    return actor;
+  }
+  // Stubs that only carry a token-scoped uuid (no isToken flag) still resolve.
+  const uuid = actor.uuid;
+  if (typeof uuid !== "string") return actor;
+  const match = SW25_TOKEN_ACTOR_UUID_PATTERN.exec(uuid);
+  if (!match) return actor;
   const baseId = match[1];
   const collection = game.actors;
   const base = collection?.get?.(baseId)
@@ -855,12 +869,14 @@ export async function resolveMonsterKnowledgeMessage(message) {
   const lines = [];
   for (const uuid of [...new Set(result.targetTokenUuids)]) {
     const token = await fromUuid(uuid);
-    if (!token?.actor) continue;
+    // Unlinked tokens resolve to the base monster Actor (persistent document).
+    const tokenActor = sw25ActorFromToken(token);
+    if (!tokenActor) continue;
 
-    if (token.actor.type === "monster") {
+    if (tokenActor.type === "monster") {
       const resolution = await resolveMonsterKnowledgeResult({
         actor: message.speaker?.actor ?? null,
-        targetMonster: token.actor,
+        targetMonster: tokenActor,
         rollTotal: successValue,
         natural: result.natural,
         classResults: result.classResults,
@@ -905,14 +921,14 @@ export async function resolveMonsterKnowledgeMessage(message) {
  */
 export function findMonsterKnowledgeRoller() {
   const selectedCharacters = (canvas?.tokens?.controlled ?? [])
-    .map(token => token?.actor ?? token?.document?.actor ?? null)
+    .map(token => sw25ActorFromToken(token))
     .filter(actor => actor?.type === "character");
   if (selectedCharacters.length === 1) {
     return { actor: selectedCharacters[0], source: "selected-token" };
   }
 
   const targetedCharacters = [...(game?.user?.targets ?? [])]
-    .map(token => token?.actor ?? token?.document?.actor ?? null)
+    .map(token => sw25ActorFromToken(token))
     .filter(actor => actor?.type === "character");
   if (targetedCharacters.length === 1) {
     return { actor: targetedCharacters[0], source: "targeted-token" };
@@ -1084,7 +1100,12 @@ export async function rollMonsterKnowledge({
   }));
   const sharedSeed = [
     { label: "Intelligence", value: intBonus, enabled: true, temporary: false },
-    { label: "Bonus fijo", value: fixedBonus, enabled: true, temporary: false }
+    { label: "Bonus fijo", value: fixedBonus, enabled: true, temporary: false },
+    // DEC-28: Monster Knowledge is a Skill Check (CR I pp. 106/116), so the
+    // locked Effects row covers skill.all plus this check's own entry
+    // (e.g. Freeze's -4, CR III p. 166). It flows into the shared adjustment
+    // below and can never be toggled off in the dialog.
+    ...effectModifierParts(actor, ["skill.all", "skill.monster-knowledge-intelligence"])
   ];
   let modifiers = [...classParts, ...sharedSeed];
   if (shiftKey) {

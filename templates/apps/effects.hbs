@@ -66,6 +66,16 @@
           </div>
 
           <div class="form-group">
+            <label for="sw25-generic-condition">Applied condition</label>
+            <select id="sw25-generic-condition" name="genericConditionId">
+              {{#each conditionOptions as |option|}}
+              <option value="{{option.id}}" {{#if option.selected}}selected{{/if}}>{{option.label}}</option>
+              {{/each}}
+            </select>
+            <p class="hint">Closed M05 vocabulary. None for an effect that only modifies values. ONE EFFECT = ONE CONDITION: a spell that applies several conditions (e.g. Sleep Cloud) is configured as one entry per condition. Consumers read <code>system.condition</code>; a condition is never inferred from the effect name.</p>
+          </div>
+
+          <div class="form-group">
             <label for="sw25-generic-duration">Persistent duration (X)</label>
             <select id="sw25-generic-duration" name="genericDurationScale">
               {{#each durationOptions as |option|}}

@@ -310,6 +310,35 @@ resetWorld();
   console.log("  ✓ PASS");
 }
 
+// ── 7b. skill.all + combat.accuracy fold into the monster attack (both modes) ──
+
+console.log("Test 7b: monster ledger (skill.all + combat.accuracy) folds into the attack");
+resetWorld();
+{
+  // Fixed mode: fixed 10 (from "3 (10)") + skill.all(-4) + combat.accuracy(2) = 8
+  const m = makeMonster({ system: { activeCombatRolls: false, sw25EffectMods: { skills: { all: -4 }, combat: { accuracy: 2 } } } });
+  const char = makeCharacter();
+  const style = m.system.combatStyles[0];
+  const result = await monsterWeaponAttackFlow({ monsterActor: m, style, targetActor: char });
+  assert.equal(result.status, "resolved");
+  assert.equal(result.attackTotal, 8, "fixed 10 + skill.all(-4) + combat.accuracy(2) = 8");
+  assert.equal(result.attackRoll, null, "fixed mode rolls no dice");
+  console.log("  ✓ PASS (fixed mode)");
+}
+resetWorld();
+{
+  // Active mode: 2d6(12) + base 3 + skill.all(-4) + combat.accuracy(2) = 13
+  queueRolls([[6, 6], [4, 4]]); // attack roll, then evasion roll
+  const m = makeMonster({ system: { activeCombatRolls: true, sw25EffectMods: { skills: { all: -4 }, combat: { accuracy: 2 } } } });
+  const char = makeCharacter();
+  const style = m.system.combatStyles[0];
+  const result = await monsterWeaponAttackFlow({ monsterActor: m, style, targetActor: char });
+  assert.equal(result.status, "resolved");
+  assert.equal(result.attackTotal, 13, "active 2d6(12) + base(3) + effects(-2) = 13");
+  assert.equal(result.attackNatural, 12, "natural dice stay pure");
+  console.log("  ✓ PASS (active mode)");
+}
+
 // ── 8. Character attack vs fixed monster Evasion ──────────────────────────
 
 console.log("Test 8: Character attack vs fixed monster Evasion");

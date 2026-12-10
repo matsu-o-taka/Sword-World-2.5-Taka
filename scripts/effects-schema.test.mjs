@@ -350,6 +350,28 @@ const VALID = {
   assert.equal(boolean.issues.some(issue => issue.code.startsWith("gmOnly")), false, "no issue for a valid boolean");
 }
 
+{
+  // Phase 3b (CR II p. 128): the Metamagic/Time guard follows the gmOnly
+  // boolean pattern. Absent stays absent (the schema initial `false`
+  // applies); an explicit null is dropped losslessly; a non-boolean is KEPT
+  // and reported; a real boolean passes through with no issues.
+  const absent = normalizeSw25EffectSystem({ schemaVersion: 1, family: "protection", isMagical: false });
+  assert.equal("timeExtensionImmune" in absent.data, false, "absent timeExtensionImmune is not invented");
+  assert.equal(absent.issues.some(issue => issue.code.startsWith("timeExtensionImmune")), false);
+
+  const nullDropped = normalizeSw25EffectSystem({ schemaVersion: 1, family: "protection", isMagical: false, timeExtensionImmune: null });
+  assert.deepEqual(codes(nullDropped), ["auto-fixed:timeExtensionImmune-null-dropped", "auto-fixed:changes-defaulted"]);
+  assert.equal("timeExtensionImmune" in nullDropped.data, false, "explicit null is dropped losslessly");
+
+  const wrongType = normalizeSw25EffectSystem({ schemaVersion: 1, family: "protection", isMagical: false, timeExtensionImmune: "yes" });
+  assert.deepEqual(codes(wrongType), ["review:timeExtensionImmune-unsupported-type", "auto-fixed:changes-defaulted"]);
+  assert.equal(wrongType.data.timeExtensionImmune, "yes", "a non-boolean value is kept in place (never coerced)");
+
+  const boolean = normalizeSw25EffectSystem({ ...structuredClone(VALID), timeExtensionImmune: true });
+  assert.equal(boolean.data.timeExtensionImmune, true, "a real boolean passes through unchanged");
+  assert.equal(boolean.issues.some(issue => issue.code.startsWith("timeExtensionImmune")), false);
+}
+
 // ── Duration scale and combat anchor (Bloque 5, T5.2) ───────────────────────
 
 {
@@ -1202,6 +1224,34 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
   assert.equal(resolved.casterName, "Caster Actor");
 }
 
+// ── Phase 1 (M05): inspection presents the stored applied condition ─────────
+
+{
+  const effect = typedEffectStub("sw25Effect", {
+    ...structuredClone(VALID),
+    condition: "asleep"
+  }, { id: "e15", name: "Sleep Cloud" });
+  const inspection = effectsTab.buildSw25EffectInspection(effect, null);
+  assert.deepEqual(inspection.condition, { id: "asleep", label: "Asleep" });
+  assert.equal(inspection.conditionLabel, "Asleep");
+  assert.match(inspection.displayName, /\(Asleep\)$/,
+    "the row name distinguishes the condition effects of one spell");
+
+  // Unknown stored ids are shown verbatim and stay flagged for review; the
+  // display path never renames or drops them.
+  const unknown = effectsTab.buildSw25EffectInspection(typedEffectStub("sw25Effect", {
+    ...structuredClone(VALID),
+    condition: "sleeping"
+  }, { id: "e16" }), null);
+  assert.equal(unknown.condition.label, "sleeping");
+  assert.equal(unknown.needsReview, true);
+
+  const none = effectsTab.buildSw25EffectInspection(
+    typedEffectStub("sw25Effect", structuredClone(VALID), { id: "e17" }), null);
+  assert.equal(none.condition, null);
+  assert.equal(none.conditionLabel, null);
+}
+
 // ── T5.4: Duration scale presentation and gmOnly visibility ──────────────────
 
 {
@@ -1228,6 +1278,7 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
       assert.equal(desc.durationScale, c.scale, `scale ${c.scale ?? "none"} → durationScale ${c.scale ?? "none"}`);
       assert.equal(desc.durationAnchor, null, `scale ${c.scale ?? "none"} → no anchor`);
       assert.equal(desc.anchorAvailable, null, `scale ${c.scale ?? "none"} → no availability (no combat)`);
+      assert.equal(desc.anchorAvailabilityKnown, false, `scale ${c.scale ?? "none"} → availability not computed`);
     }
   }
 }
@@ -1248,6 +1299,7 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
   assert.equal(desc.durationAnchor.state, "resolved");
   assert.equal(desc.anchorLabel, "casterTurn · begin · combatant cmbt-1 · token tok-1 · state: resolved");
   assert.equal(desc.anchorAvailable, null, "no combat → availability not computed");
+  assert.equal(desc.anchorAvailabilityKnown, false, "no combat → availability not computed");
 }
 
 {
@@ -1279,10 +1331,13 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
   const d3 = effectsTab.describeSw25Effect(gone, null, { combat });
   assert.equal(d1.anchorAvailable, true, "alive combatant → available");
   assert.equal(d1.anchorUnavailableReason, null);
+  assert.equal(d1.anchorAvailabilityKnown, true, "combat supplied → availability computed");
   assert.equal(d2.anchorAvailable, false, "defeated combatant → unavailable");
   assert.equal(d2.anchorUnavailableReason, "combatant-defeated");
+  assert.equal(d2.anchorAvailabilityKnown, true);
   assert.equal(d3.anchorAvailable, false, "token gone → unavailable");
   assert.equal(d3.anchorUnavailableReason, "token-gone");
+  assert.equal(d3.anchorAvailabilityKnown, true);
 }
 
 {

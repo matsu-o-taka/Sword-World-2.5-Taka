@@ -47,6 +47,22 @@ function applyFlattened(target, changes) {
   }
 }
 
+// Real v14 `ActiveEffectDuration` of an effect with no entered duration
+// (measured live 2026-12-01 in the `kkk` world): the official interface
+// documents `value` as initialized to Infinity, and the prepared `seconds`
+// mirrors it. System effects never carry a finite native duration (D1/D6/D11),
+// so this is the shape every persisted `sw25Effect` has; temporality comes
+// from `system.durationScale` / `system.remainingDuration`.
+function v14IndefiniteDuration() {
+  return {
+    value: Infinity,
+    seconds: Infinity,
+    units: "seconds",
+    label: "None",
+    expiry: null
+  };
+}
+
 class MockEffect {
   constructor(data) {
     this.id = data.id ?? `ef-${nextMockId++}`;
@@ -55,7 +71,8 @@ class MockEffect {
     this.name = data.name ?? null;
     this.img = data.img ?? null;
     this.origin = data.origin ?? null;
-    this.duration = data.duration ?? null;
+    this.duration = data.duration === undefined ? v14IndefiniteDuration() : data.duration;
+    this.isTemporary = data.isTemporary ?? false;
     this.disabled = data.disabled ?? undefined;
     this.system = structuredClone(data.system ?? {});
     this.updates = [];
@@ -84,10 +101,23 @@ class MockActor {
     this.uuid = `Actor.${id}`;
     this.name = name;
     this.type = type;
+    // Relay ownership authorization (E3-R/D1): the default world fixture is
+    // owned by the requesting player-1, so this suite keeps exercising the
+    // authorized stacking transport.
+    this.ownership = { default: 0, "player-1": 3 };
     this.effects = [];
     this.createCalls = [];
     this.deleteCalls = [];
     this.failDeleteCalls = 0;
+  }
+  // Mirrors Document#testUserPermission (official v14).
+  testUserPermission(user, permission) {
+    const levels = { INHERIT: -1, NONE: 0, LIMITED: 1, OBSERVER: 2, OWNER: 3 };
+    const required = typeof permission === "number" ? permission : (levels[permission] ?? 0);
+    const userId = user?.id ?? user?._id ?? null;
+    const explicit = userId !== null ? this.ownership[userId] : undefined;
+    const level = explicit ?? this.ownership.default ?? 0;
+    return Number(level) >= required;
   }
   async createEmbeddedDocuments(type, dataArray) {
     const created = [];
@@ -254,9 +284,10 @@ function makeEffect({
   successValue = 0,
   initialDuration = null,
   remainingDuration = null,
+  durationScale = null,
   familyPolicy = null,
   damageType = null,
-  duration = null,
+  duration = v14IndefiniteDuration(),
   disabled = false,
   casterUUID = null
 } = {}) {
@@ -272,6 +303,7 @@ function makeEffect({
       successValue,
       initialDuration,
       remainingDuration,
+      durationScale,
       casterUUID,
       effectType: null,
       familyPolicy,
@@ -406,6 +438,23 @@ const { SW25_EFFECT_SUBTYPE } = effectsTab;
   assert.equal(less.outcome, "choice-required");
   assert.deepEqual(less.durations, { initialDuration: 2, remainingDuration: 2 });
   record("DEC-4 case 2: new duration 1 < remaining 2 → 2 remaining");
+
+  // Phase 3b (CR II p. 128): an application carrying the Metamagic/Time guard
+  // (the 1-round Temporary clamp) defines its OWN duration. The DEC-4 maximum
+  // must never extend it, or the resisted duration would silently become the
+  // previous application's remaining time — exactly the extension the rule
+  // forbids.
+  const immune = resolveSw25Stacking({
+    actor: new MockActor("d6", "T"),
+    application: applyPayload({
+      rank: 2, initialDuration: 1, remainingDuration: 1,
+      cast: { successValue: 7, timeExtensionImmune: true }
+    }),
+    existing
+  });
+  assert.equal(immune.outcome, "choice-required");
+  assert.deepEqual(immune.durations, { initialDuration: 1, remainingDuration: 1 });
+  record("timeExtensionImmune: the DEC-4 maximum never extends the clamp (CR II p. 128)");
 
   const incomparable1 = resolveSw25Stacking({
     actor: new MockActor("d3", "T"),
@@ -648,24 +697,95 @@ const { SW25_EFFECT_SUBTYPE } = effectsTab;
   assert.equal(differentElement.choice.incoming.damageType.attribute, "Lightning");
   record("enchant: different elements → target chooses (DEC-20/21/22)");
 
+  // DEC-21 permanence is read from the persisted duration model. The v14
+  // indefinite native duration (`seconds === Infinity`) is NOT measurable;
+  // reading it as a duration kept the permanent-over-temporal branch
+  // unreachable for live documents.
   const permanentFire = makeEffect({
     family: "Flame Weapon", familyPolicy: "weaponEnchant", rank: 1,
     damageType: { nature: "Magical", attribute: "Fire" }
-  }); // no round bookkeeping, no measurable duration → permanent
+  });
+  assert.equal(permanentFire.duration.seconds, Infinity);
+  const temporalIce = () => applyPayload({
+    family: "Lightning Weapon", familyPolicy: "weaponEnchant",
+    damageType: { nature: "Magical", attribute: "Lightning" },
+    initialDuration: 5, remainingDuration: 5
+  });
   const refusedPermanent = resolveSw25Stacking({
     actor: new MockActor("e6", "T"),
-    application: applyPayload({
-      family: "Lightning Weapon", familyPolicy: "weaponEnchant",
-      damageType: { nature: "Magical", attribute: "Lightning" },
-      initialDuration: 5, remainingDuration: 5
-    }),
+    application: temporalIce(),
     existing: [permanentFire]
   });
   assert.equal(refusedPermanent.outcome, "refused");
   assert.equal(refusedPermanent.code, "permanent-enchant-incompatible");
   assert.equal(refusedPermanent.choice, undefined);
-  record("enchant: permanent elemental property beats temporal, no choice (DEC-21)");
+  record("enchant: GM-managed permanent (v14 seconds = Infinity) beats temporal, no choice (DEC-21)");
 
+  // Bounded duration scales stay temporal even before a counter is entered:
+  // rounds (counted), turns (condition at the anchor edge) and the unified
+  // non-combat counter scales. DEC-32 distinguishes Other from all of these.
+  const temporalScaleCases = [
+    { label: "rounds counter", durationScale: "rounds", initialDuration: 3, remainingDuration: 3 },
+    { label: "turns at edge", durationScale: "turns" },
+    { label: "minutes", durationScale: "minutes" },
+    { label: "hours", durationScale: "hours" },
+    { label: "days", durationScale: "days" }
+  ];
+  for (const { label, ...overrides } of temporalScaleCases) {
+    const existing = makeEffect({
+      family: "Flame Weapon", familyPolicy: "weaponEnchant", rank: 1,
+      damageType: { nature: "Magical", attribute: "Fire" }, ...overrides
+    });
+    const decision = resolveSw25Stacking({
+      actor: new MockActor(`e-${label}`, "T"), application: temporalIce(), existing: [existing]
+    });
+    assert.equal(decision.outcome, "choice-required", `${label}: a bounded duration must offer a choice`);
+    assert.equal(decision.code, "incompatible-element");
+  }
+  record("enchant: rounds/turns/minutes/hours/days are temporal (choice, not refusal)");
+
+  // GM-managed scales read as permanent for this policy (DEC-21/DEC-32).
+  for (const scale of ["permanent", "other"]) {
+    const existing = makeEffect({
+      family: "Flame Weapon", familyPolicy: "weaponEnchant", rank: 1,
+      damageType: { nature: "Magical", attribute: "Fire" }, durationScale: scale
+    });
+    const decision = resolveSw25Stacking({
+      actor: new MockActor(`e-${scale}`, "T"), application: temporalIce(), existing: [existing]
+    });
+    assert.equal(decision.outcome, "refused", `${scale}: GM-managed must read as permanent`);
+    assert.equal(decision.code, "permanent-enchant-incompatible");
+  }
+  record("enchant: permanent/other scales read as permanent (DEC-21/DEC-32)");
+
+  // A FINITE native duration (legacy/foreign document) IS measurable: it does
+  // not become permanent just because it carries no system counter.
+  const nativeSecondsFire = makeEffect({
+    family: "Flame Weapon", familyPolicy: "weaponEnchant", rank: 1,
+    damageType: { nature: "Magical", attribute: "Fire" },
+    duration: { value: 600, seconds: 600, units: "seconds", label: "10 minutes", expiry: null }
+  });
+  const nativeSecondsDecision = resolveSw25Stacking({
+    actor: new MockActor("e-native", "T"), application: temporalIce(), existing: [nativeSecondsFire]
+  });
+  assert.equal(nativeSecondsDecision.outcome, "choice-required");
+  record("enchant: finite native duration (600 s) is temporal, never permanent");
+
+  // Legacy stubs used `seconds: null`; it is equally unmeasurable and keeps the
+  // previous DEC-21 reading.
+  const legacyNullFire = makeEffect({
+    family: "Flame Weapon", familyPolicy: "weaponEnchant", rank: 1,
+    damageType: { nature: "Magical", attribute: "Fire" }, duration: { seconds: null }
+  });
+  const legacyNullDecision = resolveSw25Stacking({
+    actor: new MockActor("e-legacy", "T"), application: temporalIce(), existing: [legacyNullFire]
+  });
+  assert.equal(legacyNullDecision.code, "permanent-enchant-incompatible");
+  record("enchant: legacy duration.seconds null stays unmeasurable → permanent");
+
+  // A permanent INCOMING enchantment vs a temporal previous one still gives
+  // the target the choice (DEC-20/DEC-22): permanence prevails only when it is
+  // already on the weapon.
   const permanentIncoming = resolveSw25Stacking({
     actor: new MockActor("e7", "T"),
     application: applyPayload({
@@ -749,6 +869,25 @@ async function freshActorWith(...effects) {
   assert.equal(actorChoice.deleteCalls.length, 1);
   record("accepted replacement: one resulting effect, DEC-4 duration merged");
 
+  // 4.3b Phase 3b (CR II p. 128): accepting a replacement that carries the
+  // Metamagic/Time guard must NOT extend the 1-round clamp through the DEC-4
+  // maximum — the application's own duration wins.
+  const actorClamped = await freshActorWith(makeEffect({
+    family: "Protection", rank: 1, initialDuration: 5, remainingDuration: 5, durationScale: "minutes"
+  }));
+  const resultClamped = await applySw25Effect(actorClamped, applyPayload({
+    rank: 2, cast: { successValue: 9, timeExtensionImmune: true },
+    initialDuration: 1, remainingDuration: 1, durationScale: "minutes", acceptReplace: true
+  }));
+  assert.equal(resultClamped.ok, true);
+  const clampedEffect = actorClamped.effects.find(effect =>
+    effect.system.family === "Protection" && effect.system.rank === 2);
+  assert.ok(clampedEffect, "the clamped replacement was written");
+  assert.equal(clampedEffect.system.initialDuration, 1, "the 1-round clamp is not extended by the previous remaining duration");
+  assert.equal(clampedEffect.system.remainingDuration, 1);
+  assert.equal(clampedEffect.system.timeExtensionImmune, true, "the Metamagic/Time guard survives the write");
+  record("accepted replacement never extends a timeExtensionImmune clamp (CR II p. 128)");
+
   // 4.4 Rejected replacement (acceptReplace: false): discard whole, no write.
   const actorReject = await freshActorWith(makeEffect({ family: "Protection", rank: 1 }));
   const resultReject = await applySw25Effect(actorReject, applyPayload({
@@ -773,6 +912,29 @@ async function freshActorWith(...effects) {
   assert.equal(resultRefused.code, "overlapping-area-lower-sv-or-tie");
   assert.equal(actorRefused.createCalls.length, 0);
   record("refused conflict: nothing written, active song untouched (DEC-21)");
+
+  // 4.5b DEC-21 through the service with the real v14 native duration shape:
+  // the temporal incompatible enchantment is refused BEFORE the decision
+  // provider is consulted and before any write (no dialog, no create/delete).
+  const actorPermanentEnchant = await freshActorWith(makeEffect({
+    family: "Flame Weapon", familyPolicy: "weaponEnchant", rank: 1, successValue: 10,
+    damageType: { nature: "Magical", attribute: "Fire" }
+  }));
+  assert.equal(actorPermanentEnchant.effects[0].duration.seconds, Infinity);
+  let decisionRequests = 0;
+  const permanentRefusal = await applySw25Effect(actorPermanentEnchant, applyPayload({
+    family: "Lightning Weapon", familyPolicy: "weaponEnchant", cast: { successValue: 10 },
+    damageType: { nature: "Magical", attribute: "Lightning" },
+    durationScale: "rounds", initialDuration: 3, remainingDuration: 3,
+    durationAnchor: { regime: "roundEnd", state: "resolved" }
+  }), { decide: async () => { decisionRequests += 1; return true; } });
+  assert.equal(permanentRefusal.ok, false);
+  assert.equal(permanentRefusal.code, "permanent-enchant-incompatible");
+  assert.equal(decisionRequests, 0);
+  assert.equal(actorPermanentEnchant.createCalls.length, 0);
+  assert.equal(actorPermanentEnchant.deleteCalls.length, 0);
+  assert.equal(actorPermanentEnchant.effects.length, 1);
+  record("DEC-21 service path: refused, decision never requested, zero writes");
 
   // 4.6 Unresolved (unknown policy): no write either.
   const actorUnresolved = await freshActorWith();

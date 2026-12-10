@@ -4,6 +4,10 @@
 // below only applies the immediate damage.
 
 import { buildSw25DamageContext, evaluateSw25IncomingDamage } from "../effects/damage-vulnerability.mjs";
+import { resolveSw25BaseActor, sw25ActorFromToken } from "../rules/actor-identity.mjs";
+import { sw25CreatureTypeMatches, sw25SpellDamageTypeBonus } from "../rules/spell-riders.mjs";
+import { characterResourceValue, updateCharacterResourceValue } from "../rules/resources.mjs";
+import { sw25EffectiveResourceMaximum } from "../effects/effective-values.mjs";
 
 const SOCKET = "system.sw25-taka";
 
@@ -53,9 +57,17 @@ export function damageApplicationButton(total, damageType = "physical", includeH
     ? ` data-damage-element="${escape(damageContext.element)}"` : "";
   const sourceUuidAttr = damageContext.sourceUuid
     ? ` data-damage-source-uuid="${escape(damageContext.sourceUuid)}"` : "";
+  // Phase 3 (M01 bonusVsType): the spell's type bonus travels with the
+  // damage instance so the application resolves it against the TARGET's
+  // monsterType (the caster's client only knows the binding).
+  const bonusTypes = Array.isArray(damageContext.typeBonus?.types) ? damageContext.typeBonus.types.filter(type => typeof type === "string" && type.trim() !== "") : [];
+  const bonusValue = Number(damageContext.typeBonus?.value);
+  const bonusAttrs = bonusTypes.length && Number.isFinite(bonusValue)
+    ? ` data-bonus-vs-types="${escape(bonusTypes.join(","))}" data-bonus-vs-value="${bonusValue}" data-bonus-vs-on-resist="${damageContext.typeBonus.onResist === false ? "false" : "true"}"`
+    : "";
   const sourceUrlAttr = damageContext.sourceUrl
     ? ` data-damage-source-url="${escape(damageContext.sourceUrl)}"` : "";
-  const contextAttrs = `${elementAttr}${sourceUuidAttr}${sourceUrlAttr}`;
+  const contextAttrs = `${elementAttr}${sourceUuidAttr}${sourceUrlAttr}${bonusAttrs}`;
   // The casting Success Value does NOT travel on damage buttons: the
   // persistent Instant/X components are created at cast time with the
   // authentic cast SV, so the apply-damage transport has no casting context
@@ -87,7 +99,10 @@ function monsterSectionLabel(style, index = 0) {
   return style?.sectionLabel || style?.style || `Section ${index + 1}`;
 }
 
-export async function applyDamage({ actor, total, damageType, factor = 1, combatStyleId = null, element = null, sourceUuid = null, sourceUrl = null }) {
+export async function applyDamage({ actor: rawActor, total, damageType, factor = 1, combatStyleId = null, element = null, sourceUuid = null, sourceUrl = null, typeBonus = null }) {
+  // Damage resolution reads the effect ledger (vulnerability) from the
+  // persistent base Actor, even when the damage came from an unlinked token.
+  const actor = resolveSw25BaseActor(rawActor);
   if (actor.type === "fellow") throw new Error("Fellows cannot take damage.");
   const damageTotal = numericCombatValue(total);
   if (damageTotal === null) throw new Error(`${actor.name} has an invalid damage total; damage was not applied.`);
@@ -104,7 +119,23 @@ export async function applyDamage({ actor, total, damageType, factor = 1, combat
     actor.effects ?? [],
     buildSw25DamageContext({ damageType, element, sourceUuid, sourceUrl })
   );
-  const adjustedRaw = Math.max(0, raw + vulnerability.bonus);
+  // Phase 3 (M01 bonusVsType): the SPELL's own type bonus rides the damage
+  // instance and is added at the SAME stage as the vulnerability bonus —
+  // after the half/full factor, before Defense (CR I p. 170: damage-increasing
+  // effects are added after halving; CR II p. 136: Cremation's +5 applies
+  // "even if the target succeeds in resisting", which the stage order
+  // satisfies because a resisted half application IS the factor-0.5 path).
+  // A bonus with `onResist: false` is suppressed on that path instead. The
+  // match keys on the target's free-text `system.monsterType` (blank never
+  // matches — Phase 3 decision 3).
+  let typeBonusValue = 0;
+  if (typeBonus && Array.isArray(typeBonus.types) && Number.isFinite(Number(typeBonus.value))) {
+    const suppressedOnResist = Number(factor) === 0.5 && typeBonus.onResist === false;
+    if (!suppressedOnResist && sw25CreatureTypeMatches(actor.system.monsterType, typeBonus.types)) {
+      typeBonusValue = Number(typeBonus.value);
+    }
+  }
+  const adjustedRaw = Math.max(0, raw + vulnerability.bonus + typeBonusValue);
   let monsterStyle;
   let currentMonsterHP;
   let defense;
@@ -137,6 +168,7 @@ export async function applyDamage({ actor, total, damageType, factor = 1, combat
   }
   defense = Math.max(0, defense);
   const applied = Math.max(0, adjustedRaw - defense);
+  let next;
   if (actor.type === "monster") {
     const styles = foundry.utils.deepClone(Array.isArray(actor.system.combatStyles) ? actor.system.combatStyles : []);
     const styleIndex = styles.findIndex(s => s.id === (combatStyleId || styles[0]?.id));
@@ -145,14 +177,133 @@ export async function applyDamage({ actor, total, damageType, factor = 1, combat
     // destroyed at 0 or fewer HP); the value is preserved without a lower
     // bound, exactly like character HP, so overflow damage is never lost.
     styles[styleIndex].hp.value = numericCombatValue(styles[styleIndex].hp?.value) - applied;
+    next = styles[styleIndex].hp.value;
     await actor.update({ "system.combatStyles": styles });
   } else {
     const current = Number(actor.system.hp?.value ?? 0);
-    await actor.update({ "system.hp.value": current - applied });
+    next = current - applied;
+    await actor.update({ "system.hp.value": next });
   }
+  const typeBonusLine = typeBonusValue !== 0
+    ? `<p><strong>Type Bonus:</strong> ${typeBonusValue > 0 ? "+" : ""}${typeBonusValue}${actor.system.monsterType ? ` (vs ${escape(actor.system.monsterType)})` : ""}</p>`
+    : "";
   await ChatMessage.create({
-    content: `<div class="sw25-chat-card"><h3>Damage Applied to ${escape(actor.name)}</h3><p><strong>Damage Applied:</strong> ${applied}</p>${vulnerability.applications.length ? `<p><strong>Vulnerability:</strong> ${vulnerability.bonus >= 0 ? `+${vulnerability.bonus}` : vulnerability.bonus} (${vulnerability.applications.map(application => `${escape(application.label)} — ${escape(application.effectName)}`).join(", ")})</p><p><strong>Damage before Defense:</strong> ${adjustedRaw}</p>` : ""}</div>`
+    content: `<div class="sw25-chat-card"><h3>Damage Applied to ${escape(actor.name)}</h3><p><strong>Damage Applied:</strong> ${applied}</p>${typeBonusLine}${vulnerability.applications.length ? `<p><strong>Vulnerability:</strong> ${vulnerability.bonus >= 0 ? `+${vulnerability.bonus}` : vulnerability.bonus} (${vulnerability.applications.map(application => `${escape(application.label)} — ${escape(application.effectName)}`).join(", ")})</p><p><strong>Damage before Defense:</strong> ${adjustedRaw}</p>` : ""}</div>`
   });
+  return { applied, next };
+}
+
+// ── MP path (Phase 3, M01/M02/M03) ──────────────────────────────────────────
+//
+// The MP resource runs alongside the HP path. Rule basis (PDF-verified
+// 2026-12-09, printed page = PDF page): CR I p. 158 — "A character's MP can
+// be reduced to zero, but not lower", so MP damage CLAMPS AT ZERO for
+// characters and monster sections alike (HP damage may go below zero for the
+// death rules; MP has no such rule). Monster combat-style sections carry
+// per-section `mp {value, max}` (monster-parser.mjs, printed combat-table
+// column 7). MP healing mirrors the HP application rules: characters clamp
+// to the effective maximum with the overheal guard, monster sections receive
+// the full amount. MP damage has no Defense and no damage-vulnerability
+// stage: CR I pp. 134-136 govern HP damage classification; MP loss is not
+// typed damage. (Interpretation, Phase 3 ledger: p. 158 says "a character's
+// MP"; the same resource rule is applied to monster sections, which spend MP
+// for their own spellcasting.)
+
+function monsterMpSection(actor, combatStyleId) {
+  const styles = Array.isArray(actor.system.combatStyles) ? actor.system.combatStyles : [];
+  const monsterStyle = combatStyleId ? styles.find(s => s.id === combatStyleId) : styles[0];
+  if (!monsterStyle) throw new Error(`${actor.name} has no combat-statistics row to receive MP changes.`);
+  const sectionLabel = monsterSectionLabel(monsterStyle);
+  const current = numericCombatValue(monsterStyle.mp?.value);
+  if (current === null) {
+    throw new Error(`${actor.name} — ${sectionLabel} has non-numeric MP "${monsterStyle.mp?.value ?? ""}"; the MP change was not applied.`);
+  }
+  return { monsterStyle, sectionLabel, current };
+}
+
+async function updateMonsterSectionMp(actor, sectionId, next) {
+  const styles = foundry.utils.deepClone(Array.isArray(actor.system.combatStyles) ? actor.system.combatStyles : []);
+  const styleIndex = styles.findIndex(s => s.id === sectionId);
+  if (styleIndex === -1) throw new Error(`${actor.name} has no combat-statistics row to receive MP changes.`);
+  styles[styleIndex].mp.value = next;
+  await actor.update({ "system.combatStyles": styles });
+}
+
+/**
+ * Apply MP damage to a character or a monster combat-style section. The
+ * result clamps at zero (CR I p. 158); overflow beyond the available MP is
+ * not tracked, exactly like the clamp semantics of the printed rule.
+ * @param {object} input
+ * @param {Actor} input.actor
+ * @param {number|string} input.total
+ * @param {string|null} [input.combatStyleId] - Monster section selector
+ *   (characters ignore it); defaults to the first section.
+ * @returns {Promise<{applied:number, next:number, sectionLabel?:string}>}
+ */
+export async function applyMpDamage({ actor: rawActor, total, combatStyleId = null }) {
+  const actor = resolveSw25BaseActor(rawActor);
+  const damageTotal = numericCombatValue(total);
+  if (damageTotal === null) throw new Error(`${actor.name} has an invalid MP damage total; MP damage was not applied.`);
+  const loss = Math.max(0, Math.ceil(damageTotal));
+  if (actor.type === "character") {
+    const current = characterResourceValue(actor, "mp");
+    const next = Math.max(0, current - loss);
+    const applied = current - next;
+    await updateCharacterResourceValue(actor, "mp", next);
+    await ChatMessage.create({
+      content: `<div class="sw25-chat-card"><h3>MP Damage Applied to ${escape(actor.name)}</h3><p><strong>MP Damage Applied:</strong> ${applied}</p><p><strong>MP after:</strong> ${next}</p></div>`
+    });
+    return { applied, next };
+  }
+  if (actor.type === "monster") {
+    const { monsterStyle, sectionLabel, current } = monsterMpSection(actor, combatStyleId);
+    const next = Math.max(0, current - loss);
+    const applied = current - next;
+    await updateMonsterSectionMp(actor, monsterStyle.id, next);
+    await ChatMessage.create({
+      content: `<div class="sw25-chat-card"><h3>MP Damage Applied to ${escape(actor.name)}</h3><p><strong>MP Damage Applied:</strong> ${applied}</p><p><strong>Section:</strong> ${escape(sectionLabel)}</p><p><strong>MP after:</strong> ${next}</p></div>`
+    });
+    return { applied, next, sectionLabel };
+  }
+  throw new Error(`${actor.name} has no MP to damage.`);
+}
+
+/**
+ * Apply MP healing to a character or a monster combat-style section.
+ * Characters clamp to the effective MP maximum with the overheal guard
+ * (a current value above the maximum recovers nothing and is conserved);
+ * monster sections receive the full amount (HP-section precedent).
+ * @param {object} input
+ * @param {Actor} input.actor
+ * @param {number|string} input.amount
+ * @param {string|null} [input.combatStyleId] - Monster section selector
+ *   (characters ignore it); defaults to the first section.
+ * @returns {Promise<{recovered:number, next?:number, maximum?:number, sectionLabel?:string}>}
+ */
+export async function applyMpHealing({ actor: rawActor, amount, combatStyleId = null }) {
+  const actor = resolveSw25BaseActor(rawActor);
+  const healing = Math.max(0, Math.ceil(Number(amount) || 0));
+  if (actor.type === "character") {
+    const current = characterResourceValue(actor, "mp");
+    const maximum = Math.max(0, sw25EffectiveResourceMaximum(actor, "mp"));
+    const next = maximum > 0 ? Math.max(current, Math.min(maximum, current + healing)) : current + healing;
+    const recovered = next - current;
+    await updateCharacterResourceValue(actor, "mp", next);
+    await ChatMessage.create({
+      content: `<div class="sw25-chat-card sw25-spell-healing-result"><h3>${escape(actor.name)} Recovers</h3><p><strong>Applied healing:</strong> ${healing}</p><p><strong>Effective maximum:</strong> ${maximum > 0 ? maximum : "—"}</p><p><strong>MP after:</strong> ${next}${maximum > 0 ? `/${maximum}` : ""}</p><p><strong>Recovered:</strong> ${recovered} MP</p></div>`
+    });
+    return { recovered, next, maximum };
+  }
+  if (actor.type === "monster") {
+    const { monsterStyle, sectionLabel, current } = monsterMpSection(actor, combatStyleId);
+    const next = current + healing;
+    await updateMonsterSectionMp(actor, monsterStyle.id, next);
+    await ChatMessage.create({
+      content: `<div class="sw25-chat-card sw25-spell-healing-result"><h3>${escape(actor.name)} Recovers</h3><p><strong>Applied healing:</strong> ${healing}</p><p><strong>Section:</strong> ${escape(sectionLabel)}</p><p><strong>Recovered:</strong> ${healing} MP</p></div>`
+    });
+    return { recovered: healing, sectionLabel };
+  }
+  throw new Error(`${actor.name} has no MP to recover.`);
 }
 
 // The incoming-damage context travels from the emitter's chat button to the
@@ -160,10 +311,18 @@ export async function applyDamage({ actor, total, damageType, factor = 1, combat
 // configured vulnerability that requires an element/source will not match,
 // which is the intended conservative behaviour.
 function damageContextFromButton(button) {
+  // Phase 3 (M01 bonusVsType): the spell's type bonus rides the button and is
+  // resolved against the TARGET's monsterType inside applyDamage.
+  const bonusTypes = String(button.dataset.bonusVsTypes ?? "").split(",").map(type => type.trim()).filter(Boolean);
+  const bonusValue = Number(button.dataset.bonusVsValue);
+  const typeBonus = bonusTypes.length && Number.isFinite(bonusValue)
+    ? { types: bonusTypes, value: bonusValue, onResist: button.dataset.bonusVsOnResist !== "false" }
+    : null;
   return {
     element: button.dataset.damageElement ?? null,
     sourceUuid: button.dataset.damageSourceUuid ?? null,
-    sourceUrl: button.dataset.damageSourceUrl ?? null
+    sourceUrl: button.dataset.damageSourceUrl ?? null,
+    typeBonus
   };
 }
 
@@ -190,7 +349,11 @@ export function incomingDamageContext(item) {
   return {
     element: typeof attribute === "string" && attribute.trim() !== "" ? attribute.trim() : null,
     sourceUuid: typeof item?.uuid === "string" && item.uuid !== "" ? item.uuid : null,
-    sourceUrl: typeof sourceUrl === "string" && sourceUrl.trim() !== "" ? sourceUrl.trim() : null
+    sourceUrl: typeof sourceUrl === "string" && sourceUrl.trim() !== "" ? sourceUrl.trim() : null,
+    // Phase 3 (M01 bonusVsType): only spell items resolve their reviewed M01
+    // binding — a weapon or feat that happens to share a spell's name never
+    // picks up its rider.
+    typeBonus: item?.type === "spell" ? sw25SpellDamageTypeBonus(item?.name) : null
   };
 }
 
@@ -202,10 +365,13 @@ async function requestDamage(button) {
   }
   if (!actor) {
     const candidates = [...(canvas?.tokens?.placeables ?? [])]
-      .filter(token => token.actor && token.actor.type !== "fellow");
+      .map(token => ({ token, actor: sw25ActorFromToken(token) }))
+      .filter(entry => entry.actor && entry.actor.type !== "fellow");
     if (!candidates.length) return ui.notifications.warn("No valid damage targets are available.");
-    const options = candidates.map(token =>
-      `<label class="checkbox"><input type="checkbox" name="target" value="${escape(token.actor.uuid)}"> ${escape(token.name)}</label>`
+    // The picker transports the BASE Actor uuid (Actor.<id>): unlinked tokens
+    // never appear as Scene.x.Token.y.Actor.z here.
+    const options = candidates.map(({ token, actor }) =>
+      `<label class="checkbox"><input type="checkbox" name="target" value="${escape(actor.uuid)}"> ${escape(token.name)}</label>`
     ).join("");
     const selectedUuids = await new Promise(resolve => new Dialog({
       title:"Select Damage Target",
@@ -272,7 +438,7 @@ async function applyDamageToSelectedActor(actor, payload) {
       // Immediate damage only: the persistent Instant/X components were
       // already created at CAST time (rules/spell-cast.mjs); applying damage
       // never re-processes the cast nor duplicates anything.
-      await applyDamage({ actor, total:payload.total, damageType:payload.damageType, factor:payload.factor, combatStyleId: payload.combatStyleId, element: payload.element ?? null, sourceUuid: payload.sourceUuid ?? null, sourceUrl: payload.sourceUrl ?? null });
+      await applyDamage({ actor, total:payload.total, damageType:payload.damageType, factor:payload.factor, combatStyleId: payload.combatStyleId, element: payload.element ?? null, sourceUuid: payload.sourceUuid ?? null, sourceUrl: payload.sourceUrl ?? null, typeBonus: payload.typeBonus ?? null });
     }
     catch (error) { return ui.notifications.error(error.message || "Could not apply damage."); }
     return;
@@ -296,7 +462,7 @@ export function initializeDamageApplication() {
     const actor = await fromUuid(payload.actorUuid);
     if (!actor) return ui.notifications.warn("The damage target could not be found.");
     try {
-      await applyDamage({ actor, total:payload.total, damageType:payload.damageType, factor:payload.factor, combatStyleId: payload.combatStyleId, element: payload.element ?? null, sourceUuid: payload.sourceUuid ?? null, sourceUrl: payload.sourceUrl ?? null });
+      await applyDamage({ actor, total:payload.total, damageType:payload.damageType, factor:payload.factor, combatStyleId: payload.combatStyleId, element: payload.element ?? null, sourceUuid: payload.sourceUuid ?? null, sourceUrl: payload.sourceUrl ?? null, typeBonus: payload.typeBonus ?? null });
     }
     catch (error) { ui.notifications.error(error.message || "Could not apply damage."); }
   });

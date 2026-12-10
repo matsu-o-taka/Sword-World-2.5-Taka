@@ -6,13 +6,15 @@
 //   - rows with an individually toggleable checkbox
 //   - temporary rows with editable label/value and a remove button
 //   - permanent rows (system-computed) shown for context, toggleable
+//   - locked rows (active effects on the roller): always applied, visible,
+//     never toggleable/editable/removable
 //   - live total update
 //   - confirm (resolve roll) or cancel (abort roll, no side effects)
 //
 // The result is a list of enabled modifiers for the current roll only:
 // it never writes Actor data and never creates persistent effects.
 
-import { registerRollModifiersDialog, signedValue } from "../rules/roll-modifiers.mjs";
+import { formatSw25EffectSources, registerRollModifiersDialog, signedValue } from "../rules/roll-modifiers.mjs";
 
 const NUMBER_PATTERN = /^[+-]?\d+$/;
 
@@ -23,12 +25,17 @@ export class RollModifiersDialog extends foundry.appv1.api.Application {
     const seed = Array.isArray(config.parts) ? config.parts : [];
     this._parts = seed.map(part => {
       const value = Number(part?.value ?? 0);
+      const sources = Array.isArray(part?.sources) ? part.sources : [];
       return {
         id: nextId++,
         label: String(part?.label ?? `Modifier ${nextId}`),
         value: Number.isFinite(value) ? value : 0,
         enabled: part?.enabled !== false,
-        temporary: part?.temporary === true
+        temporary: part?.temporary === true,
+        locked: part?.locked === true,
+        sources,
+        // Ready-to-render attribution for the locked row ("Freeze -4").
+        sourcesText: formatSw25EffectSources(sources)
       };
     });
     this._diceFormula = String(config.diceFormula ?? "2d6");
@@ -61,8 +68,37 @@ export class RollModifiersDialog extends foundry.appv1.api.Application {
 
   enabledTotal() {
     return this._parts
-      .filter(part => part.enabled)
+      .filter(part => part.enabled || part.locked)
       .reduce((sum, part) => sum + Number(part.value ?? 0), 0);
+  }
+
+  // Locked rows (active effects) ignore every toggle attempt.
+  _setRowEnabled(row, checked) {
+    if (!row || row.locked) return;
+    row.enabled = Boolean(checked);
+  }
+
+  // Locked rows can never be removed.
+  _removeRow(id) {
+    const row = this._findRow(id);
+    if (!row || row.locked) return;
+    this._parts = this._parts.filter(part => part.id !== Number(id));
+  }
+
+  // Submit payload: locked rows are always returned enabled and carry the
+  // flag (and their effect sources, so the chat card can attribute them);
+  // every other row respects its own toggle state.
+  _enabledParts() {
+    return this._parts
+      .filter(part => part.enabled || part.locked)
+      .map(part => ({
+        label: part.label,
+        value: Number(part.value ?? 0),
+        enabled: true,
+        temporary: part.temporary,
+        locked: part.locked === true,
+        sources: Array.isArray(part.sources) ? part.sources : []
+      }));
   }
 
   async getData() {
@@ -82,7 +118,8 @@ export class RollModifiersDialog extends foundry.appv1.api.Application {
     html.find("[data-modifier-toggle]").on("change", event => {
       const row = this._findRow(event.currentTarget.dataset.modifierId);
       if (!row) return;
-      row.enabled = Boolean(event.currentTarget.checked);
+      this._setRowEnabled(row, event.currentTarget.checked);
+      if (row.locked) event.currentTarget.checked = true; // locked rows stay checked
       this._refreshTotal(html);
     });
 
@@ -107,7 +144,7 @@ export class RollModifiersDialog extends foundry.appv1.api.Application {
 
     html.find("[data-modifier-remove]").on("click", event => {
       const id = Number(event.currentTarget.dataset.modifierId);
-      this._parts = this._parts.filter(part => part.id !== id);
+      this._removeRow(id);
       this.render(false);
     });
 
@@ -132,10 +169,7 @@ export class RollModifiersDialog extends foundry.appv1.api.Application {
 
     html.find("[data-modifiers-submit]").on("click", event => {
       event.preventDefault();
-      const enabled = this._parts
-        .filter(part => part.enabled)
-        .map(part => ({ label: part.label, value: Number(part.value ?? 0), enabled: true, temporary: part.temporary }));
-      this.resolveAndClose(enabled);
+      this.resolveAndClose(this._enabledParts());
     });
   }
 

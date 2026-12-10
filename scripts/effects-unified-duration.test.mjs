@@ -187,6 +187,7 @@ const {
   purgeSw25CombatDurationEffects,
   refreshSw25Effect,
   setSw25EffectTimeDuration,
+  toggleSw25Effect,
   enterSw25CombatDurationEffects
 } = service;
 
@@ -203,7 +204,10 @@ const record = label => console.log(`  ${label}`);
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 /** Create one system effect through the actor's embedded-document API. */
-async function createEffect(actor, { scale = "minutes", initial, remaining, casterUUID = null, sourceDuration = null, name = "Time Effect" } = {}) {
+async function createEffect(actor, {
+  scale = "minutes", initial, remaining, casterUUID = null, sourceDuration = null,
+  successValue = null, durationAnchor = null, disabled = false, name = "Time Effect"
+} = {}) {
   const system = {
     schemaVersion: 1,
     family: "TestFamily",
@@ -214,11 +218,38 @@ async function createEffect(actor, { scale = "minutes", initial, remaining, cast
   if (remaining !== undefined) system.remainingDuration = remaining;
   if (casterUUID !== null) system.casterUUID = casterUUID;
   if (sourceDuration !== null) system.sourceDuration = sourceDuration;
+  if (successValue !== null) system.successValue = successValue;
+  if (durationAnchor !== null) system.durationAnchor = durationAnchor;
   const [effect] = await actor.createEmbeddedDocuments("ActiveEffect", [{
     type: "sw25Effect",
     name,
+    disabled,
     system
   }]);
+  return effect;
+}
+
+/**
+ * Make the next preUpdateActiveEffect hook cancel the write. Returns the
+ * cleanup that removes the blocker again. Foundry v14 resolves a cancelled
+ * Document.update() to undefined, which the service must not report as success.
+ */
+function blockUpdatesOnce() {
+  const list = registeredHooks.get("preUpdateActiveEffect") ?? [];
+  const blocker = () => false;
+  list.push(blocker);
+  registeredHooks.set("preUpdateActiveEffect", list);
+  return () => {
+    const current = registeredHooks.get("preUpdateActiveEffect") ?? [];
+    const index = current.indexOf(blocker);
+    if (index >= 0) current.splice(index, 1);
+  };
+}
+
+/** A native (non-system) effect, outside every EffectService operation. */
+function nativeEffect(actor, id = `native-${nextMockId++}`) {
+  const effect = new MockEffect({ id, type: "base", name: "Native Effect" });
+  actor.effects.push(effect);
   return effect;
 }
 
@@ -895,6 +926,338 @@ function inspectionFor(system) {
   assert.equal(malformed.code, "invalid-source-duration");
 
   record("7. seconds at entry: candidates, 30 s → 3 rounds, no minute threshold, removal/dismissal, fractional reported, transport validated");
+}
+
+// ── 8. set-duration: contract, field isolation, cancelled writes ───────────
+
+{
+  clearMocks();
+  setGm();
+  const actor = new MockActor("hero-set-contract", "Set Contract");
+  const effect = await createEffect(actor, {
+    scale: "minutes", initial: 90, remaining: 30, successValue: 7
+  });
+
+  // A valid edit converts the entry unit to whole minutes and returns exactly
+  // the three fields it owns.
+  const result = await setSw25EffectTimeDuration(actor, effect.id, { unit: "hours", amount: 1.5 });
+  assert.equal(result.ok, true, `valid set-duration should succeed: ${result.error ?? ""}`);
+  assert.equal(result.code, "updated");
+  assert.deepEqual(result.updated, {
+    durationScale: "minutes", initialDuration: 90, remainingDuration: 90
+  });
+  assert.deepEqual(
+    Object.keys(effect.updates.at(-1)).sort(),
+    ["system.durationScale", "system.initialDuration", "system.remainingDuration"],
+    "set-duration writes only its own fields"
+  );
+  assert.equal(effect.system.initialDuration, 90);
+  assert.equal(effect.system.remainingDuration, 90);
+  assert.equal(effect.system.successValue, 7, "successValue belongs to apply/refresh");
+  assert.equal(effect.disabled, false, "disabled belongs to toggle");
+
+  // Raising above the initial extends the upper bound; a later smaller amount
+  // keeps the historical initial.
+  const raised = await setSw25EffectTimeDuration(actor, effect.id, { unit: "minutes", amount: 120 });
+  assert.equal(raised.ok, true);
+  assert.equal(effect.system.initialDuration, 120);
+  assert.equal(effect.system.remainingDuration, 120);
+  const lowered = await setSw25EffectTimeDuration(actor, effect.id, { unit: "minutes", amount: 30 });
+  assert.equal(lowered.ok, true);
+  assert.equal(effect.system.initialDuration, 120, "a smaller amount never truncates the initial");
+  assert.equal(effect.system.remainingDuration, 30);
+
+  // Rejections: every one is returned before any write.
+  const updatesBefore = effect.updates.length;
+  const rejectedCases = [
+    [{ unit: "seconds" }, "invalid-unit"],
+    [{}, "invalid-unit"],
+    [{ unit: "minutes", amount: 0 }, "invalid-amount"],
+    [{ unit: "minutes", amount: -1 }, "invalid-amount"],
+    [{ unit: "minutes", amount: Number.NaN }, "invalid-amount"],
+    [{ unit: "minutes", amount: "5" }, "invalid-amount"],
+    [{ unit: "minutes", amount: 2.5 }, "unrepresentable"],
+    [{ unit: "hours", amount: 1.234 }, "unrepresentable"],
+    [{ unit: "minutes" }, "no-change"]
+  ];
+  for (const [patch, code] of rejectedCases) {
+    const rejected = await setSw25EffectTimeDuration(actor, effect.id, patch);
+    assert.equal(rejected.ok, false, `${JSON.stringify(patch)} must be rejected`);
+    assert.equal(rejected.code, code, `${JSON.stringify(patch)} rejection code`);
+  }
+  assert.equal(effect.updates.length, updatesBefore, "rejections perform no write");
+
+  // Scale compatibility: combat rounds and manual scales are outside the
+  // non-combat time counter.
+  const rounds = await createEffect(actor, { scale: "rounds", initial: 3, remaining: 3 });
+  assert.equal((await setSw25EffectTimeDuration(actor, rounds.id, { unit: "minutes", amount: 1 })).code, "combat-scale");
+  assert.equal(rounds.updates.length, 0, "a combat-scale rejection writes nothing");
+  const other = await createEffect(actor, { scale: "other", initial: 1, remaining: 1 });
+  assert.equal((await setSw25EffectTimeDuration(actor, other.id, { unit: "minutes", amount: 1 })).code, "not-time-scale");
+  assert.equal(other.updates.length, 0);
+
+  // Missing / foreign / non-system effects and non-GM callers.
+  assert.equal((await setSw25EffectTimeDuration(actor, "missing-id", { unit: "hours" })).code, "no-effect");
+  const native = nativeEffect(actor);
+  assert.equal((await setSw25EffectTimeDuration(actor, native.id, { unit: "hours" })).code, "no-effect");
+  assert.equal(native.updates.length, 0, "native effects are outside the service");
+  assert.equal((await setSw25EffectTimeDuration(null, effect.id, { unit: "hours" })).code, "no-actor");
+  game.user.isGM = false;
+  game.user.id = "player-1";
+  assert.equal((await setSw25EffectTimeDuration(actor, effect.id, { unit: "hours" })).code, "not-gm");
+  setGm();
+
+  // A cancelled write (Foundry v14 resolves it to undefined) is a failure, not
+  // a success: the persisted counter must match the reported result.
+  const cancelActor = new MockActor("hero-set-cancel", "Set Cancel");
+  const cancelEffect = await createEffect(cancelActor, { scale: "minutes", initial: 60, remaining: 60 });
+  const cancelUpdates = cancelEffect.updates.length;
+  const unblock = blockUpdatesOnce();
+  const cancelled = await setSw25EffectTimeDuration(cancelActor, cancelEffect.id, { unit: "minutes", amount: 30 });
+  unblock();
+  assert.equal(cancelled.ok, false, "a cancelled duration edit is not success");
+  assert.equal(cancelled.code, "update-failed");
+  assert.equal(cancelEffect.system.remainingDuration, 60, "the cancelled edit persisted nothing");
+  assert.equal(cancelEffect.updates.length, cancelUpdates);
+
+  record("8. set-duration: unit conversion, field isolation, scale/native/GM rejections, cancelled write");
+}
+
+// ── 9. refresh: partial updates, anchor patches, rejections, cancellation ──
+
+{
+  clearMocks();
+  setGm();
+  const actor = new MockActor("hero-refresh-contract", "Refresh Contract");
+  const anchor = { regime: "casterTurn", edge: "begin", combatantId: "cmbt-r", tokenId: "tkn-r" };
+  const effect = await createEffect(actor, {
+    scale: "rounds", initial: 5, remaining: 5, successValue: 3, durationAnchor: anchor
+  });
+
+  // Remaining duration: refresh is an absolute write, NOT a reset to initial.
+  const remaining = await refreshSw25Effect(actor, effect.id, { remainingDuration: 4 });
+  assert.equal(remaining.ok, true, `refresh should succeed: ${remaining.error ?? ""}`);
+  assert.equal(remaining.code, "refreshed");
+  assert.deepEqual(remaining.updated, { "system.remainingDuration": 4 });
+  assert.equal(effect.system.remainingDuration, 4);
+  assert.equal(effect.system.initialDuration, 5, "refresh never rewrites the initial counter");
+  assert.equal(effect.system.durationScale, "rounds", "the scale is preserved");
+  assert.deepEqual(effect.system.durationAnchor, anchor, "the anchor is preserved when not patched");
+  assert.equal(effect.system.successValue, 3);
+
+  // Success Value: direct number and the casting-context contract.
+  const direct = await refreshSw25Effect(actor, effect.id, { successValue: 8 });
+  assert.equal(direct.ok, true);
+  assert.deepEqual(direct.updated, { "system.successValue": 8 });
+  assert.equal(effect.system.successValue, 8);
+  assert.equal(effect.system.remainingDuration, 4, "successValue refresh keeps the counter");
+  const cast = await refreshSw25Effect(actor, effect.id, { cast: { mode: "minor" } });
+  assert.equal(cast.ok, true);
+  assert.equal(effect.system.successValue, 0);
+
+  // Anchor replacement (the D5 degradation write path): a full, normalized
+  // replacement; the duration counters and scale stay untouched.
+  const degraded = await refreshSw25Effect(actor, effect.id, {
+    durationAnchor: { regime: "roundEnd", combatantId: "cmbt-r", tokenId: "tkn-r" }
+  });
+  assert.equal(degraded.ok, true, `anchor patch should succeed: ${degraded.error ?? ""}`);
+  assert.deepEqual(effect.system.durationAnchor, {
+    regime: "roundEnd", edge: "begin", combatantId: "cmbt-r", tokenId: "tkn-r", state: "resolved"
+  });
+  assert.equal(effect.system.remainingDuration, 4);
+  assert.equal(effect.system.initialDuration, 5);
+
+  // `remainingDuration: null` clears the time counter without touching initial.
+  const time = await createEffect(actor, { scale: "minutes", initial: 60, remaining: 30 });
+  const cleared = await refreshSw25Effect(actor, time.id, { remainingDuration: null });
+  assert.equal(cleared.ok, true);
+  assert.equal(time.system.remainingDuration, null);
+  assert.equal(time.system.initialDuration, 60);
+
+  // Rejections: invalid patch shape, counters, success values and anchors.
+  const updatesBefore = effect.updates.length;
+  const rejectedCases = [
+    [{}, "invalid-refresh"],
+    [null, "invalid-refresh"],
+    [[], "invalid-refresh"],
+    [{ remainingDuration: 2.5 }, "invalid-duration"],
+    [{ remainingDuration: 6 }, "invalid-duration"],
+    [{ remainingDuration: -1 }, "invalid-duration"],
+    [{ remainingDuration: Number.NaN }, "invalid-duration"],
+    [{ successValue: 1.5 }, "invalid-success-value"],
+    [{ successValue: -1 }, "invalid-success-value"],
+    [{ successValue: "5" }, "invalid-success-value"],
+    [{ cast: { mode: "major", dieTotal: 1, magicPower: 2 } }, "invalid-cast"],
+    [{ cast: { mode: "unknown" } }, "invalid-cast"]
+  ];
+  for (const [patch, code] of rejectedCases) {
+    const rejected = await refreshSw25Effect(actor, effect.id, patch);
+    assert.equal(rejected.ok, false, `${JSON.stringify(patch)} must be rejected`);
+    assert.equal(rejected.code, code, `${JSON.stringify(patch)} rejection code`);
+  }
+  const anchorRejections = [
+    [time.id, { durationAnchor: { regime: "roundEnd" } }, "anchor-not-required"],
+    [effect.id, { durationAnchor: { regime: "casterTurn", state: "deferred", combatantId: "cmbt-r" } }, "anchor-deferred"],
+    [effect.id, { durationAnchor: { regime: "casterTurn" } }, "invalid-anchor"],
+    [effect.id, { durationAnchor: { regime: "sideTurn", combatantId: "cmbt-r" } }, "invalid-anchor"]
+  ];
+  for (const [effectId, patch, code] of anchorRejections) {
+    const rejected = await refreshSw25Effect(actor, effectId, patch);
+    assert.equal(rejected.ok, false, `${JSON.stringify(patch)} must be rejected`);
+    assert.equal(rejected.code, code, `${JSON.stringify(patch)} rejection code`);
+  }
+  assert.equal(effect.updates.length, updatesBefore, "rejections perform no write");
+
+  assert.equal((await refreshSw25Effect(actor, "missing-id", { successValue: 1 })).code, "no-effect");
+  const native = nativeEffect(actor);
+  assert.equal((await refreshSw25Effect(actor, native.id, { successValue: 1 })).code, "no-effect");
+  assert.equal(native.updates.length, 0);
+  assert.equal((await refreshSw25Effect(null, effect.id, { successValue: 1 })).code, "no-actor");
+  game.user.isGM = false;
+  game.user.id = "player-1";
+  assert.equal((await refreshSw25Effect(actor, effect.id, { successValue: 1 })).code, "not-gm");
+  setGm();
+
+  // A cancelled refresh must not claim the new value.
+  const cancelEffect = await createEffect(actor, { scale: "rounds", initial: 5, remaining: 4 });
+  const cancelUpdates = cancelEffect.updates.length;
+  const unblock = blockUpdatesOnce();
+  const cancelled = await refreshSw25Effect(actor, cancelEffect.id, { remainingDuration: 2 });
+  unblock();
+  assert.equal(cancelled.ok, false, "a cancelled refresh is not success");
+  assert.equal(cancelled.code, "update-failed");
+  assert.equal(cancelEffect.system.remainingDuration, 4, "the cancelled refresh persisted nothing");
+  assert.equal(cancelEffect.updates.length, cancelUpdates);
+
+  record("9. refresh: absolute remaining, SV/cast, anchor replacement, null counter, rejections, cancelled write");
+}
+
+// ── 10. toggle: explicit/flip semantics, isolation, rejections, cancel ─────
+
+{
+  clearMocks();
+  setGm();
+  const actor = new MockActor("hero-toggle-contract", "Toggle Contract");
+  const anchor = { regime: "casterTurn", edge: "begin", combatantId: "cmbt-t", tokenId: "tkn-t" };
+  const effect = await createEffect(actor, {
+    scale: "rounds", initial: 5, remaining: 4, successValue: 6, durationAnchor: anchor
+  });
+
+  // Without an explicit target state the current state flips.
+  const flipped = await toggleSw25Effect(actor, effect.id);
+  assert.equal(flipped.ok, true);
+  assert.equal(flipped.code, "toggled");
+  assert.equal(flipped.disabled, true);
+  assert.equal(effect.disabled, true, "the returned state matches the persisted one");
+  assert.deepEqual(Object.keys(effect.updates.at(-1)), ["disabled"], "toggle writes only disabled");
+  assert.equal(effect.system.remainingDuration, 4, "toggle never touches the duration");
+  assert.equal(effect.system.initialDuration, 5);
+  assert.deepEqual(effect.system.durationAnchor, anchor, "toggle never touches the anchor");
+  assert.equal(effect.system.successValue, 6);
+  const flippedBack = await toggleSw25Effect(actor, effect.id);
+  assert.equal(flippedBack.disabled, false);
+  assert.equal(effect.disabled, false);
+
+  // Explicit target states are idempotent.
+  const disabled = await toggleSw25Effect(actor, effect.id, { active: false });
+  assert.equal(disabled.ok, true);
+  assert.equal(disabled.disabled, true);
+  const disabledAgain = await toggleSw25Effect(actor, effect.id, { active: false });
+  assert.equal(disabledAgain.ok, true);
+  assert.equal(disabledAgain.disabled, true);
+  assert.equal(effect.disabled, true);
+  const enabled = await toggleSw25Effect(actor, effect.id, { active: true });
+  assert.equal(enabled.ok, true);
+  assert.equal(enabled.disabled, false);
+  const enabledAgain = await toggleSw25Effect(actor, effect.id, { active: true });
+  assert.equal(enabledAgain.ok, true);
+  assert.equal(enabledAgain.disabled, false);
+
+  assert.equal((await toggleSw25Effect(actor, "missing-id")).code, "no-effect");
+  const native = nativeEffect(actor);
+  assert.equal((await toggleSw25Effect(actor, native.id)).code, "no-effect");
+  assert.equal(native.updates.length, 0);
+  assert.equal((await toggleSw25Effect(null, effect.id)).code, "no-actor");
+  game.user.isGM = false;
+  game.user.id = "player-1";
+  assert.equal((await toggleSw25Effect(actor, effect.id)).code, "not-gm");
+  setGm();
+
+  // A cancelled toggle must not claim the new state.
+  const cancelEffect = await createEffect(actor, { scale: "minutes", initial: 60, remaining: 60 });
+  const cancelUpdates = cancelEffect.updates.length;
+  const unblock = blockUpdatesOnce();
+  const cancelled = await toggleSw25Effect(actor, cancelEffect.id, { active: false });
+  unblock();
+  assert.equal(cancelled.ok, false, "a cancelled toggle is not success");
+  assert.equal(cancelled.code, "update-failed");
+  assert.equal(cancelEffect.disabled, false, "the cancelled toggle persisted nothing");
+  assert.equal(cancelEffect.updates.length, cancelUpdates);
+
+  record("10. toggle: flip/explicit states, persisted agreement, duration isolation, rejections, cancelled write");
+}
+
+// ── 11. Coherence: the three services never clobber each other's fields ────
+
+{
+  clearMocks();
+  setGm();
+  const actor = new MockActor("hero-coherence", "Coherence");
+
+  // Time-scale chain: set-duration → refresh remaining → toggle → refresh SV
+  // → set-duration. Every step keeps the fields owned by the others.
+  const time = await createEffect(actor, {
+    scale: "minutes", initial: 120, remaining: 60, successValue: 5
+  });
+  assert.equal((await setSw25EffectTimeDuration(actor, time.id, { unit: "minutes", amount: 90 })).ok, true);
+  assert.equal((await refreshSw25Effect(actor, time.id, { remainingDuration: 30 })).ok, true);
+  assert.equal((await toggleSw25Effect(actor, time.id, { active: false })).ok, true);
+  assert.equal((await refreshSw25Effect(actor, time.id, { successValue: 9 })).ok, true);
+  assert.equal((await setSw25EffectTimeDuration(actor, time.id, { unit: "hours", amount: 1 })).ok, true);
+  assert.equal(time.system.durationScale, "minutes");
+  assert.equal(time.system.initialDuration, 120, "set-duration kept the initial");
+  assert.equal(time.system.remainingDuration, 60);
+  assert.equal(time.system.successValue, 9, "set-duration kept the refreshed SV");
+  assert.equal(time.disabled, true, "set-duration kept the toggled state");
+
+  // Rejections do not alter the result of the previous successful operations.
+  const snapshot = { system: structuredClone(time.system), disabled: time.disabled };
+  const failedSet = await setSw25EffectTimeDuration(actor, time.id, { unit: "weeks", amount: 1 });
+  assert.equal(failedSet.ok, false);
+  const failedRefresh = await refreshSw25Effect(actor, time.id, { remainingDuration: 999 });
+  assert.equal(failedRefresh.ok, false);
+  const failedToggle = await toggleSw25Effect(actor, "missing-id");
+  assert.equal(failedToggle.ok, false);
+  assert.deepEqual(time.system, snapshot.system, "failed operations left the effect untouched");
+  assert.equal(time.disabled, snapshot.disabled);
+
+  // Combat-scale chain: refresh remaining and anchor degradation, then toggle;
+  // set-duration refuses the separate combat representation without writing.
+  const rounds = await createEffect(actor, {
+    scale: "rounds", initial: 5, remaining: 5,
+    durationAnchor: { regime: "casterTurn", combatantId: "cmbt-c", tokenId: "tkn-c" }
+  });
+  assert.equal((await refreshSw25Effect(actor, rounds.id, { remainingDuration: 4 })).ok, true);
+  assert.equal((await refreshSw25Effect(actor, rounds.id, {
+    durationAnchor: { regime: "roundEnd", combatantId: "cmbt-c", tokenId: "tkn-c" }
+  })).ok, true);
+  assert.equal((await toggleSw25Effect(actor, rounds.id, { active: false })).ok, true);
+  const beforeCombatRejection = { system: structuredClone(rounds.system), disabled: rounds.disabled };
+  const combatScale = await setSw25EffectTimeDuration(actor, rounds.id, { unit: "minutes", amount: 10 });
+  assert.equal(combatScale.ok, false);
+  assert.equal(combatScale.code, "combat-scale");
+  assert.deepEqual(rounds.system, beforeCombatRejection.system, "the combat-scale refusal wrote nothing");
+  assert.equal(rounds.disabled, beforeCombatRejection.disabled);
+  assert.equal((await refreshSw25Effect(actor, rounds.id, { remainingDuration: 3 })).ok, true);
+  assert.equal(rounds.system.durationScale, "rounds", "refresh kept the combat scale");
+  assert.equal(rounds.system.initialDuration, 5);
+  assert.equal(rounds.system.remainingDuration, 3);
+  assert.deepEqual(rounds.system.durationAnchor, {
+    regime: "roundEnd", edge: "begin", combatantId: "cmbt-c", tokenId: "tkn-c", state: "resolved"
+  }, "the degraded anchor survives toggle and refresh");
+  assert.equal(rounds.disabled, true, "toggle state survives the later refresh");
+
+  record("11. coherence: set-duration/refresh/toggle chains preserve each other's fields; rejections are inert");
 }
 
 console.log("effects-unified-duration.test.mjs: all unified-duration assertions passed.");

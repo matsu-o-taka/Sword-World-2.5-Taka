@@ -3,9 +3,10 @@ import { abilityBonus } from "./weapon-damage.mjs";
 import { resolvePowerTableResult } from "./power-table.mjs";
 import { resolveCriticalDamageChain } from "./critical-damage.mjs";
 import { characterResourceValue, updateCharacterResourceValue } from "./resources.mjs";
-import { sw25EffectModifier } from "../effects/effective-values.mjs";
+import { sw25ActiveEffectSources, sw25EffectModifier } from "../effects/effective-values.mjs";
 import { automaticFailureButton, criticalFailureHTML, isCriticalFailure, isPowerTableCritical, naturalDiceTotal } from "./critical-failure.mjs";
-import { signedValue } from "./roll-modifiers.mjs";
+import { signedValue, sw25EffectSourcesSuffix } from "./roll-modifiers.mjs";
+import { sw25ActorFromToken } from "./actor-identity.mjs";
 
 const WOLFS_BITE_BANDS = [
   { min:2, max:6, bonus:0, damageType:"physical", text:"Magic Power points as physical damage." },
@@ -151,11 +152,24 @@ export async function rememberMagicPowerRoll(actor, roll, classId = "") {
 // Effective Magic Power for spell EXTRA DAMAGE (DEC-28): casting class level
 // + Intelligence bonus + the prepared effect ledger's combat.magicPower
 // entry. Shared source so sheets, chat cards and rolls never compute
-// different values.
+// different values. `spellDamageMagicPowerParts` additionally splits the base
+// (class level + Intelligence bonus) from the effect part so chat cards can
+// attribute the effect by name ("Effects: +2 (Channel)") without changing the
+// total; `sources` is the read-only per-effect view of the same active effects.
+export function spellDamageMagicPowerParts(actor, castingClass) {
+  const base = Number(castingClass?.system?.level ?? 0)
+    + abilityBonus(actor?.system, "intelligence");
+  const effect = sw25EffectModifier(actor, "combat.magicPower");
+  return {
+    base,
+    effect,
+    total: base + effect,
+    sources: sw25ActiveEffectSources(actor, ["combat.magicPower"])
+  };
+}
+
 export function spellDamageMagicPower(actor, castingClass) {
-  return Number(castingClass?.system?.level ?? 0)
-    + abilityBonus(actor?.system, "intelligence")
-    + sw25EffectModifier(actor, "combat.magicPower");
+  return spellDamageMagicPowerParts(actor, castingClass).total;
 }
 
 // Generic Power Table damage roll for spells. It reuses the SAME mechanism
@@ -190,7 +204,8 @@ export async function rollSpellPowerTableDamage({ actor, spell, castingClass, su
     await roll.toMessage({ speaker:ChatMessage.getSpeaker({ actor }), flavor:`<div class="sw25-chat-card sw25-damage-card sw25-spell-damage"><h3>${foundry.utils.escapeHTML(spell.name)} Damage</h3><div class="sw25-damage-outcome"><span class="sw25-spell-outcome-badge sw25-spell-outcome-failure">CRITICAL FAILURE</span></div><p class="sw25-damage-failure-note">Damage is 0. The critical chain ends here.</p>${automaticFailureButton(actor)}</div>` });
     return { criticalFailure:true, total:0 };
   }
-  const magicPower = spellDamageMagicPower(actor, castingClass);
+  const magicPowerParts = spellDamageMagicPowerParts(actor, castingClass);
+  const magicPower = magicPowerParts.total;
   const powerTotal = chain.accumulated;
   const total = powerTotal + magicPower;
   // DEC-6: ONLY an authentic casting SV supplied by the caller is
@@ -212,9 +227,18 @@ export async function rollSpellPowerTableDamage({ actor, spell, castingClass, su
   ).join("");
   const detailId = spellDamageCardId();
   const totalId = `${detailId}-total`;
+  // DEC-9: the application buttons follow the spell's own damage channel as
+  // recorded in system.damageType.nature. Only an EXPLICIT "physical" flips
+  // them (Earth Hammer, Shoot Arrow): an absent/null nature keeps the shared
+  // Power Table's historical magical default, so every other spell is
+  // unchanged. The normalization happens here because
+  // damageApplicationButton maps anything non-"magical" to physical.
+  const damageNature = String(spell?.system?.damageType?.nature ?? "").trim().toLowerCase() === "physical"
+    ? "physical"
+    : "magical";
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
-    content: `<div class="sw25-chat-card sw25-damage-card sw25-spell-damage"><h3>${escape(spell.name)} Damage</h3>${critical ? '<div class="sw25-damage-outcome"><span class="sw25-attack-outcome-badge sw25-attack-critical">CRITICAL DAMAGE</span></div>' : ""}<div class="sw25-damage-roll-sequence">${rollSteps}</div><div class="sw25-damage-stat sw25-damage-result" data-target="${totalId}"><div class="sw25-damage-stat-summary sw25-damage-result-summary" role="button" tabindex="0"><span class="sw25-damage-result-label">Damage</span><span class="sw25-damage-result-value">${total}</span><span class="sw25-damage-result-hint">breakdown</span></div><div class="sw25-damage-stat-detail" id="${totalId}" style="display:none;"><ul class="sw25-roll-breakdown">${chainRows}<li><strong>Accumulated table damage:</strong> ${powerTotal}</li><li><strong>Magic Power:</strong> ${signedValue(magicPower)}</li><li class="sw25-damage-breakdown-final"><strong>Final damage:</strong> ${total}</li></ul></div></div>${damageApplicationButton(total, "magical", true, null, targetActorUuid, incomingDamageContext(spell))}</div>`
+    content: `<div class="sw25-chat-card sw25-damage-card sw25-spell-damage"><h3>${escape(spell.name)} Damage</h3>${critical ? '<div class="sw25-damage-outcome"><span class="sw25-attack-outcome-badge sw25-attack-critical">CRITICAL DAMAGE</span></div>' : ""}<div class="sw25-damage-roll-sequence">${rollSteps}</div><div class="sw25-damage-stat sw25-damage-result" data-target="${totalId}"><div class="sw25-damage-stat-summary sw25-damage-result-summary" role="button" tabindex="0"><span class="sw25-damage-result-label">Damage</span><span class="sw25-damage-result-value">${total}</span><span class="sw25-damage-result-hint">breakdown</span></div><div class="sw25-damage-stat-detail" id="${totalId}" style="display:none;"><ul class="sw25-roll-breakdown">${chainRows}<li><strong>Accumulated table damage:</strong> ${powerTotal}</li><li><strong>Magic Power:</strong> ${signedValue(magicPowerParts.base)}</li>${(magicPowerParts.effect !== 0 || magicPowerParts.sources.length) ? `<li><strong>Effects:</strong> ${signedValue(magicPowerParts.effect)}${sw25EffectSourcesSuffix(magicPowerParts.sources, escape)}</li>` : ""}<li class="sw25-damage-breakdown-final"><strong>Final damage:</strong> ${total}</li></ul></div></div>${damageApplicationButton(total, damageNature, true, null, targetActorUuid, incomingDamageContext(spell))}</div>`
   });
   return {
     criticalFailure:false, total, spellSuccessValue, critical, chain:chain.rolls, magicPower,
@@ -263,7 +287,7 @@ export async function rollDoubleStompDamage({ actor, spell, castingClass, target
   }
   if (previous.criticalFailure) return ui.notifications.warn("The previous Magic Power roll was a critical failure.");
   for (const token of targets) {
-    const target = token.actor;
+    const target = sw25ActorFromToken(token);
     const roll = await new Roll("2d6").evaluate();
     const criticalFailure = isCriticalFailure(roll);
     if (criticalFailure) {

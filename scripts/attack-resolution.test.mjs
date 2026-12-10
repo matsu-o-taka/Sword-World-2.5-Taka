@@ -92,7 +92,8 @@ globalThis.game = {
     get(scope, key) { return arSettings.get(`${scope}.${key}`); },
     set(scope, key, value) { arSettings.set(`${scope}.${key}`, structuredClone(value)); }
   },
-  user: { isGM: true }
+  user: { isGM: true },
+  actors: []
 };
 const notifications = [];
 globalThis.ui = {
@@ -714,5 +715,150 @@ assert.equal(noDefenseAttack.hit, null, "without a usable defense the attack is 
 const noDefenseCard = chatFlavors.at(-1).flavor;
 assert.ok(noDefenseCard.includes("Roll Damage"), "the unopposed roll retains its damage action");
 assert.ok(!/sw25-attack-outcome-badge|>HIT<|>MISS</.test(noDefenseCard), "no unavailable defense is fabricated");
+
+// ---------------------------------------------------------------------------
+// 7. skill.all rider (Freeze, CR III p. 166) in the attack flows
+// ---------------------------------------------------------------------------
+
+console.log("=== Monster attack folds the monster ledger (skill.all + combat.accuracy) ===");
+// Fixed mode: attackTotal = fixed 19 + skill.all(-4) + combat.accuracy(2) = 17
+{
+  const frozenMonster = monsterActor([attackStyle], { activeCombatRolls: false, sw25EffectMods: { skills: { all: -4 }, combat: { accuracy: 2 } } });
+  queueRolls([[4, 4]]); // evasion roll only (fixed attack rolls no dice)
+  const flow = await monsterWeaponAttackFlow({ monsterActor: frozenMonster, style: attackStyle, targetActor: defsCharacter, promptModifiers: monsterDialog });
+  assert.equal(flow.status, "resolved");
+  assert.equal(flow.attackTotal, 17, "fixed 19 + skill.all(-4) + combat.accuracy(2) = 17");
+  assert.equal(flow.attackRoll, null, "fixed mode still rolls no dice");
+}
+// Active mode: 2d6 [4,5] = 9 + base 12 + effects(-2) = 19
+{
+  const frozenActive = monsterActor([attackStyle], { activeCombatRolls: true, sw25EffectMods: { skills: { all: -4 }, combat: { accuracy: 2 } } });
+  queueRolls([[4, 5]], [[4, 4]]);
+  const flow = await monsterWeaponAttackFlow({ monsterActor: frozenActive, style: attackStyle, targetActor: defsCharacter, promptModifiers: monsterDialog });
+  assert.equal(flow.attackTotal, 19, "active: 2d6(9) + base 12 + skill.all(-4) + combat.accuracy(2) = 19");
+  assert.equal(flow.attackNatural, 9);
+}
+
+console.log("=== Defender evasion dialog seeds the locked Effects row ===");
+{
+  const frozenDefender = characterActor({ defenseClassLevel: 3, abilityBase: 18, situational: 1, armour: [2] });
+  frozenDefender.system.sw25EffectMods = { skills: { all: -4 }, combat: { evasion: 1 } };
+  const calls = [];
+  const prompt = async config => { calls.push(config); return config.parts; };
+  queueRolls([[4, 4]]); // fixed attack (19) rolls no dice; one evasion roll
+  const flow = await monsterWeaponAttackFlow({ monsterActor: monsterAttacker, style: attackStyle, targetActor: frozenDefender, promptModifiers: prompt });
+  assert.equal(flow.status, "resolved");
+  const parts = calls[0].parts;
+  const row = parts.find(p => p.label === "Effects");
+  assert.ok(row, "the defender seed contains an Effects row");
+  assert.equal(row.value, -3, "Effects = skill.all (-4) + combat.evasion (1)");
+  assert.equal(row.locked, true, "the row is locked");
+  assert.equal(row.enabled, true, "the row is always enabled");
+  assert.equal(row.temporary, false);
+  // The locked row is part of the evasion total: 2d6(8) + base 9 + (-3) = 14
+  assert.equal(flow.defenseTotal, 14, "the evasion roll includes the locked Effects row");
+}
+
+// ---------------------------------------------------------------------------
+// Unlinked tokens: every token->actor boundary canonicalizes to the base
+// world Actor, so effects/ledger/defense never split between the synthetic
+// token view and the persistent Actor (spec 2026-11-27-unlinked-token-
+// effects-design.md)
+// ---------------------------------------------------------------------------
+
+console.log("=== Unlinked token canonicalization ===");
+{
+  const baseGoblin = monsterActor(
+    [{ style: "Claw", accuracy: "6 (13)", evasion: "7 (14)", isMainSection: true }],
+    { activeCombatRolls: false }
+  );
+  baseGoblin.id = "ut-goblin";
+  baseGoblin.uuid = "Actor.ut-goblin";
+  baseGoblin.name = "Unlinked Goblin";
+  baseGoblin.system.sw25EffectMods = { skills: { all: -4 }, combat: {} };
+  game.actors.push(baseGoblin);
+  const syntheticGoblin = {
+    id: "ut-goblin", name: "Unlinked Goblin", type: "monster", isToken: true,
+    uuid: "Scene.scene1.Token.tok-ut.Actor.ut-goblin",
+    token: { id: "tok-ut", actorId: "ut-goblin", actorLink: false },
+    system: { combatStyles: [] } // the synthetic delta view carries no styles
+  };
+  const utToken = { id: "tok-ut", actor: syntheticGoblin };
+
+  // resolveAttackTarget: an unlinked target token resolves to the base actor
+  const resolved = resolveAttackTarget({ targets: [utToken], controlled: [] });
+  assert.equal(resolved.status, "ok");
+  assert.equal(resolved.actor, baseGoblin, "unlinked target token resolves to the base world actor");
+  assert.equal(resolveOptionalMonsterAttackTarget({ targets: [utToken], controlled: [] }), baseGoblin);
+
+  // monsterWeaponAttackFlow with a SYNTHETIC monsterActor reads the BASE
+  // ledger: fixed attack 13 + skill.all(-4) = 9
+  const defender = characterActor({});
+  const prompt = async config => config.parts;
+  queueRolls([[4, 4]]); // one evasion roll (the fixed attack rolls no dice)
+  const mFlow = await monsterWeaponAttackFlow({
+    monsterActor: syntheticGoblin,
+    style: baseGoblin.system.combatStyles[0],
+    targetActor: defender,
+    promptModifiers: prompt
+  });
+  assert.equal(mFlow.status, "resolved");
+  assert.equal(mFlow.attackTotal, 9, "synthetic monster view still folds the BASE actor's skill.all (-4): fixed 13 - 4 = 9");
+
+  // characterWeaponAttackFlow with a SYNTHETIC targetMonster reads the base
+  // defense: fixed evasion 14 (7 + 7) from the base styles
+  queueRolls([[5, 5]]); // attack roll 10
+  const cFlow = await characterWeaponAttackFlow({
+    actor: character,
+    weapon: weaponItem,
+    attackingClass: classItem("cls-atk", "Fighter", 5),
+    accuracyParts: [],
+    targetMonster: syntheticGoblin,
+    promptModifiers: async config => config.parts
+  });
+  assert.equal(cFlow.status, "resolved");
+  assert.equal(cFlow.targetMonster, baseGoblin, "the flow works on the base monster");
+  assert.equal(cFlow.defenseTotal, 14, "defense is read from the base monster's styles (fixed 7+7=14)");
+  assert.equal(cFlow.hit, false, "attack 10 does not exceed evasion 14");
+}
+
+// ---------------------------------------------------------------------------
+// 10. Chat-card effect attribution (spec 2026-11-27-chat-card-effect-attribution)
+// ---------------------------------------------------------------------------
+
+console.log("=== Card detail: locked Effects row is attributed and zero rows omitted ===");
+{
+  const card = attackCardHtml({
+    attackerTitle: "Longsword", attackerName: "Hero", attackStatLabel: "Accuracy",
+    attackOrigin: "2d6 + 3", attackNatural: 7,
+    attackParts: [
+      { label: "Fighter level", value: 5 },
+      { label: "Effects", value: -4, enabled: true, temporary: false, locked: true, sources: [{ effectId: "e1", name: "Freeze", value: -4 }] },
+      { label: "Effects", value: 0, enabled: true, temporary: false, locked: true, sources: [] }
+    ],
+    attackTotal: 8, attackCriticalFailure: false,
+    defenderName: "Goblin", defenseStatLabel: "Evasion", defenseOrigin: "passive (10)",
+    defenseNatural: null,
+    defenseParts: [
+      { label: "Base Evasion", value: 10 },
+      { label: "Effects", value: -4, enabled: true, temporary: false, locked: true, sources: [{ effectId: "e1", name: "Freeze", value: -4 }] }
+    ],
+    defenseTotal: 6, defenseCriticalFailure: false, attackerCritFailNote: ""
+  });
+  assert.ok(card.includes("Effects: -4 (Freeze)"), "the locked row names its source effect inline");
+  assert.equal(card.split("Effects: -4 (Freeze)").length - 1, 2, "both sides show the attribution");
+  assert.ok(!card.includes("Effects: 0"), "a zero locked row with no sources is omitted from the card detail");
+  assert.ok(card.includes("Fighter level: +5"), "plain rows keep their format");
+
+  const noEffectCard = attackCardHtml({
+    attackerTitle: "Longsword", attackerName: "Hero", attackStatLabel: "Accuracy",
+    attackOrigin: "2d6 + 5", attackNatural: 7,
+    attackParts: [{ label: "Fighter level", value: 5 }, { label: "Effects", value: 0, enabled: true, temporary: false, locked: true, sources: [] }],
+    attackTotal: 12, attackCriticalFailure: false,
+    defenderName: null, defenseStatLabel: "Evasion", defenseOrigin: "", defenseNatural: null,
+    defenseParts: [], defenseTotal: null, defenseCriticalFailure: false
+  });
+  assert.ok(!noEffectCard.includes("Effects"), "targetless card without active effects shows no Effects row at all");
+}
 
 console.log("All attack-resolution assertions passed.");

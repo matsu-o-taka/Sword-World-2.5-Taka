@@ -299,15 +299,77 @@ export class SW25Importer {
       edgeAccumulation: Number(edgeAccumulationText.match(/[+-]?\d+/)?.[0] || 0),
       edgeCost: /^none$/i.test(edgeCostText) ? 0 : Number(edgeCostText.match(/\d+/)?.[0] || 0)
     };
-    const powerHeaderAt = lines.findIndex(line => /^Power\s+\S+(?:\s+\S+){9}\s+Crit(?:ical)?$/i.test(line));
+    // Power Tables appear in two source shapes: space-delimited (the generic
+    // wiki form) and pipe-delimited (the Fairy Magic tables, with ` | `
+    // separators and circled result columns). Normalize the separators so one
+    // strict, anchored detector handles both; a prose line cannot satisfy the
+    // ten-token header that follows `Power`.
+    const tableLines = lines.map(line => line.replace(/\|/g, " "));
+    const powerHeaderAt = tableLines.findIndex(line =>
+      /^Power\s+\S+(?:\s+\S+){9}\s+Crit(?:ical)?$/i.test(line.trim())
+    );
     const powerRowPattern = new RegExp(
       "^\\s*(\\d+)\\s+" + Array(9).fill("(-?\\d+)\\s+").join("") + "(-?\\d+)(.*)$"
     );
-    const powerMatch = powerHeaderAt >= 0 ? String(lines[powerHeaderAt + 1] || "").match(powerRowPattern) : null;
-    const hasPowerTable = Boolean(powerMatch);
+    let powerMatch = null;
+    if (powerHeaderAt >= 0) {
+      // The data row may be separated from the header by a blank line or a
+      // Markdown separator row; scan a short window and take the first numeric
+      // row. Separator rows contain no digits, so they can never match.
+      for (let i = powerHeaderAt + 1; i <= powerHeaderAt + 3 && i < tableLines.length; i++) {
+        const candidate = tableLines[i].trim();
+        if (!candidate || /^[-:\s|]+$/.test(candidate)) continue;
+        powerMatch = candidate.match(powerRowPattern);
+        if (powerMatch) break;
+      }
+    }
+    let hasPowerTable = Boolean(powerMatch);
     const powerTable = {};
     if (hasPowerTable) for (let result = 3; result <= 12; result++) powerTable[String(result)] = Number(powerMatch[result - 1]) || 0;
-    const criticalToken = hasPowerTable ? String(powerMatch[12] || "").trim() : "";
+    let criticalToken = hasPowerTable ? String(powerMatch[12] || "").trim() : "";
+    let power = hasPowerTable ? Number(powerMatch[1]) : null;
+    // Migrated compendium records store the table without a source header:
+    // positional row(s), then a `Power Table (Power N, Critical M)` marker,
+    // then an explicit `3: x | 4: y | … | 12: z` block. Reconstruct from the
+    // marker + block. The labeled block is authoritative for the results —
+    // such descriptions carry several positional rows (base plus
+    // Enhancement/variant rows), while the block names every result
+    // explicitly. The marker's Critical token gives the threshold; when
+    // every positional row agrees on a trailing critical token, that token
+    // refines it (weapon-critical spells keep a bare `-1` column the marker
+    // renders as `—`).
+    if (!powerMatch) {
+      const markerPattern = /^Power Table \(Power (\d+),\s*Critical ([^)]*)\)\s*$/i;
+      const markerAt = lines.findIndex(line => markerPattern.test(line.trim()));
+      if (markerAt >= 0) {
+        const markerMatch = lines[markerAt].trim().match(markerPattern);
+        let labeledPairs = null;
+        for (let i = markerAt + 1; i <= markerAt + 4 && i < lines.length; i++) {
+          const candidate = lines[i].trim();
+          if (!candidate) continue;
+          const pairs = [...candidate.matchAll(/(\d+):\s*(-?\d+)/g)];
+          if (pairs.length) labeledPairs = pairs;
+          break;
+        }
+        const labeled = {};
+        if (labeledPairs) for (const [, result, value] of labeledPairs) labeled[result] = Number(value);
+        if (labeledPairs && [3, 4, 5, 6, 7, 8, 9, 10, 11, 12].every(result => Number.isFinite(labeled[result]))) {
+          hasPowerTable = true;
+          power = Number(markerMatch[1]);
+          for (let result = 3; result <= 12; result++) powerTable[String(result)] = labeled[result];
+          criticalToken = String(markerMatch[2]).trim();
+          const rowCriticalTokens = new Set();
+          for (const line of lines) {
+            const rowMatch = line.trim().match(powerRowPattern);
+            if (rowMatch) rowCriticalTokens.add(String(rowMatch[12] || "").trim());
+          }
+          if (rowCriticalTokens.size === 1) {
+            const [rowToken] = rowCriticalTokens;
+            if (rowToken) criticalToken = rowToken;
+          }
+        }
+      }
+    }
     const criticalModifierMatch = criticalToken.match(/^([+-]|±)(\d+)$/);
     const criticalModifier = criticalModifierMatch
       ? (criticalModifierMatch[1] === "-" ? -1 : criticalModifierMatch[1] === "+" ? 1 : 0) * Number(criticalModifierMatch[2])
@@ -360,7 +422,7 @@ export class SW25Importer {
       className: options.className || "",
       requirement,
       mpCost: Number(String(mp).match(/\d+/)?.[0] || 0),
-      power: hasPowerTable ? Number(powerMatch[1]) : null,
+      power: hasPowerTable ? power : null,
       powerTable,
       critical,
       criticalModifier,

@@ -94,4 +94,19 @@ const spell = (name, extra = {}) => ({
   }
 }
 
+// Immortal Image: the immediate component is a manual healing action. Casting
+// never rolls or applies healing, and the component is never effect data.
+{
+  const components = await resolveCastImmediateComponents({
+    spell: spell("Immortal Image", { hasPowerTable: true, resistance: null }),
+    targetResults: [{ target, resisted: false }]
+  });
+  assert.equal(components.length, 1);
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(components[0]).filter(([key]) => key !== "target")),
+    { kind: "manual-healing", targetUuid: target.uuid, targetName: target.name }
+  );
+  assert.equal("changes" in components[0], false, "immediate data is not an ActiveEffect change");
+}
+
 console.log("Instant/X immediate resolution tests passed.");

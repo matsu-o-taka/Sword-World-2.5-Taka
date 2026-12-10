@@ -392,6 +392,39 @@ resetWorld();
   console.log("  ✓ PASS");
 }
 
+// Test 3b: the skill.all ledger (Freeze rider, CR III p. 166) seeds a LOCKED
+// Effects row and joins the shared adjustment — Monster Knowledge is a Skill
+// Check (CR I pp. 106/116), so skill.all applies alongside its own entry.
+console.log("Test 3b: skill.all effect row is seeded locked and applied");
+resetWorld();
+{
+  const char = makeCharacter({ system: { combat: { monsterKnowledgeClassId: "", monsterKnowledgeBonus: 0 }, sw25EffectMods: { skills: { all: -4 } } } });
+  game.user.character = char;
+  game.actors.push(char);
+  rollResults.push([[4, 4]]); // natural 8
+
+  const result = await rollMonsterKnowledge({ actor: char, shiftKey: true });
+  assert.equal(result.status, "resolved", "roll resolves");
+  const effectsRow = dialogCalls[0].parts.find(p => p.label === "Effects");
+  assert.ok(effectsRow, "the dialog seed contains an Effects row");
+  assert.equal(effectsRow.value, -4, "the Effects row carries skills.all = -4");
+  assert.equal(effectsRow.locked, true, "the Effects row is locked (cannot be toggled/removed)");
+  assert.equal(effectsRow.enabled, true, "the Effects row is always enabled");
+  assert.equal(effectsRow.temporary, false, "the Effects row is not a temporary row");
+  // shared = INT 2 + fixed 0 + effects -4 = -2; Sage = dice 8 + level 3 - 2 = 9
+  const sage = result.individualResults.find(entry => entry.className === "sage");
+  assert.equal(sage.result, 9, "Sage result = dice(8) + level(3) + shared(-2) includes the rider");
+
+  // The no-shift path applies the same seed directly (no dialog).
+  rollResults.push([[4, 4]]);
+  const before = dialogCalls.length;
+  const result2 = await rollMonsterKnowledge({ actor: char, shiftKey: false });
+  assert.equal(dialogCalls.length, before, "no dialog without shift");
+  const sage2 = result2.individualResults.find(entry => entry.className === "sage");
+  assert.equal(sage2.result, 9, "no-shift path also applies the locked Effects row");
+  console.log("  ✓ PASS");
+}
+
 // Test 4: Monster sheet button uses monster as target.
 console.log("Test 4: Monster sheet button targets the monster");
 resetWorld();

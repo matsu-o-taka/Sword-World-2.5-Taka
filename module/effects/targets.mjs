@@ -1,4 +1,4 @@
-// Sword World 2.5 - EFFECT_TARGETS catalog (T3.1, v1).
+// Sword World 2.5 - EFFECT_TARGETS catalog (T3.1, v2).
 //
 // Single central source of truth for the destinations an `sw25Effect` may
 // modify (DEC-44/DEC-28). Every mechanical modification an effect carries is
@@ -30,6 +30,7 @@
 // (skill-definitions for the parameterized skill-check family).
 
 import { SKILL_DEFINITION_MAP } from "../rules/skill-definitions.mjs";
+import { SW25_CONDITION_IDS, SW25_CONDITION_LABELS, normalizeSw25ConditionId } from "./conditions.mjs";
 
 /**
  * Schema version of this catalog (same versioning discipline as the effect
@@ -37,7 +38,7 @@ import { SKILL_DEFINITION_MAP } from "../rules/skill-definitions.mjs";
  * declared destinations or their treatment changes meaningfully.
  * @type {number}
  */
-export const EFFECT_TARGETS_VERSION = 1;
+export const EFFECT_TARGETS_VERSION = 4;
 
 /**
  * Classification groups of the declared destinations.
@@ -89,6 +90,14 @@ export const SPECIAL_TARGET_PREFIXES = ["special."];
  *   - Skill checks are parameterized: key = `skill.<definitionKey>` where
  *     `<definitionKey>` is an existing key of the shared skill definitions
  *     (module/rules/skill-definitions.mjs). Unknown parameters are rejected.
+ *   - `skill.all` is the exact wildcard entry for "all Skill Checks": in
+ *     SW2.5 every check (判定) is a Skill Check (CR I pp. 116-118 list
+ *     Accuracy, Evasion, Initiative, Spellcasting, Monster Knowledge,
+ *     Fortitude, Willpower and Death Checks among them; CR I p. 100 maps
+ *     resistance contests to Fortitude/Willpower Checks), so every check
+ *     consumer adds `skill.all` alongside its specific key. Exact entries
+ *     resolve before the parameterized family, and "all" is not a skill
+ *     definition.
  *   - Damage matrices and the three Power Table operations (potency of the
  *     consulted table, index/roll used for the lookup, final result after
  *     resolution — DEC-27) are special reserved destinations.
@@ -116,6 +125,16 @@ export const EFFECT_TARGETS = {
   "combat.initiative": { key: "combat.initiative", group: "combat", nature: "arithmetic", label: "Initiative", phase: "roll", ledger: "combat.initiative", treatment: "accumulate" },
   "combat.magicPower": { key: "combat.magicPower", group: "combat", nature: "arithmetic", label: "Magic Power", phase: "roll", ledger: "combat.magicPower", treatment: "accumulate" },
   "combat.additionalDamage": { key: "combat.additionalDamage", group: "combat", nature: "arithmetic", label: "Extra Damage", phase: "final", ledger: "combat.additionalDamage", treatment: "accumulate" },
+  // Phase 2 (M04): declared arithmetic and ledger-backed so reviewed bindings
+  // can reference them; the mechanical consumers land with the first reviewed
+  // binding needing them (no movement engine exists yet — declare-first, like
+  // Phase 1's reserved condition.* destinations).
+  "combat.movementSpeed": { key: "combat.movementSpeed", group: "combat", nature: "arithmetic", label: "Movement Speed", phase: "roll", ledger: "combat.movementSpeed", treatment: "accumulate" },
+  "combat.criticalThreshold": { key: "combat.criticalThreshold", group: "combat", nature: "arithmetic", label: "Critical Value", phase: "final", ledger: "combat.criticalThreshold", treatment: "accumulate" },
+  "combat.attackRange": { key: "combat.attackRange", group: "combat", nature: "arithmetic", label: "Attack Range", phase: "final", ledger: "combat.attackRange", treatment: "accumulate" },
+
+  // ── Skills wildcard (v2): "all Skill Checks" (CR I pp. 100/114/116-118) ─
+  "skill.all": { key: "skill.all", group: "skills", nature: "arithmetic", label: "All Skill Checks", phase: "roll", ledger: "skills.all", treatment: "accumulate" },
 
   // ── Resources (DEC-28: HP and MP) ───────────────────────────────────────
   "resource.hpMax": { key: "resource.hpMax", group: "resources", nature: "arithmetic", label: "Maximum HP", phase: "final", ledger: "resources.hpMax", treatment: "accumulate" },
@@ -136,8 +155,36 @@ export const EFFECT_TARGETS = {
   "special.powerTable.result": { key: "special.powerTable.result", group: "special", nature: "special", label: "Power Table Final Result", phase: "final", ledger: null, treatment: "reserved" }
 };
 
+// ── Applied conditions (Phase 1, M05) ───────────────────────────────────────
+// `condition.<id>` keys declare the presence of one condition of the closed
+// M05 vocabulary. They are RESERVED: the mechanical state lives in
+// `system.condition` (module/effects/conditions.mjs), not in an arithmetic
+// change, so a `condition.*` change is diagnosed instead of applied. The
+// prefix is validated against the vocabulary: `condition.petrified` is an
+// unknown target, never a reserved one.
+for (const id of SW25_CONDITION_IDS) {
+  EFFECT_TARGETS[`condition.${id}`] = {
+    key: `condition.${id}`,
+    group: "special",
+    nature: "special",
+    label: SW25_CONDITION_LABELS[id],
+    phase: "roll",
+    ledger: null,
+    treatment: "reserved"
+  };
+}
+
 /** Prefix of the parameterized skill-check family. */
 export const SKILL_TARGET_PREFIX = "skill.";
+
+/**
+ * Prefix of the applied-condition keys (Phase 1, M05). The parameter is
+ * validated against the closed condition vocabulary; these destinations are
+ * reserved (their state lives in `system.condition`, never in an arithmetic
+ * change).
+ * @type {string}
+ */
+export const CONDITION_TARGET_PREFIX = "condition.";
 
 /**
  * Whether a change key references a declared, known target.
@@ -162,6 +209,10 @@ export function isKnownSw25EffectTargetKey(key) {
  *      `known-target` with a family entry.
  *   4. Anything else — `unknown-target` (never silently applied).
  *
+ * `condition.<id>` keys are checked before the `special.*` family so the id
+ * is validated against the closed condition vocabulary: an unknown condition
+ * id is an unknown target, never a reserved one.
+ *
  * @param {string|null} key - Change key under evaluation.
  * @returns {{ok: true, code: "known-target"|"reserved-target", target: object|null}
  *   |{ok: false, code: "unknown-target", target: null}} Resolution result.
@@ -169,6 +220,14 @@ export function isKnownSw25EffectTargetKey(key) {
 export function resolveSw25EffectTargetKey(key) {
   const normalized = String(key ?? "").trim();
   if (!normalized) return { ok: false, code: "unknown-target", target: null };
+
+  if (normalized.startsWith(CONDITION_TARGET_PREFIX)) {
+    const id = normalizeSw25ConditionId(normalized.slice(CONDITION_TARGET_PREFIX.length));
+    if (id) {
+      return { ok: true, code: "reserved-target", target: EFFECT_TARGETS[`${CONDITION_TARGET_PREFIX}${id}`] };
+    }
+    return { ok: false, code: "unknown-target", target: null };
+  }
 
   if (SPECIAL_TARGET_PREFIXES.some(prefix => normalized.startsWith(prefix))) {
     return { ok: true, code: "reserved-target", target: EFFECT_TARGETS[normalized] ?? null };

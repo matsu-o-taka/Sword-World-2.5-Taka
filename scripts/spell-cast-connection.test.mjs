@@ -108,7 +108,8 @@ console.log("6. Combat Preparation phase detection, strict mode validation and G
 
 // ── 7. Spellcasting reuses the SHARED temporary-modifier dialog ────────────
 
-assert.ok(spellCast.includes('import { enabledModifiersTotal, normalizeModifier, signedValue } from "./roll-modifiers.mjs";'), "spell-cast.mjs consumes the shared modifier helpers");
+assert.ok(/import \{[^}]*effectModifierParts[^}]*\} from "\.\/roll-modifiers\.mjs";/.test(spellCast), "spell-cast.mjs consumes the shared modifier helpers (incl. the locked effectModifierParts row)");
+assert.ok(/import \{[^}]*sw25EffectSourcesSuffix[^}]*visibleBreakdownParts[^}]*\} from "\.\/roll-modifiers\.mjs";/.test(spellCast), "spell-cast.mjs renders attributed Effects rows via the shared suffix/visibility helpers");
 assert.ok(spellCast.includes("export function spellcastingMagicPowerParts"), "spell-cast.mjs seeds the caster's permanent Magic Power parts");
 assert.ok(spellCast.includes("promptModifiers = null"), "castSpellAsMajor accepts an injectable modifier prompt (tests)");
 const actorSheetFull = await read("module/actor/actor-sheet.mjs");
@@ -118,5 +119,12 @@ assert.ok(itemBlockFull.includes("openRollModifiersDialog"), "the item sheet ope
 // No parallel implementation: the dialog app is the single registration.
 assert.ok(spellCast.includes("submitLabel: \"Cast Spell\""), "the spellcasting prompt reuses the shared dialog contract (title/dice/submit)");
 console.log("7. Spellcasting reuses the shared temporary-modifier dialog (no parallel system)");
+
+// ── 8. The entry point wires the Immortal Image healing actions ────────────
+const entry = await read("sw25.mjs");
+assert.ok(entry.includes("initializeSpellHealing"), "the entry point imports and initializes the healing actions");
+assert.ok(entry.includes("[data-sw25-chat-action='roll-spell-healing']"), "the entry point wires the healing Roll button");
+assert.ok(entry.includes('Hooks.once("ready", initializeSpellHealing)'), "the healing actions register at ready");
+console.log("8. the entry point wires the Immortal Image healing actions");
 
 console.log("Spellcasting UI connection: all checks passed.");

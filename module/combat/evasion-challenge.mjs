@@ -1,5 +1,6 @@
 import { abilityBonus } from "../rules/weapon-damage.mjs";
 import { automaticFailureButton, criticalFailureHTML, isCriticalFailure, isNaturalDouble } from "../rules/critical-failure.mjs";
+import { sw25ActorFromToken } from "../rules/actor-identity.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 const FLAG_KEY = "evasionChallenge";
@@ -51,8 +52,10 @@ export function characterEvasionParts(actor) {
 export const evasionSucceeded = (total, target) => Number(total) >= Number(target);
 
 function challengeActor() {
+  // Unlinked controlled tokens expose a synthetic actor; the Evasion challenge
+  // (and its effect ledger) always runs on the persistent base Actor.
   const controlled = [...(canvas?.tokens?.controlled || [])]
-    .map(token => token.actor)
+    .map(token => sw25ActorFromToken(token))
     .filter(actor => actor?.type === "character" && actor.isOwner);
   if (controlled.length > 1) {
     ui.notifications.warn("Control exactly one character token before rolling Evasion.");

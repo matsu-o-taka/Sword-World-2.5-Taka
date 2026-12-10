@@ -6,7 +6,9 @@
 // application and probe its GM gates without rendering a window.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 class ApplicationV2Stub {
   _canRender() { return true; }
@@ -42,8 +44,10 @@ globalThis.game = { user: { isGM: true } };
 
 const {
   buildSw25DamageVulnerabilityConfiguration,
+  buildSw25GenericEffectConfiguration,
   resolveSw25ControlledActor,
-  SW25_DAMAGE_VULNERABILITY_DEFAULTS
+  SW25_DAMAGE_VULNERABILITY_DEFAULTS,
+  SW25_GENERIC_EFFECT_DEFAULTS
 } = await import("../module/effects/effect-configurator.mjs");
 const {
   applySw25ConfiguredEffect,
@@ -155,6 +159,46 @@ const configured = buildSw25DamageVulnerabilityConfiguration(values({
   assert.equal(payload.flags["sw25-taka"].configuredEffectDescription, configured.description);
 }
 
+console.log("=== Effects configurator: applied condition editor (Phase 1) ===");
+
+{
+  const generic = (overrides = {}) => buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    name: "Deafness",
+    ...overrides
+  });
+
+  const configured = generic({ conditionId: " Asleep " });
+  assert.equal(configured.ok, true, JSON.stringify(configured));
+  assert.equal(configured.configured.condition, "asleep");
+  assert.equal(
+    configuredEffectApplication(configured.configured).condition,
+    "asleep",
+    "the configured condition travels in the EffectService payload"
+  );
+  assert.match(
+    renderSw25ConfiguredEffectEntry(configured.configured),
+    /Condition: Asleep/,
+    "the copied entry describes the applied condition"
+  );
+
+  const withoutCondition = generic();
+  assert.equal(withoutCondition.ok, true);
+  assert.equal(withoutCondition.configured.condition, null);
+  assert.equal(configuredEffectApplication(withoutCondition.configured).condition, null);
+
+  const unknown = generic({ conditionId: "petrified" });
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.code, "unknown-condition");
+
+  // One configured effect carries ONE condition. A multi-condition spell is
+  // configured as one entry per condition, so the old "Also applied"
+  // multi-select must be gone for good.
+  const template = await readFile(new URL("../templates/apps/effects.hbs", import.meta.url), "utf8");
+  assert.match(template, /name="genericConditionId"/);
+  assert.doesNotMatch(template, /genericConditionAlso/);
+}
+
 console.log("=== Effects configurator: exactly one controlled Actor ===");
 
 {
@@ -170,6 +214,23 @@ console.log("=== Effects configurator: exactly one controlled Actor ===");
     "two tokens for the same Actor are one Actor selection"
   );
   assert.equal(resolveSw25ControlledActor([{ actor }, { actor: other }]).code, "ambiguous-selection");
+}
+
+// Unlinked controlled token: the synthetic view resolves to the base Actor.
+{
+  const savedActors = globalThis.game?.actors;
+  const base = { id: "unlinked-cfg", uuid: "Actor.unlinked-cfg", name: "Unlinked Cfg" };
+  globalThis.game = { ...globalThis.game, actors: [base] };
+  const synthetic = {
+    id: "unlinked-cfg", uuid: "Scene.s.Token.t.Actor.unlinked-cfg", isToken: true,
+    token: { id: "t", actorId: "unlinked-cfg", actorLink: false }
+  };
+  assert.deepEqual(
+    resolveSw25ControlledActor([{ actor: synthetic }]),
+    { ok: true, actor: base },
+    "an unlinked controlled token selects its base Actor (Actor.<id>)"
+  );
+  globalThis.game = { ...globalThis.game, actors: savedActors };
 }
 
 console.log("=== Effects configurator: direct application through EffectService ===");
@@ -280,6 +341,30 @@ console.log("=== Effects configurator: registration and GM gates ===");
   assert.doesNotMatch(inspector, /createEmbeddedDocuments|\.delete\s*\(/, "inspector never writes ActiveEffects directly");
   assert.match(inspectorTemplate, /\{\{#if canRemove\}\}/);
   assert.match(inspectorTemplate, /data-inspector-remove/);
+
+  // E3-R/D2: Handlebars only understands helpers and subexpressions, never
+  // JavaScript operators. The inspector previously used `!==` inside
+  // `{{#if}}`, which is a hard parse error at render time. Guard every
+  // template against that class of construct so it cannot regress.
+  const templateRoot = fileURLToPath(new URL("../templates", import.meta.url));
+  const templateFiles = (await readdir(templateRoot, { recursive: true }))
+    .filter(name => name.endsWith(".hbs"));
+  for (const relative of templateFiles) {
+    const path = join(templateRoot, relative);
+    const source = await readFile(path, "utf8");
+    for (const match of source.matchAll(/\{\{([\s\S]*?)\}\}/g)) {
+      assert.doesNotMatch(
+        match[1],
+        /!==|===|!=|==|&&|\|\|/,
+        `JavaScript operators are not valid in Handlebars expressions: ${path}`
+      );
+    }
+  }
+  assert.match(
+    inspectorTemplate,
+    /\{\{#if effect\.anchorAvailabilityKnown\}\}/,
+    "the anchor availability section uses the precomputed boolean"
+  );
 }
 
 console.log("=== Effects configurator: generic effect wiring ===");

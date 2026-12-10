@@ -30,6 +30,7 @@ import {
   SW25_COMBAT_DURATION_SCALES
 } from "./effect-model.mjs";
 import { refreshSw25Effect, removeSw25Effect } from "./effect-service.mjs";
+import { resolveSw25BaseActor } from "../rules/actor-identity.mjs";
 
 /** Event kinds the engine processes (side-initiative dispatch contract). */
 const EVENT_KINDS = ["turn-begin", "turn-end", "round-end"];
@@ -84,13 +85,17 @@ export function sw25AnchorAvailability(combat, anchor) {
  * The combat encounter's participant actors, deduplicated by actor id (two
  * combatants of the same Actor share one effect collection, and each effect
  * matches by its OWN combatantId — the anchor stays per-combatant).
+ * A combatant whose token is UNLINKED exposes a synthetic actor via
+ * `combatant.actor`; sw25Effects live on the persistent base Actor, so every
+ * combatant actor is canonicalized here (spec 2026-11-27-unlinked-token-
+ * effects-design.md).
  * @param {Combat} combat - The combat encounter.
- * @returns {Array<object>} The deduplicated actors.
+ * @returns {Array<object>} The deduplicated base actors.
  */
 function participantActors(combat) {
   const actors = new Map();
   for (const combatant of [...(combat?.combatants ?? [])]) {
-    const actor = combatant?.actor;
+    const actor = resolveSw25BaseActor(combatant?.actor);
     if (actor?.effects && !actors.has(actor.id ?? actor.uuid)) actors.set(actor.id ?? actor.uuid, actor);
   }
   return [...actors.values()];

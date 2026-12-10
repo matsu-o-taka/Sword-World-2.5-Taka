@@ -194,4 +194,78 @@ assert.match(
   "Offense class level is the resolved warrior class level"
 );
 
+console.log("=== Skill checks: skill.all locked row + ledger-aware sheet display ===");
+
+// Every roll-skill button carries the skill key and the ledger-free base mod,
+// so the roll handler can re-add the effect ledger as a locked row without
+// double counting the displayed mod.
+{
+  const buttons = characterSheet.match(/data-action="roll-skill"[^>]*>/g) ?? [];
+  assert.equal(buttons.length, 10, `all ten roll-skill buttons present (found ${buttons.length})`);
+  for (const button of buttons) {
+    assert.ok(button.includes('data-skill-key="{{skill.key}}"'), `roll-skill button carries data-skill-key: ${button}`);
+    assert.ok(button.includes('data-base-mod="{{skill.baseMod}}"'), `roll-skill button carries data-base-mod: ${button}`);
+  }
+}
+
+// _onRollSkill builds parts = base part + the locked Effects row
+// (skill.all + the skill's own key) and rolls through the shared assembler.
+assert.ok(
+  actorSheet.includes('...effectModifierParts(resolveSw25BaseActor(this.actor), ["skill.all", `skill.${skillKey}`])'),
+  "_onRollSkill seeds the locked Effects row with skill.all + the skill's own key"
+);
+assert.ok(
+  actorSheet.includes('assembleRollFormula("2d6", enabledModifiersTotal(enabled))'),
+  "_onRollSkill rolls via assembleRollFormula + enabledModifiersTotal (locked rows always count)"
+);
+
+// The skill-check chat card carries the same collapsible breakdown as the
+// attack card (sw25.mjs toggles [data-target]): the enabled parts — including
+// the locked Effects row attributed by effect name — plus the origin formula.
+assert.ok(
+  actorSheet.includes("breakdownRowsHtml(enabled,"),
+  "the skill-check chat card renders its parts via the shared breakdownRowsHtml (attributed locked row)"
+);
+assert.ok(
+  /data-target="\$\{skillDetailId\}"/.test(actorSheet) && actorSheet.includes('id="${skillDetailId}"'),
+  "the skill-check card uses the collapsible data-target/detail pattern"
+);
+assert.ok(
+  actorSheet.includes('<ul class="sw25-roll-breakdown">'),
+  "the skill-check breakdown uses the shared sw25-roll-breakdown list"
+);
+
+// The sheet reads the skills.all ledger entry once and the displayed skill mod
+// includes it (skills.all + the skill's own entry), so display matches the roll.
+assert.ok(
+  actorSheet.includes("const skillAllEffect = Number(effectLedger.skills?.all ?? 0);"),
+  "the sheet reads the skills.all ledger entry once"
+);
+assert.ok(
+  actorSheet.includes("const effectMod = skillAllEffect + Number(skillsLedger[def.key] ?? 0);") &&
+  actorSheet.includes("mod: baseMod + effectMod,"),
+  "buildSkillEntry displays mod = base + skills.all + the skill's own ledger entry"
+);
+
+// The character attack's Effects row migrates to the locked helper with
+// skill.all + combat.accuracy (Accuracy is a Skill Check, CR I pp. 102/116).
+assert.ok(
+  actorSheet.includes('...effectModifierParts(resolveSw25BaseActor(this.actor), ["skill.all", "combat.accuracy"])'),
+  "accuracyParts seeds the locked Effects row with skill.all + combat.accuracy"
+);
+
+// The attack-resolution module seeds the defender dialog with the locked
+// evasion row and folds the monster ledger into monster attacks.
+{
+  const attackResolution = await read("module/combat/attack-resolution.mjs");
+  assert.ok(
+    attackResolution.includes('...effectModifierParts(targetActor, ["skill.all", "combat.evasion"])'),
+    "defender evasion dialog seed appends the locked row (skill.all + combat.evasion)"
+  );
+  assert.ok(
+    attackResolution.includes('sw25EffectModifier(monsterActor, "skill.all") + sw25EffectModifier(monsterActor, "combat.accuracy")'),
+    "monsterWeaponAttackFlow folds skill.all + combat.accuracy from the monster ledger"
+  );
+}
+
 console.log("ui-integration: all checks passed");

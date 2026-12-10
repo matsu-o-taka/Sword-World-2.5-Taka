@@ -32,9 +32,11 @@
 import { readMonsterActorCombatStyles, getMainCombatStyleIndex } from "../actor/monster-sheet-data.mjs";
 import { parseWeaknessData, numericCombatValue } from "./damage-application.mjs";
 import { automaticFailureButton, criticalFailureHTML, isCriticalFailure, isNaturalDouble, naturalDiceTotal } from "../rules/critical-failure.mjs";
-import { assembleRollFormula, enabledModifiersTotal, normalizeModifier, openRollModifiersDialog, signedValue } from "../rules/roll-modifiers.mjs";
+import { assembleRollFormula, breakdownRowsHtml, effectModifierParts, enabledModifiersTotal, normalizeModifier, openRollModifiersDialog, signedValue } from "../rules/roll-modifiers.mjs";
 import { openTargetSelectionDialog } from "../rules/target-selection.mjs";
 import { characterEvasionParts, staticAccuracy } from "./evasion-challenge.mjs";
+import { sw25EffectModifier } from "../effects/effective-values.mjs";
+import { resolveSw25BaseActor, sw25ActorFromToken } from "../rules/actor-identity.mjs";
 
 // Per-monster toggle reader. Missing property means fixed mode (no rolls).
 export function getMonsterActiveCombatRolls(monster) {
@@ -93,7 +95,9 @@ export function resolveAttackTarget({ targets, controlled } = {}) {
   }
   if (targetList.length > 1) return { status: "multiple", actor: null, token: null };
   const token = targetList[0];
-  const actor = token?.actor ?? token?.document?.actor ?? null;
+  // Unlinked tokens expose a synthetic actor via token.actor; combat resolution
+  // (defense values, effect ledger, damage target) always uses the base Actor.
+  const actor = sw25ActorFromToken(token);
   if (!actor) return { status: "no-actor", actor: null, token: null };
   return { status: "ok", actor, token };
 }
@@ -245,7 +249,7 @@ export function attackCardHtml({
         <div class="sw25-attack-comparison">
           <div class="sw25-attack-stat sw25-attack-side-accuracy" data-target="${detailId}">
             <div class="sw25-attack-stat-summary" role="button" tabindex="0"><span class="sw25-attack-summary-heading">Accuracy</span><span class="sw25-attack-roll-group"><span class="sw25-attack-roll-label">Roll</span><span class="sw25-attack-roll">${Number(attackNatural) || 0}</span></span><span class="sw25-attack-total-group"><span class="sw25-attack-total-label">Total</span><span class="sw25-attack-total">${signedValue(attackTotal)}</span></span></div>
-            <div class="sw25-attack-stat-detail" id="${detailId}" style="display:none;"><ul class="sw25-roll-breakdown">${attackParts.map(part => `<li>${esc(part.label)}: ${esc(signedValue(part.value))}</li>`).join("")}<li><strong>Origin:</strong> ${esc(attackOrigin)}</li></ul></div>
+            <div class="sw25-attack-stat-detail" id="${detailId}" style="display:none;"><ul class="sw25-roll-breakdown">${breakdownRowsHtml(attackParts, esc)}<li><strong>Origin:</strong> ${esc(attackOrigin)}</li></ul></div>
           </div>
         </div>
         ${attackerCritFailNote ? `<p>${esc(attackerCritFailNote)}</p>` : ""}
@@ -294,7 +298,7 @@ export function attackCardHtml({
           </div>
           <div class="sw25-attack-stat-detail" id="${accuracyDetailId}" style="display:none;">
             <ul class="sw25-roll-breakdown">
-              ${attackParts.map(p => `<li>${esc(p.label)}: ${esc(signedValue(p.value))}</li>`).join('')}
+              ${breakdownRowsHtml(attackParts, esc)}
               <li><strong>Origin:</strong> ${esc(attackOrigin)}</li>
               ${isFumble ? '<li class="sw25-critical-failure"><strong>CRITICAL FAILURE</strong></li>' : ''}
             </ul>
@@ -309,7 +313,7 @@ export function attackCardHtml({
           </div>
           <div class="sw25-attack-stat-detail" id="${evasionDetailId}" style="display:none;">
             <ul class="sw25-roll-breakdown">
-              ${defenseParts.map(p => `<li>${esc(p.label)}: ${esc(signedValue(p.value))}</li>`).join('')}
+              ${breakdownRowsHtml(defenseParts, esc)}
               <li><strong>Origin:</strong> ${esc(defenseOrigin)}</li>
               ${defenseCriticalFailure ? '<li class="sw25-critical-failure"><strong>CRITICAL FAILURE</strong></li>' : ''}
               ${defenseAuto ? '<li class="sw25-automatic-success"><strong>AUTOMATIC SUCCESS</strong></li>' : ''}
@@ -351,9 +355,13 @@ const breakdownParts = modifiers => modifiers
  * @returns {Promise<object>} status + resolution details.
  */
 export async function characterWeaponAttackFlow({
-  actor, weapon, attackingClass, accuracyParts, targetMonster,
+  actor: rawActor, weapon, attackingClass, accuracyParts, targetMonster: rawTargetMonster,
   resolutionMode, promptModifiers = openRollModifiersDialog
 } = {}) {
+  // Sheets opened from unlinked tokens pass synthetic actor views; both the
+  // attacker and the defending monster canonicalize to their base Actors.
+  const actor = resolveSw25BaseActor(rawActor);
+  const targetMonster = resolveSw25BaseActor(rawTargetMonster);
   if (targetMonster && targetMonster.type !== "monster") return { status: "invalid-target" };
 
   // Multi-section monster: prompt the GM to select which section is being targeted.
@@ -483,22 +491,32 @@ const isGunLikeWeapon = weapon => /^(gun|artificer)/i.test(String(weapon?.system
  * @returns {Promise<object>} status + resolution details.
  */
 export async function monsterWeaponAttackFlow({
-  monsterActor, style, targetActor, resolutionMode, promptModifiers = openRollModifiersDialog
+  monsterActor: rawMonsterActor, style, targetActor: rawTargetActor, resolutionMode, promptModifiers = openRollModifiersDialog
 } = {}) {
+  // Same canonicalization as the character flow: an unlinked token's synthetic
+  // view never owns ledger/effect reads.
+  const monsterActor = resolveSw25BaseActor(rawMonsterActor);
+  const targetActor = resolveSw25BaseActor(rawTargetActor);
   const attackBase = parseBaseValue(style?.accuracy);
   if (attackBase === null) return { status: "no-attack" };
   if (targetActor?.type !== "character") return { status: "invalid-target" };
 
   const mode = resolveMonsterRollMode(resolutionMode, monsterActor);
+  // DEC-28: Accuracy is a Skill Check (CR I pp. 102/116), so the monster
+  // ledger's skill.all (e.g. Freeze's -4, CR III p. 166) + combat.accuracy
+  // join the attack in BOTH modes — the modifier is not a die, so fixed mode
+  // folds it into the fixed total instead of rolling.
+  const effectMod = sw25EffectModifier(monsterActor, "skill.all") + sw25EffectModifier(monsterActor, "combat.accuracy");
+  const attackModifier = attackBase + effectMod;
   let attackNatural = null;
   let attackTotal;
   let attackRoll = null;
   let attackCriticalFailure = false;
   if (mode === "passive") {
     // Fixed mode: no dice are invented for the monster's Accuracy.
-    attackTotal = fixedValue(style?.accuracy);
+    attackTotal = fixedValue(style?.accuracy) + effectMod;
   } else {
-    attackRoll = await new Roll(assembleRollFormula("2d6", attackBase)).evaluate();
+    attackRoll = await new Roll(assembleRollFormula("2d6", attackModifier)).evaluate();
     attackNatural = naturalDiceTotal(attackRoll);
     attackTotal = Number(attackRoll.total);
     attackCriticalFailure = isCriticalFailure(attackRoll);
@@ -508,8 +526,14 @@ export async function monsterWeaponAttackFlow({
   // attacks roll no dice and therefore cannot score one.
   const attackAutomaticCritical = attackRoll ? isNaturalDouble(attackRoll, 6) : false;
 
-  const defensePartsSeed = characterEvasionParts(targetActor)
-    .map(part => ({ ...part, enabled: true, temporary: false }));
+  const defensePartsSeed = [
+    ...characterEvasionParts(targetActor)
+      .map(part => ({ ...part, enabled: true, temporary: false })),
+    // Evasion is a Skill Check (CR I pp. 104/116): the defender's locked
+    // Effects row (skill.all + combat.evasion, e.g. Freeze's -4 on the
+    // defender) is always applied and can never be dropped in the dialog.
+    ...effectModifierParts(targetActor, ["skill.all", "combat.evasion"])
+  ];
   const modifiers = await promptModifiers({
     title: `${targetActor?.name ?? "Evasion"} — Modifiers`,
     diceFormula: "2d6",
@@ -541,7 +565,7 @@ export async function monsterWeaponAttackFlow({
   });
   const attackOrigin = mode === "passive"
     ? `fixed (${signedValue(attackTotal)})`
-    : `active roll (2d6 ${signedValue(attackBase)})`;
+    : `active roll (2d6 ${signedValue(attackModifier)})`;
   const resolutionNote = mode === "passive"
     ? "Monster Accuracy resolved with its fixed value (base + 7); no dice were rolled."
     : "Monster Accuracy resolved with a real 2d6 roll.";

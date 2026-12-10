@@ -3,13 +3,13 @@ import { resolveAttackingClass, rollWeaponDamage } from "../rules/weapon-roll.mj
 import { playerInitiativeModifier, recordPlayerInitiative } from "../combat/side-initiative.mjs";
 import { rememberMagicPowerRoll } from "../rules/spell-damage.mjs";
 import { rollDeathCheck } from "../rules/death-check.mjs";
-import { automaticFailureButton, criticalFailureHTML, isCriticalFailure } from "../rules/critical-failure.mjs";
+import { automaticFailureButton, criticalFailureHTML, isCriticalFailure, naturalDiceTotal } from "../rules/critical-failure.mjs";
 import { recoveryPowerTableHTML } from "../rules/recovery-items.mjs";
 import { characterHPMaximum, characterMPMaximum, characterResourceValue, updateCharacterResourceValue } from "../rules/resources.mjs";
 import { featureDefenseModifier } from "../rules/feature-defense.mjs";
 import { SKILL_DEFINITION_MAP, SKILL_DEFINITIONS } from "../rules/skill-definitions.mjs";
 import { AUTO_SELECTION, resolveClassAssignment, resolveSkillClass } from "../rules/skill-resolution.mjs";
-import { openRollModifiersDialog } from "../rules/roll-modifiers.mjs";
+import { assembleRollFormula, breakdownRowsHtml, effectModifierParts, enabledModifiersTotal, openRollModifiersDialog, signedValue } from "../rules/roll-modifiers.mjs";
 import { castSpellAsMajor, castSpellAsMinor, castSpellInCombatPreparation, isCombatPreparationSpell, isMinorActionSpell } from "../rules/spell-cast.mjs";
 import { findSw25CanonicalSpellMatches, normalizeSpellData, schoolForClassName, SPELL_SCHOOL_ORDER } from "../rules/spell-data.mjs";
 import { characterWeaponAttackFlow, resolveOptionalMonsterAttackTarget } from "../combat/attack-resolution.mjs";
@@ -21,6 +21,7 @@ import { wireSw25EffectsTabHandlers } from "./effects-tab-ui.mjs";
 import { bindSw25ConfiguredEffectDropTarget } from "../effects/configured-effect.mjs";
 import { featActionId } from "../rules/feat-action-registry.mjs";
 import { executeFeatAction } from "../rules/feat-actions.mjs";
+import { resolveSw25BaseActor } from "../rules/actor-identity.mjs";
 
 // Combat feat that grants Marksman access to Evasion calculation. Identified
 // by the feat item's canonical name (feats are matched by normalized name).
@@ -239,7 +240,14 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     // pipeline (module/effects/effective-values.mjs). All-zero structure when
     // no system effect is active, so every formula below returns exactly the
     // pre-integration values in that case.
-    const effectLedger = sw25EffectLedger(this.actor);
+    // A sheet opened from an UNLINKED token has a synthetic this.actor; the
+    // prepared effect ledger always lives on the persistent base Actor.
+    const effectLedger = sw25EffectLedger(resolveSw25BaseActor(this.actor));
+    // "All Skill Checks" wildcard entry of the prepared ledger (CR I pp.
+    // 116-118: every 判定 is a Skill Check). Every check value below — skills,
+    // Monster Knowledge, Accuracy, Evasion, Initiative, Spellcasting/Magic
+    // Power, Fortitude/Willpower — includes it, exactly like the roll flows.
+    const skillAllEffect = Number(effectLedger.skills?.all ?? 0);
     const letterAbility = { a: "dexterity", b: "agility", c: "strength", d: "vitality", e: "intelligence", f: "spirit" };
     const score = (baseName, letter) =>
       Number(base[baseName] ?? 0) +
@@ -434,7 +442,7 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
       context.calculated.monsterKnowledgeClassLevel > 0
         ? context.calculated.monsterKnowledgeClassLevel + bonuses.intelligence
         : 0
-    ) + context.calculated.monsterKnowledgeBonus;
+    ) + context.calculated.monsterKnowledgeBonus + skillAllEffect;
     context.calculated.initiativeBase = playerInitiativeModifier(
       context.calculated.initiativeClassLevel,
       0,
@@ -442,7 +450,7 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
       context.calculated.initiativeBonus
     );
     context.calculated.initiative = context.calculated.initiativeBase
-      + Number((effectLedger.combat ?? {}).initiative ?? 0);
+      + Number((effectLedger.combat ?? {}).initiative ?? 0) + skillAllEffect;
     // ── Effective combat values (T3.3, DEC-28) ──────────────────────────────
     // Each displayed value = base (existing formulas) + the prepared effect
     // ledger entry. Without active effects every value equals its base.
@@ -450,9 +458,9 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     const resistanceMods = effectLedger.resistances ?? {};
     const resourceMods = effectLedger.resources ?? {};
     context.calculated.fortitudeBase = adventurer + bonuses.vitality;
-    context.calculated.fortitude = context.calculated.fortitudeBase + Number(resistanceMods.fortitude ?? 0);
+    context.calculated.fortitude = context.calculated.fortitudeBase + Number(resistanceMods.fortitude ?? 0) + skillAllEffect;
     context.calculated.willpowerBase = adventurer + bonuses.spirit;
-    context.calculated.willpower = context.calculated.willpowerBase + Number(resistanceMods.willpower ?? 0);
+    context.calculated.willpower = context.calculated.willpowerBase + Number(resistanceMods.willpower ?? 0) + skillAllEffect;
     const equippedArmour = context.armour.filter(item => item.system.equipped);
     const defensiveFeatures = [...context.feats, ...context.racialAbilities, ...context.classAbilities];
     context.calculated.featureDefense = defensiveFeatures.reduce((sum, item) => sum + featureDefenseModifier(item), 0);
@@ -468,14 +476,14 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.calculated.offenseClassLevel = offenseResolved.level;
     context.calculated.situationalEvasion = Number(system.combat?.situationalEvasion ?? 0);
     context.calculated.evasionBase = context.calculated.defenseClassLevel + bonuses.agility + context.calculated.situationalEvasion + context.calculated.armourEvasion;
-    context.calculated.evasion = context.calculated.evasionBase + Number(combatMods.evasion ?? 0);
+    context.calculated.evasion = context.calculated.evasionBase + Number(combatMods.evasion ?? 0) + skillAllEffect;
     context.calculated.accuracyMod = Number(system.combat?.accuracyMod ?? 0);
     context.calculated.accuracyBase = context.calculated.offenseClassLevel + bonuses.dexterity + context.calculated.accuracyMod;
-    context.calculated.accuracy = context.calculated.accuracyBase + Number(combatMods.accuracy ?? 0);
+    context.calculated.accuracy = context.calculated.accuracyBase + Number(combatMods.accuracy ?? 0) + skillAllEffect;
     context.calculated.extraDamageBase = context.calculated.offenseClassLevel + bonuses.strength + Number(system.combat?.additionalDamage ?? 0);
     context.calculated.extraDamage = context.calculated.extraDamageBase + Number(combatMods.additionalDamage ?? 0);
     context.calculated.magicPowerBase = magicResolved.level + bonuses.intelligence;
-    context.calculated.magicPower = context.calculated.magicPowerBase + Number(combatMods.magicPower ?? 0);
+    context.calculated.magicPower = context.calculated.magicPowerBase + Number(combatMods.magicPower ?? 0) + skillAllEffect;
     // HP/MP maxima: the bound inputs keep the BASE value (DEC-28: modifiers
     // never overwrite the stored base); the effective value is exposed
     // separately for identification only. Both formulas come from
@@ -620,6 +628,13 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
       // When no class is selected the class-based result is zero (the ability
       // modifier alone is never added).
       const classLevelValue = resolved.classId ? resolved.level : 0;
+      // DEC-28: the displayed mod already includes the prepared skills ledger
+      // (skill.all + this skill's own entry), so the sheet always agrees with
+      // the roll — the roll re-adds the same entries as a locked Effects row,
+      // which is why the base part excludes them again (data-base-mod).
+      const skillsLedger = effectLedger.skills ?? {};
+      const effectMod = skillAllEffect + Number(skillsLedger[def.key] ?? 0);
+      const baseMod = Number(bonuses[def.ability] ?? 0) + classLevelValue;
       return {
         name: def.displayName ?? def.name,
         time: def.time,
@@ -627,7 +642,8 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
         key: def.key,
         classId: resolved.classId,
         level: classLevelValue,
-        mod: Number(bonuses[def.ability] ?? 0) + classLevelValue,
+        mod: baseMod + effectMod,
+        baseMod,
         options: resolved.options,
         restriction: (def.restrictions ?? []).join(" ")
       };
@@ -1059,11 +1075,51 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
 
     html.find("[data-action='roll-skill']").on("click", async event => {
       event.preventDefault();
-      const modifier = Number(event.currentTarget.dataset.mod ?? 0);
-      const skillName = event.currentTarget.closest(".skill-line")?.querySelector(".skill-name-roll")?.textContent?.trim() || "Skill";
-      const roll = await new Roll(`2d6 + ${modifier}`).evaluate();
+      const button = event.currentTarget;
+      const skillKey = button.dataset.skillKey || "";
+      // The displayed mod includes the effect ledger; the roll re-adds the
+      // same entries as a locked "Effects" row, so the base part must exclude
+      // them (data-base-mod) to avoid counting them twice.
+      const baseMod = Number(button.dataset.baseMod ?? button.dataset.mod ?? 0);
+      const skillName = button.closest(".skill-line")?.querySelector(".skill-name-roll")?.textContent?.trim() || "Skill";
+      // Every Skill Check carries skill.all (CR I pp. 116-118) plus the
+      // skill's own entry, as a locked row the player cannot drop.
+      const parts = [
+        { label: "Skill modifier", value: baseMod, enabled: true, temporary: false },
+        ...effectModifierParts(resolveSw25BaseActor(this.actor), ["skill.all", `skill.${skillKey}`])
+      ];
+      // Shift+click opens the shared modifier dialog; a normal click applies
+      // the seed directly (mirrors the attack flow's promptModifiers).
+      const promptModifiers = event.shiftKey ? openRollModifiersDialog : config => config.parts;
+      const enabled = await promptModifiers({
+        title: `${skillName} — Modifiers`,
+        diceFormula: "2d6",
+        submitLabel: "Roll Check",
+        parts
+      });
+      if (!enabled) return;
+      const roll = await new Roll(assembleRollFormula("2d6", enabledModifiersTotal(enabled))).evaluate();
       const criticalFailure = isCriticalFailure(roll);
-      await roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor: this.actor }), flavor: `${skillName} Check${criticalFailure ? criticalFailureHTML() + automaticFailureButton(this.actor) : ""}` });
+      // Same collapsible breakdown as the attack card (sw25.mjs toggles every
+      // [data-target]): the enabled parts — the locked Effects row attributed
+      // by effect name — plus the origin formula, so the final result is
+      // checkable without doubt.
+      const skillEsc = value => foundry.utils.escapeHTML(String(value ?? ""));
+      const skillCardId = foundry.utils.randomID?.() ?? globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
+      const skillDetailId = `skill-check-${skillCardId}`;
+      const skillOrigin = assembleRollFormula("2d6", enabledModifiersTotal(enabled));
+      const skillFlavor = `
+        <div class="sw25-chat-card sw25-attack-card">
+          <h3>${skillEsc(skillName)} Check</h3>
+          <div class="sw25-attack-comparison">
+            <div class="sw25-attack-stat" data-target="${skillDetailId}">
+              <div class="sw25-attack-stat-summary" role="button" tabindex="0"><span class="sw25-attack-summary-heading">Check</span><span class="sw25-attack-roll-group"><span class="sw25-attack-roll-label">Roll</span><span class="sw25-attack-roll">${naturalDiceTotal(roll)}</span></span><span class="sw25-attack-total-group"><span class="sw25-attack-total-label">Total</span><span class="sw25-attack-total">${signedValue(roll.total)}</span></span></div>
+              <div class="sw25-attack-stat-detail" id="${skillDetailId}" style="display:none;"><ul class="sw25-roll-breakdown">${breakdownRowsHtml(enabled, skillEsc)}<li><strong>Origin:</strong> ${skillEsc(skillOrigin)}</li></ul></div>
+            </div>
+          </div>
+          ${criticalFailure ? criticalFailureHTML() + automaticFailureButton(this.actor) : ""}
+        </div>`;
+      await roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor: this.actor }), flavor: skillFlavor });
     });
 
     html.find("[data-action='roll-check']").on("click", async event => {
@@ -1110,9 +1166,11 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
       const classItem = this.actor.items.get(event.currentTarget.dataset.classId);
       if (!classItem) return ui.notifications.warn("The casting class could not be found.");
       // Effective Magic Power (DEC-28): effective Intelligence bonus (already
-      // ledger-aware) plus the prepared combat.magicPower ledger entry.
+      // ledger-aware) plus the prepared combat.magicPower ledger entry. The
+      // Magic Power check is a Skill Check (CR I p. 116), so skill.all joins.
       const modifier = this._classLevel(classItem) + abilityBonus(this.actor.system, "intelligence")
-        + sw25EffectModifier(this.actor, "combat.magicPower");
+        + sw25EffectModifier(resolveSw25BaseActor(this.actor), "combat.magicPower")
+        + sw25EffectModifier(resolveSw25BaseActor(this.actor), "skill.all");
       const roll = await new Roll(`2d6 + ${modifier}`).evaluate();
       const criticalFailure = isCriticalFailure(roll);
       await roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor: this.actor }), flavor: `${classItem.name} Magic Power${criticalFailure ? criticalFailureHTML() + automaticFailureButton(this.actor) : ""}` });
@@ -1469,19 +1527,18 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     });
 
     // Construir partes de Accuracy desde los valores del personaje
-    const baseAccuracy = this._sheetCalculated?.accuracy ?? 0;
     const weaponAccuracy = Number(weapon.system?.accuracy ?? 0);
-    // Active system effects (DEC-28): the prepared ledger's Accuracy entry
-    // joins the roll as its own visible part, so the total agrees with the
-    // effective Accuracy displayed on the sheet.
-    const effectAccuracy = sw25EffectModifier(this.actor, "combat.accuracy");
 
     const accuracyParts = [
       { label: "Class level", value: Number(attackingClass?.system?.level ?? 0), enabled: true, temporary: false },
       { label: "Dexterity bonus", value: abilityBonus(this.actor.system, "dexterity"), enabled: true, temporary: false },
       { label: "Accuracy Mod", value: Number(this.actor.system.combat?.accuracyMod ?? 0), enabled: true, temporary: false },
       { label: "Weapon Accuracy", value: weaponAccuracy, enabled: true, temporary: false },
-      { label: "Effects", value: effectAccuracy, enabled: effectAccuracy !== 0, temporary: false }
+      // Active system effects (DEC-28): the prepared ledger joins the roll as
+      // a LOCKED "Effects" row — Accuracy is a Skill Check (CR I pp. 102/116),
+      // so skill.all (e.g. Freeze's -4, CR III p. 166) applies alongside
+      // combat.accuracy and can never be toggled off in the dialog.
+      ...effectModifierParts(resolveSw25BaseActor(this.actor), ["skill.all", "combat.accuracy"])
     ];
 
     // Shift+click opens the modifier dialog; normal click uses modsEnabled toggle

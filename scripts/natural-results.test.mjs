@@ -238,6 +238,35 @@ assert.ok(extraCard.includes("Magic Power"), "expanded spell breakdown includes 
 assert.ok(!extraCard.includes("<p><strong>Magic Power:"), "Magic Power is not duplicated as a standalone line");
 assert.ok(!extraCard.includes("Roll Damage Again"), "The full chain needs no further button clicks");
 
+// 7b2. Chat-card attribution (spec 2026-11-27): an active sw25Effect feeding
+//      combat.magicPower splits the card's Magic Power row into the base
+//      (class level + Intelligence bonus) and an attributed "Effects" row;
+//      the Final damage still counts the effect exactly once.
+rollQueue = [[3, 4]]; // natural 7 -> table 9
+const boostedActor = characterActor({
+  sw25EffectMods: {
+    abilities: {}, resistances: {}, resources: {}, skills: {},
+    combat: { accuracy: 0, evasion: 0, defense: 0, magicalDefense: 0, initiative: 0, magicPower: 2, additionalDamage: 0 }
+  }
+});
+boostedActor.effects = [{
+  id: "e9", type: "sw25Effect", name: "Channel", disabled: false,
+  system: { changes: [{ key: "combat.magicPower", type: "add", value: 2 }] }
+}];
+const boostedResult = await rollSpellPowerTableDamage({ actor: boostedActor, spell: spellItem, castingClass });
+assert.equal(boostedResult.magicPower, 6, "effective Magic Power = base 4 (class 3 + Int 1) + effect 2");
+assert.equal(boostedResult.total, 15, "total = table 9 + effective Magic Power 6");
+const boostedCard = chatCreations[chatCreations.length - 1].content;
+assert.ok(boostedCard.includes("Magic Power:</strong> +4"), `the Magic Power row shows the base only:\n${boostedCard.match(/sw25-roll-breakdown[\s\S]*?<\/ul>/)?.[0]}`);
+assert.ok(boostedCard.includes("Effects:</strong> +2 (Channel)"), "the ledger part appears as an attributed Effects row");
+assert.ok(boostedCard.includes("Final damage:</strong> 15"), "Final damage counts the effect exactly once");
+// Control: without an active effect there is no Effects row (no noise).
+rollQueue = [[3, 4]];
+await rollSpellPowerTableDamage({ actor: characterActor(), spell: spellItem, castingClass });
+const plainCard = chatCreations[chatCreations.length - 1].content;
+assert.ok(plainCard.includes("Magic Power:</strong> +4"), "base Magic Power row unchanged without effects");
+assert.ok(!plainCard.includes("Effects:"), "no Effects row when no effect contributes");
+
 // Missing local table entries still resolve to zero for spell damage; a
 // custom table remains valid without a system.power field.
 rollQueue = [[4, 5]];
@@ -339,5 +368,77 @@ for (const marker of [
 ]) {
   assert.ok(!sideInitiativeSource.includes(marker), `Initiative never references "${marker}"`);
 }
+
+// ---------------------------------------------------------------------------
+// 10. Damage-card nature: the application buttons follow the spell's stored
+//     damageType.nature (DEC-9). Earth Hammer and Shoot Arrow are PHYSICAL
+//     Power Table spells: their cards must offer Physical application (which
+//     also drives Defense selection and vulnerability matching), while
+//     magical and nature-less spells keep the historical Magical default.
+// ---------------------------------------------------------------------------
+
+console.log("=== Spell damage card nature ===");
+
+const earthHammerSpell = {
+  id: "spl-eh",
+  name: "Earth Hammer",
+  type: "spell",
+  uuid: "Item.spl-eh",
+  system: {
+    powerTable: { 3: 1, 4: 1, 5: 2, 6: 3, 7: 3, 8: 4, 9: 5, 10: 5, 11: 6, 12: 7 },
+    critical: 12,
+    damageType: { nature: "physical", attribute: "Earth" }
+  }
+};
+rollQueue = [[4, 5]];
+const earthHammerDamage = await rollSpellPowerTableDamage({ actor: characterActor(), spell: earthHammerSpell, castingClass });
+assert.equal(earthHammerDamage.tableValue, 5, "Power 10 row: table result 9 → 5");
+const earthHammerCard = chatCreations[chatCreations.length - 1].content;
+assert.equal(earthHammerCard.split('data-damage-type="physical"').length - 1, 2, "both full and half application buttons are Physical");
+assert.ok(earthHammerCard.includes("Apply Physical Damage"), "the full-damage button is labeled Physical");
+assert.ok(earthHammerCard.includes("Apply Half Damage"), "the half-damage button keeps its factor control");
+assert.ok(!earthHammerCard.includes("Apply Magical Damage"), "no Magical button for a physical-nature spell");
+assert.ok(!earthHammerCard.includes('data-damage-type="magical"'), "no magical category anywhere on the card");
+assert.ok(earthHammerCard.includes('data-damage-element="Earth"'), "the damage element still travels for vulnerability matching");
+
+const shootArrowSpell = {
+  id: "spl-sa",
+  name: "Shoot Arrow",
+  type: "spell",
+  uuid: "Item.spl-sa",
+  system: {
+    powerTable: { 3: 1, 4: 2, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7, 10: 8, 11: 9, 12: 10 },
+    critical: 10,
+    damageType: { nature: "physical", attribute: "Wind" }
+  }
+};
+rollQueue = [[4, 5]];
+await rollSpellPowerTableDamage({ actor: characterActor(), spell: shootArrowSpell, castingClass });
+const shootArrowCard = chatCreations[chatCreations.length - 1].content;
+assert.ok(shootArrowCard.includes('data-damage-type="physical"'), "Shoot Arrow (nature physical) applies as Physical");
+assert.ok(shootArrowCard.includes("Apply Physical Damage"));
+assert.ok(!shootArrowCard.includes("Apply Magical Damage"));
+assert.ok(shootArrowCard.includes('data-damage-element="Wind"'));
+
+// The stored nature is the only authority: an explicit "magical" nature and
+// a missing damageType both keep the historical Magical default (the shared
+// Power Table rule), so every other Power Table spell is unchanged.
+const magicalSpell = {
+  id: "spl-m", name: "Energy Bolt", type: "spell", uuid: "Item.spl-m",
+  system: {
+    powerTable: { 9: 2 }, critical: 10,
+    damageType: { nature: "magical", attribute: "Fire" }
+  }
+};
+rollQueue = [[4, 5]];
+await rollSpellPowerTableDamage({ actor: characterActor(), spell: magicalSpell, castingClass });
+const magicalCard = chatCreations[chatCreations.length - 1].content;
+assert.ok(magicalCard.includes("Apply Magical Damage"), "an explicit magical nature keeps the Magical button");
+assert.ok(!magicalCard.includes("Apply Physical Damage"));
+
+rollQueue = [[4, 5]];
+await rollSpellPowerTableDamage({ actor: characterActor(), spell: spellItem, castingClass });
+const naturelessCard = chatCreations[chatCreations.length - 1].content;
+assert.ok(naturelessCard.includes("Apply Magical Damage"), "a nature-less spell keeps the Magical default");
 
 console.log("All natural-results assertions passed.");

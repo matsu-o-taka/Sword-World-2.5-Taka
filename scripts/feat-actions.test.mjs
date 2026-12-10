@@ -98,14 +98,24 @@ console.log("=== Wordbreak action reaches activateWordbreak ===");
 assert.equal(typeof SW25_FEAT_ACTION_EXECUTORS.wordbreak, "function");
 globalThis.game.user.targets = new Set();
 globalThis.canvas.tokens.placeables = [];
-const wordbreakResult = await executeFeatAction({
+// Always-cast principle (2026-12-07): without a target the activation is
+// never blocked — the check is rolled (defaultRoll) and the card carries NO
+// verdict lines; the GM manages the outcome.
+const previousRoll = globalThis.Roll;
+globalThis.Roll = class {
+  constructor(formula) { this.formula = formula; }
+  async evaluate() { return { total: 7 }; }
+};
+const noTargetWordbreak = await executeFeatAction({
   item: feat({ sourceUrl: "http://sw25.wikidot.com/feat:wordbreak" }),
   actor,
   targets: []
 });
-assert.equal(wordbreakResult.ok, false);
-assert.equal(wordbreakResult.code, "no-target", "activateWordbreak performs its own target validation");
-assert.equal(wordbreakResult.results?.[0]?.cancellationMechanism, "wordbreak");
+if (previousRoll === undefined) delete globalThis.Roll;
+else globalThis.Roll = previousRoll;
+assert.equal(noTargetWordbreak.ok, true, "the activation is never blocked by a missing target");
+assert.equal(noTargetWordbreak.code, "no-target");
+assert.deepEqual(noTargetWordbreak.results, [], "no verdict lines without a target");
 
 console.log("=== Sheet template: contextual button lives on the feat entry ===");
 const template = await read("templates/actor/character-sheet.hbs");

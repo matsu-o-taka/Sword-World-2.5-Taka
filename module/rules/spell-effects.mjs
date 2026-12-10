@@ -201,6 +201,26 @@ export function isInstantXSpell(spell) {
 }
 
 /**
+ * Whether an effect's originating spell has the Instant/X duration.
+ *
+ * Instant/X casts normally originate from an OWNED spell, whose UUID is
+ * `Actor.<id>.Item.<id>`, not a world-Item id. Foundry v14 resolves those
+ * already-loaded embedded documents synchronously; an unresolved origin
+ * remains unclassified rather than being guessed from the effect name.
+ *
+ * @param {object} effect - ActiveEffect-like document.
+ * @returns {boolean}
+ */
+export function effectInstantX(effect) {
+  const origin = effect?.origin ?? effect?.system?.origin;
+  let item = origin && typeof game?.items?.get === "function" ? game.items.get(origin) : null;
+  if (!item && origin) {
+    try { item = foundry?.utils?.fromUuidSync?.(origin) ?? null; } catch { item = null; }
+  }
+  return item ? isInstantXSpell(item) : false;
+}
+
+/**
  * Extract the persistent-effect application data for an Instant/X spell from
  * its centralized duration reading. Returns null when the spell is not
  * Instant/X or when no persistent duration exists.
@@ -240,6 +260,28 @@ export function isInstantXSpell(spell) {
 export function getInstantXSpellData(spell) {
   const data = getSpellDurationData(spell);
   if (data.immediate !== true || data.persistent === null) return null;
+  return getPersistentSpellData(spell);
+}
+
+/**
+ * Extract the persistent-effect application data of ANY spell that has a
+ * persistent duration — Instant/X or not (route extension 2026-11-28: a timed
+ * spell without an Instant/ part maps through the SAME duration rules).
+ * Returns null when the spell has no persistent duration at all.
+ *
+ * The mapping is identical to the Instant/X one (see `getInstantXSpellData`):
+ * rounds/turns with an integer amount ≥ 1 count combat rounds, seconds- and
+ * minute-derived durations fall back to their authored manual scale out of
+ * combat, fractional rounds stay GM-managed "other", and hours/days/
+ * permanent/other keep their manual scale (DEC-23).
+ *
+ * @param {object} spell - Spell Item document.
+ * @returns {{durationScale: string, initialDuration: number|null,
+ *   remainingDuration: number|null, outOfCombat: object|null}|null}
+ */
+export function getPersistentSpellData(spell) {
+  const data = getSpellDurationData(spell);
+  if (data.persistent === null) return null;
   const { scale, amount } = data.persistent;
   if (scale === "rounds" || scale === "turns") {
     if (Number.isInteger(amount) && amount >= 1) {
@@ -247,7 +289,7 @@ export function getInstantXSpellData(spell) {
         durationScale: scale,
         initialDuration: amount,
         remainingDuration: amount,
-        outOfCombat: scale === "rounds" ? instantXOutOfCombatFallback(data.persistent) : null
+        outOfCombat: scale === "rounds" ? persistentOutOfCombatFallback(data.persistent) : null
       };
     }
     // Fractional or degenerate counter: never rounded, never invented —
@@ -258,9 +300,9 @@ export function getInstantXSpellData(spell) {
 }
 
 /**
- * Out-of-combat fallback mapping of a counted-rounds Instant/X duration,
+ * Out-of-combat fallback mapping of a counted-rounds persistent duration,
  * derived from the unit the duration was AUTHORED in (private helper of
- * `getInstantXSpellData`).
+ * `getPersistentSpellData`).
  *
  * Phase 3 corrections (2026-11-23): the seconds branch now preserves its
  * authored identity on the application via `sourceDuration`
@@ -274,7 +316,7 @@ export function getInstantXSpellData(spell) {
  * @returns {object|null} A manual-scale application mapping, or null when the
  *   D4 anchor-required skip stands (authored rounds).
  */
-function instantXOutOfCombatFallback(persistent) {
+function persistentOutOfCombatFallback(persistent) {
   const unit = String(persistent.sourceUnit ?? "");
   if (unit.startsWith("minute") && Number.isInteger(persistent.sourceAmount) && persistent.sourceAmount >= 1) {
     // The authored minutes survive verbatim on the manual scale.

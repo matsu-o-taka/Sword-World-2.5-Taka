@@ -58,9 +58,9 @@ const record = (label) => console.log(`  ${label}`);
 // ── Catalog: version, structure and DEC-28 coverage ─────────────────────────
 
 {
-  assert.equal(EFFECT_TARGETS_VERSION, 1);
+  assert.equal(EFFECT_TARGETS_VERSION, 4);
   assert.equal(typeof EFFECT_TARGETS, "object");
-  record("catalog version is 1");
+  record("catalog version is 4");
 
   // Every DEC-28 destination class is covered; the exact approved key set.
   const required = [
@@ -70,7 +70,9 @@ const record = (label) => console.log(`  ${label}`);
     "combat.accuracy", "combat.evasion", "combat.defense",
     "combat.magicalDefense", "combat.initiative", "combat.magicPower",
     "combat.additionalDamage",
+    "combat.movementSpeed", "combat.criticalThreshold", "combat.attackRange",
     "resource.hpMax", "resource.mpMax",
+    "skill.all",
     "special.damageMatrix", "special.powerTable.potency",
     "special.powerTable.index", "special.powerTable.result"
   ];
@@ -79,10 +81,30 @@ const record = (label) => console.log(`  ${label}`);
   }
   record("all DEC-28 destinations declared (abilities, resistances, combat, HP/MP)");
 
+  // Phase 2 (M04): the three new families are declared arithmetic and
+  // ledger-backed so reviewed bindings can reference them; their mechanical
+  // consumers land with the first reviewed binding needing them (the system
+  // has no movement engine today — declare-first, like Phase 1's condition.*).
+  {
+    const expectations = [
+      ["combat.movementSpeed", "roll"],
+      ["combat.criticalThreshold", "final"],
+      ["combat.attackRange", "final"]
+    ];
+    for (const [key, phase] of expectations) {
+      const entry = EFFECT_TARGETS[key];
+      assert.equal(entry.nature, "arithmetic", `${key} is arithmetic`);
+      assert.equal(entry.treatment, "accumulate", `${key} accumulates over its ledger`);
+      assert.equal(entry.phase, phase, `${key} phase is ${phase}`);
+      assert.ok(typeof entry.ledger === "string" && entry.ledger.trim() !== "", `${key} is ledger-backed`);
+    }
+    record("Phase 2 M04 families declared arithmetic and ledger-backed");
+  }
+
   // No free keys outside the catalog: every entry is well-formed.
   for (const [catalogKey, entry] of Object.entries(EFFECT_TARGETS)) {
     assert.equal(entry.key, catalogKey, `entry ${catalogKey} carries its own key`);
-    assert.ok(["abilities", "resistances", "combat", "resources", "special"].includes(entry.group));
+    assert.ok(["abilities", "resistances", "combat", "resources", "skills", "special"].includes(entry.group));
     assert.ok(["arithmetic", "special"].includes(entry.nature));
     assert.ok(["roll", "final"].includes(entry.phase));
     assert.ok(typeof entry.label === "string" && entry.label.length > 0);
@@ -134,6 +156,17 @@ const record = (label) => console.log(`  ${label}`);
   assert.equal(skill.code, "known-target");
   assert.equal(skill.target.group, "skills");
   assert.equal(skill.target.ledger, "skills.climb-agility");
+  // "skill.all" is the exact wildcard entry (all Skill Checks, CR I pp.
+  // 116-118): it wins over the parameterized family because "all" is not a
+  // skill definition and exact entries resolve first.
+  const all = resolveSw25EffectTargetKey("skill.all");
+  assert.equal(all.ok, true);
+  assert.equal(all.code, "known-target");
+  assert.equal(all.target.group, "skills");
+  assert.equal(all.target.nature, "arithmetic");
+  assert.equal(all.target.phase, "roll");
+  assert.equal(all.target.ledger, "skills.all");
+  assert.equal(all.target.treatment, "accumulate");
   assert.equal(resolveSw25EffectTargetKey("skill.not-a-skill").ok, false);
   assert.equal(resolveSw25EffectTargetKey(`${SKILL_TARGET_PREFIX}`).ok, false);
 
@@ -309,6 +342,25 @@ const zeroed = ledger => {
   record("skill-check target accumulates over the skills ledger");
 }
 
+// ── The skill.all wildcard (all Skill Checks, CR I pp. 116-118) ────────────
+
+{
+  const actor = makeActor([sw25Effect([{ key: "skill.all", type: "add", value: -4 }])]);
+  const { ledger, diagnostics } = prepareSw25EffectiveValues(actor);
+  assert.equal(diagnostics.length, 0, "skill.all is a known target, no diagnostics");
+  assert.equal(ledger.skills.all, -4);
+  assert.equal(sw25EffectModifier(actor, "skill.all"), -4);
+  // It accumulates with per-skill entries instead of colliding with them.
+  const both = makeActor([sw25Effect([
+    { key: "skill.all", type: "add", value: -4 },
+    { key: "skill.climb-agility", type: "add", value: 2 }
+  ])]);
+  prepareSw25EffectiveValues(both);
+  assert.equal(sw25EffectLedger(both).skills.all, -4);
+  assert.equal(sw25EffectLedger(both).skills["climb-agility"], 2);
+  record("skill.all wildcard accumulates over skills.all and coexists with skill.<key>");
+}
+
 // ── Consumers: effective ability bonuses (rolls) ────────────────────────────
 
 {
@@ -376,6 +428,10 @@ const zeroed = ledger => {
   //         + situational 2 (base) + effect extra 3 (ledger) = 19
   assert.ok(flavor.includes("sw25-damage-breakdown-final\"><strong>Final damage:</strong> 19"), `expected effective total 19 in expanded breakdown:\n${flavor}`);
   assert.ok(flavor.includes("Extra Damage:</strong> +10"), "class, ability and extra damage modifiers are included in the expanded breakdown");
+  // Chat-card attribution (spec 2026-11-27): the stored base and the effect
+  // part are SEPARATE rows; the effect part names its source effect.
+  assert.ok(flavor.includes("Additional damage:</strong> +2"), "the Additional damage row shows only the stored base (2), not the folded ledger value");
+  assert.ok(flavor.includes("Effects:</strong> +3 (Probe Effect)"), `the ledger's Extra Damage part appears as an attributed Effects row:\n${flavor}`);
   assert.ok(flavor.includes("sw25-damage-result-value\">19"), "final damage is the primary visible value");
   assert.ok(flavor.includes("Power Table"), "the pure roll and Power Table output are visible");
   assert.ok(flavor.includes('data-target="weapon-damage-'), "weapon damage details use a card-specific target");
@@ -393,13 +449,15 @@ const zeroed = ledger => {
   const rollSource = readFileSync(new URL("../module/rules/weapon-roll.mjs", import.meta.url), "utf8");
   const damageSource = readFileSync(new URL("../module/rules/weapon-damage.mjs", import.meta.url), "utf8");
   const spellDamageSource = readFileSync(new URL("../module/rules/spell-damage.mjs", import.meta.url), "utf8");
+  const rollModifiersSource = readFileSync(new URL("../module/rules/roll-modifiers.mjs", import.meta.url), "utf8");
 
   // sw25.mjs: pipeline installed at init; spell damage uses effective Magic Power.
   assert.ok(sw25Source.includes("installSw25EffectiveValues()"), "sw25.mjs installs the effective-values pipeline");
   assert.ok(spellDamageSource.includes('sw25EffectModifier(actor, "combat.magicPower")'), "spell damage consumes the Magic Power ledger from rules/spell-damage.mjs");
-  // Sheet: Accuracy roll parts include the prepared Effects entry.
-  assert.ok(sheetSource.includes('sw25EffectModifier(this.actor, "combat.accuracy")'), "sheet Accuracy parts consume the ledger");
-  assert.ok(sheetSource.includes('label: "Effects"'), "Effects part is visible in the Accuracy breakdown");
+  // Sheet: Accuracy roll parts include the prepared ledger as a LOCKED
+  // "Effects" row (skill.all + combat.accuracy) via the shared helper.
+  assert.ok(sheetSource.includes('...effectModifierParts(resolveSw25BaseActor(this.actor), ["skill.all", "combat.accuracy"])'), "sheet Accuracy parts consume the ledger as a locked row (canonicalized to the base Actor for unlinked tokens)");
+  assert.ok(rollModifiersSource.includes('label: "Effects"') && rollModifiersSource.includes("locked: true"), "the shared helper renders the Effects row as locked and visible in the breakdown");
   // Weapon roll: situational damage adds the ledger entry.
   assert.ok(rollSource.includes('sw25EffectModifier(actor, "combat.additionalDamage")'), "weapon roll consumes the Extra Damage ledger");
   // Weapon damage: ability bonus reads the prepared ability ledger.

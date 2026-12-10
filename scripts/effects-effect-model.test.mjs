@@ -335,8 +335,10 @@ function cleanField(field, value) {
   // fields, schema stays v1) + rules (configured rule elements, additive
   // optional field, schema stays v1) + sourceDuration (authored source
   // duration identity, Phase 3 corrections, additive optional field, schema
-  // stays v1).
-  assert.equal(Object.keys(schema).length, 21, "v1 defines exactly the twenty-one approved field groups");
+  // stays v1) + condition (applied condition, Phase 1/M05, additive optional
+  // field, schema stays v1) + timeExtensionImmune (Metamagic/Time guard,
+  // Phase 3b/CR II p. 128, additive optional boolean, schema stays v1).
+  assert.equal(Object.keys(schema).length, 23, "v1 defines exactly the twenty-three approved field groups");
   assert.equal(typeof SW25EffectModel.migrateSource, "undefined");
 }
 
@@ -350,6 +352,22 @@ function cleanField(field, value) {
   assert.ok(rules.element instanceof ObjectField, "rules elements are plain objects");
   assert.equal(rules.options.required, false, "rules is optional (legacy effects have none)");
   assert.equal(rules.options.nullable, false, "rules is an array, never null");
+}
+
+{
+  // Applied condition (Phase 1, M05): optional nullable STRING id. One effect
+  // carries one condition; a spell that applies several creates one effect per
+  // condition (see conditions.mjs / spell-cast.mjs).
+  const schema = SW25EffectModel.defineSchema();
+  const condition = schema.condition;
+  assert.ok(condition instanceof StringField, "condition is a StringField");
+  assert.equal(condition.options.required, false, "condition is optional");
+  assert.equal(condition.options.nullable, true, "condition is nullable (no condition)");
+  assert.equal(condition.options.blank, false, "a present condition must be a non-blank id");
+  assert.equal(condition.options.initial, null);
+  assert.equal(cleanField(condition, undefined).value, null);
+  assert.equal(cleanField(condition, "").ok, false);
+  assert.equal(cleanField(condition, "asleep").value, "asleep");
 }
 
 {

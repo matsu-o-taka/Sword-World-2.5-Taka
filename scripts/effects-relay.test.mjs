@@ -82,13 +82,27 @@ class MockEffect {
 }
 
 class MockActor {
-  constructor(id, name, type = "character") {
+  constructor(id, name, type = "character", { ownership = null } = {}) {
     this.id = id;
     this.uuid = `Actor.${id}`;
     this.name = name;
     this.type = type;
+    // Same shape as a Foundry Actor: `default` plus per-user levels. The
+    // default world fixture is owned by player-1 so the pre-existing relay
+    // scenarios keep exercising the authorized path.
+    this.ownership = structuredClone(ownership ?? { default: 0, "player-1": 3 });
     this.effects = [];
     this.createCalls = [];
+  }
+  // Mirrors Document#testUserPermission (official v14): a user passes when
+  // their explicit level (or the document default) is >= the requested one.
+  testUserPermission(user, permission) {
+    const levels = { INHERIT: -1, NONE: 0, LIMITED: 1, OBSERVER: 2, OWNER: 3 };
+    const required = typeof permission === "number" ? permission : (levels[permission] ?? 0);
+    const userId = user?.id ?? user?._id ?? null;
+    const explicit = userId !== null ? this.ownership[userId] : undefined;
+    const level = explicit ?? this.ownership.default ?? 0;
+    return Number(level) >= required;
   }
   async createEmbeddedDocuments(type, dataArray) {
     const created = [];
@@ -392,6 +406,9 @@ initializeEffectRelay();
     casterUUID: actor.uuid,
     initialDuration: 4,
     remainingDuration: 3,
+    // Phase 3b F-1: the authored seconds identity must survive the relay
+    // whitelist (it was silently dropped before the fix).
+    sourceDuration: { unit: "seconds", amount: 10 },
     changes: [{ key: "system.attributes.defense", type: "add", value: 2 }]
   });
   assert.ok(result.ok, `relay apply should succeed: ${JSON.stringify(result)}`);
@@ -409,6 +426,8 @@ initializeEffectRelay();
   assert.equal(effect.system.remainingDuration, 3);
   assert.equal(effect.system.schemaVersion, EFFECT_SCHEMA_VERSION);
   assert.deepEqual(effect.system.changes, [{ key: "system.attributes.defense", type: "add", value: 2 }]);
+  assert.deepEqual(effect.system.sourceDuration, { unit: "seconds", amount: 10 },
+    "sourceDuration survives the relay whitelist (Phase 3b F-1)");
   // The native name is ALWAYS the canonical name from family + rank; the
   // payload's arbitrary name never reaches the document (DEC-16/DEC-49).
   assert.equal(effect.name, "Protection II");
@@ -734,9 +753,13 @@ initializeEffectRelay();
   };
   await deliverAs("gm-user", structuredClone(forgedPayload), "player-2");
   assert.equal(actor.writeCount(), 0, "a mismatched sender never writes");
+  const forgedAck = socketEmissions.filter(emission => emission.payload?.action === "effect-ack").at(-1);
+  assert.equal(forgedAck?.payload?.code, "invalid-sender", "the GM rejects the forged requester identity explicitly");
   // An unknown sender is rejected as well.
   await deliverAs("gm-user", structuredClone({ ...forgedPayload, requestId: generateEffectRequestId() }), "ghost-user");
   assert.equal(actor.writeCount(), 0);
+  const ghostAck = socketEmissions.filter(emission => emission.payload?.action === "effect-ack").at(-1);
+  assert.equal(ghostAck?.payload?.code, "invalid-sender", "an unknown sender is rejected explicitly");
   // A forged ack from a player client cannot settle a pending request.
   const inFlight = requestSw25EffectOperation("toggle", { actorUuid: actor.uuid, effectId: "x" });
   await Promise.resolve();
@@ -827,6 +850,338 @@ initializeEffectRelay();
   assert.equal((await requestSw25EffectOperation("apply", { family: "Protection" })).code, "invalid-request");
   assert.equal((await requestSw25EffectOperation("apply", { actorUuid: "", family: "Protection" })).code, "invalid-request");
   console.log("  unknown operations and unusable requests rejected before transport");
+}
+
+// ── Relay: a token-scoped synthetic uuid canonicalizes to the base Actor ───
+
+{
+  const base = new MockActor("ut-relay", "Unlinked Relay Target");
+  actorsCollection.push(base);
+  setPlayer("player-1");
+  const syntheticUuid = "Scene.scene1.Token.tok-ut.Actor.ut-relay";
+  const applied = await requestSw25EffectOperation("apply", {
+    actorUuid: syntheticUuid,
+    family: "Protection",
+    cast: { successValue: 5 }
+  });
+  assert.ok(applied.ok, `synthetic actorUuid applies on the base actor: ${JSON.stringify(applied)}`);
+  assert.equal(applied.status, "applied");
+  assert.equal(base.effects.length, 1, "the sw25Effect lands on the BASE world actor, never on a synthetic view");
+  const effectId = base.effects[0].id;
+  const removed = await requestSw25EffectOperation("remove", { actorUuid: syntheticUuid, effectId });
+  assert.ok(removed.ok && removed.code === "removed", "removal via the synthetic uuid also resolves the base actor");
+  assert.equal(base.effects.length, 0);
+  console.log("  token-scoped synthetic actorUuid (Scene.x.Token.y.Actor.z) → base Actor on the GM side");
+}
+
+// ── Relay: requester ownership authorization (E3-R/D1) ─────────────────────
+
+{
+  resetWorld();
+  const owned = new MockActor("actor-owner", "Owned Probe");
+  const observer = new MockActor("actor-observer", "Observer Probe", "character", {
+    ownership: { default: 0, "player-1": 2 }
+  });
+  const foreign = new MockActor("actor-foreign", "Foreign Probe", "character", {
+    ownership: { default: 0, "gm-user": 3 }
+  });
+  actorsCollection.push(owned, observer, foreign);
+  setPlayer("player-1");
+
+  // The owner may apply and set-duration; the updated ack is a success (D3).
+  const applied = await requestSw25EffectOperation("apply", {
+    actorUuid: owned.uuid,
+    family: "Protection",
+    rank: 1,
+    cast: { successValue: 3 },
+    durationScale: "minutes",
+    initialDuration: 60,
+    remainingDuration: 60
+  });
+  assert.ok(applied.ok, `owner apply should succeed: ${JSON.stringify(applied)}`);
+  const effectId = applied.effectId;
+
+  const toggled = await requestSw25EffectOperation("toggle", { actorUuid: owned.uuid, effectId, active: false });
+  assert.ok(toggled.ok && toggled.status === "toggled");
+  const refreshed = await requestSw25EffectOperation("refresh", {
+    actorUuid: owned.uuid, effectId, cast: { successValue: 5 }, remainingDuration: 20
+  });
+  assert.ok(refreshed.ok && refreshed.status === "refreshed");
+  const removed = await requestSw25EffectOperation("remove", { actorUuid: owned.uuid, effectId });
+  assert.ok(removed.ok && removed.status === "removed");
+
+  // A non-owner cannot perform ANY persistent operation, and nothing writes.
+  setGm();
+  const target = new MockActor("actor-not-owned", "Not Owned Probe");
+  actorsCollection.push(target);
+  const seeded = await applySw25Effect(target, {
+    family: "Protection", rank: 1, cast: { successValue: 2 },
+    durationScale: "minutes", initialDuration: 60, remainingDuration: 60
+  });
+  assert.ok(seeded.ok, JSON.stringify(seeded));
+  const seededId = seeded.effectId;
+  setPlayer("player-2");
+  const writesBefore = target.writeCount();
+  const effectsBefore = target.effects.length;
+  const attempts = [
+    ["apply", { family: "Protection", cast: { successValue: 1 } }],
+    ["toggle", { effectId: seededId, active: false }],
+    ["refresh", { effectId: seededId, cast: { successValue: 3 }, remainingDuration: 10 }],
+    ["set-duration", { effectId: seededId, unit: "minutes", amount: 5 }],
+    ["remove", { effectId: seededId }]
+  ];
+  for (const [operation, payload] of attempts) {
+    const rejected = await requestSw25EffectOperation(operation, { actorUuid: target.uuid, ...payload });
+    assert.equal(rejected.ok, false, `${operation} must be rejected for a non-owner: ${JSON.stringify(rejected)}`);
+    assert.equal(rejected.code, "not-owner", `${operation} rejection code`);
+    assert.equal(target.writeCount(), writesBefore, `${operation} must not write`);
+    assert.equal(target.effects.length, effectsBefore, `${operation} must not change the effect collection`);
+  }
+
+  // OBSERVER is not enough: the operation requires OWNER.
+  const observed = await requestSw25EffectOperation("apply", {
+    actorUuid: observer.uuid, family: "Protection", cast: { successValue: 1 }
+  });
+  assert.equal(observed.ok, false);
+  assert.equal(observed.code, "not-owner");
+  assert.equal(observer.writeCount(), 0);
+
+  // Missing/unresolvable actor: explicit rejection, no new writes anywhere.
+  const totalBeforeMissing = actorsCollection.reduce((total, actor) => total + actor.writeCount(), 0);
+  const missing = await requestSw25EffectOperation("apply", {
+    actorUuid: "Actor.does-not-exist", family: "Protection", cast: { successValue: 1 }
+  });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.code, "actor-not-found");
+  assert.equal(
+    actorsCollection.reduce((total, actor) => total + actor.writeCount(), 0),
+    totalBeforeMissing,
+    "an unresolvable actor performs no writes"
+  );
+
+  // A token-scoped UUID resolves to the BASE actor for the ownership check.
+  setPlayer("player-1");
+  const syntheticOwned = "Scene.scene1.Token.tok-owned.Actor.actor-owner";
+  const tokenApply = await requestSw25EffectOperation("apply", {
+    actorUuid: syntheticOwned, family: "Protection", cast: { successValue: 4 },
+    durationScale: "minutes", initialDuration: 60, remainingDuration: 60
+  });
+  assert.ok(tokenApply.ok, `owned token-scoped actor should pass: ${JSON.stringify(tokenApply)}`);
+  assert.equal(owned.effects.length, 1, "the effect lands on the owned base actor");
+
+  const syntheticForeign = "Scene.scene1.Token.tok-foreign.Actor.actor-foreign";
+  const tokenRejected = await requestSw25EffectOperation("apply", {
+    actorUuid: syntheticForeign, family: "Protection", cast: { successValue: 4 }
+  });
+  assert.equal(tokenRejected.ok, false);
+  assert.equal(tokenRejected.code, "not-owner", "an unowned token-scoped actor is rejected on its base actor");
+  assert.equal(foreign.effects.length, 0);
+
+  // D3: the owner's set-duration write is confirmed as a success `updated`.
+  const duration = await requestSw25EffectOperation("set-duration", {
+    actorUuid: owned.uuid, effectId: tokenApply.effectId, unit: "minutes", amount: 30
+  });
+  assert.equal(duration.ok, true, `owner set-duration should succeed: ${JSON.stringify(duration)}`);
+  assert.equal(duration.status, "updated");
+  assert.equal(duration.code, "updated");
+  assert.equal(
+    owned.effects.find(effect => effect.id === tokenApply.effectId).system.remainingDuration,
+    30
+  );
+
+  resetWorld();
+  console.log("  ownership authorization: owner allowed; non-owner/observer/token-unowned rejected without writes");
+}
+
+// ── Relay: ack normalization accepts every real success status (E3-R/D3) ──
+
+{
+  resetWorld();
+  const actor = new MockActor("actor-ack", "Ack Probe");
+  actorsCollection.push(actor);
+  setPlayer("player-1");
+  blockEffectDelivery = true;
+
+  const cases = [
+    {
+      label: "applied",
+      ack: {
+        status: "applied", code: "applied", effectId: "ef-applied",
+        effectUuid: "Actor.actor-ack.ActiveEffect.ef-applied", replacedIds: ["ef-old"]
+      },
+      expect: {
+        ok: true, status: "applied", code: "applied",
+        effectId: "ef-applied", replacedIds: ["ef-old"]
+      }
+    },
+    {
+      label: "updated",
+      ack: {
+        status: "updated", code: "updated",
+        updated: { durationScale: "minutes", initialDuration: 60, remainingDuration: 4 }
+      },
+      expect: {
+        ok: true, status: "updated", code: "updated",
+        updated: { durationScale: "minutes", initialDuration: 60, remainingDuration: 4 }
+      }
+    },
+    {
+      label: "removed",
+      ack: { status: "removed", code: "removed", effectId: "ef-removed" },
+      expect: { ok: true, status: "removed", code: "removed", effectId: "ef-removed" }
+    },
+    {
+      label: "toggled",
+      ack: { status: "toggled", code: "toggled", disabled: true },
+      expect: { ok: true, status: "toggled", code: "toggled", disabled: true }
+    },
+    {
+      label: "refreshed",
+      ack: { status: "refreshed", code: "refreshed", successValue: 9 },
+      expect: { ok: true, status: "refreshed", code: "refreshed", successValue: 9 }
+    },
+    {
+      label: "rejected",
+      ack: { status: "rejected", code: "not-owner", error: "The requester does not own the target actor." },
+      expect: { ok: false, code: "not-owner", error: "The requester does not own the target actor." }
+    },
+    {
+      label: "semantic error",
+      ack: {
+        status: "error", code: "invalid-duration",
+        error: "The duration is invalid.", choice: { options: ["a", "b"] }
+      },
+      expect: {
+        ok: false, code: "invalid-duration",
+        error: "The duration is invalid.", choice: { options: ["a", "b"] }
+      }
+    },
+    {
+      label: "unknown status",
+      ack: { status: "mystery", code: "mystery", error: "Unknown outcome." },
+      expect: { ok: false, code: "mystery", error: "Unknown outcome." }
+    },
+    {
+      label: "malformed",
+      ack: {},
+      expect: { ok: false, code: "relay-failed", error: "The effect request could not be processed." }
+    }
+  ];
+
+  for (const testCase of cases) {
+    const pending = requestSw25EffectOperation("toggle", { actorUuid: actor.uuid, effectId: "ef-ack" });
+    await Promise.resolve();
+    const requestId = listPendingEffectRequests()[0].requestId;
+    await deliverAs("gm-user", {
+      scope: "sw25-taka",
+      action: "effect-ack",
+      requestId,
+      requestedBy: "player-1",
+      gid: "gm-user",
+      ...testCase.ack
+    }, "gm-user");
+    const result = await pending;
+    assert.equal(result.ok, testCase.expect.ok, `${testCase.label}: ok`);
+    if ("status" in testCase.expect) assert.equal(result.status, testCase.expect.status, `${testCase.label}: status`);
+    assert.equal(result.code, testCase.expect.code, `${testCase.label}: code`);
+    if ("error" in testCase.expect) assert.equal(result.error, testCase.expect.error, `${testCase.label}: error`);
+    if ("effectId" in testCase.expect) assert.equal(result.effectId, testCase.expect.effectId, `${testCase.label}: effectId`);
+    if ("disabled" in testCase.expect) assert.equal(result.disabled, testCase.expect.disabled, `${testCase.label}: disabled`);
+    if ("successValue" in testCase.expect) assert.equal(result.successValue, testCase.expect.successValue, `${testCase.label}: successValue`);
+    if ("updated" in testCase.expect) assert.deepEqual(result.updated, testCase.expect.updated, `${testCase.label}: updated`);
+    if ("replacedIds" in testCase.expect) assert.deepEqual(result.replacedIds, testCase.expect.replacedIds, `${testCase.label}: replacedIds`);
+    if ("choice" in testCase.expect) assert.deepEqual(result.choice, testCase.expect.choice, `${testCase.label}: choice`);
+    assert.equal(pendingEffectRequestCount(), 0, `${testCase.label}: request settled`);
+  }
+
+  blockEffectDelivery = false;
+  resetWorld();
+  console.log("  ack normalization: applied/updated/removed/toggled/refreshed succeed; rejected/error/unknown stay errors");
+}
+
+// ── Relay: duration services under GM authority (E4) ──────────────────────
+
+{
+  resetWorld();
+  const actor = new MockActor("actor-e4-duration", "E4 Duration Probe");
+  actorsCollection.push(actor);
+  setGm();
+  const applied = await applySw25Effect(actor, {
+    family: "E4 Relay Probe",
+    rank: 1,
+    cast: { successValue: 5 },
+    durationScale: "minutes",
+    initialDuration: 60,
+    remainingDuration: 60,
+    changes: []
+  });
+  assert.ok(applied.ok, `seed apply should succeed: ${JSON.stringify(applied)}`);
+  const effectId = applied.effectId;
+  const effect = () => actor.effects.find(candidate => candidate.id === effectId);
+  setPlayer("player-1");
+
+  // Success path for each duration service through the relay.
+  const refreshed = await requestSw25EffectOperation("refresh", {
+    actorUuid: actor.uuid, effectId, remainingDuration: 30
+  });
+  assert.equal(refreshed.ok, true, `relayed refresh should succeed: ${JSON.stringify(refreshed)}`);
+  assert.equal(refreshed.status, "refreshed");
+  assert.equal(refreshed.code, "refreshed");
+  assert.deepEqual(refreshed.updated, { "system.remainingDuration": 30 });
+  assert.equal(effect().system.remainingDuration, 30, "the GM wrote the refreshed counter");
+  assert.equal(effect().system.initialDuration, 60, "refresh keeps the initial counter");
+
+  const toggled = await requestSw25EffectOperation("toggle", {
+    actorUuid: actor.uuid, effectId, active: false
+  });
+  assert.equal(toggled.ok, true, `relayed toggle should succeed: ${JSON.stringify(toggled)}`);
+  assert.equal(toggled.status, "toggled");
+  assert.equal(toggled.code, "toggled");
+  assert.equal(toggled.disabled, true);
+  assert.equal(effect().disabled, true, "the GM wrote the toggled state");
+  assert.equal(effect().system.remainingDuration, 30, "toggle keeps the duration");
+
+  const duration = await requestSw25EffectOperation("set-duration", {
+    actorUuid: actor.uuid, effectId, unit: "minutes", amount: 20
+  });
+  assert.equal(duration.ok, true, `relayed set-duration should succeed: ${JSON.stringify(duration)}`);
+  assert.equal(duration.status, "updated");
+  assert.equal(duration.code, "updated");
+  assert.deepEqual(duration.updated, {
+    durationScale: "minutes", initialDuration: 60, remainingDuration: 20
+  });
+  assert.equal(effect().system.remainingDuration, 20, "the GM wrote the duration edit");
+  assert.equal(effect().disabled, true, "set-duration keeps the toggled state");
+
+  // Semantic rejections travel back as errors and perform no writes.
+  const writesBefore = actor.writeCount();
+  const rejections = [
+    ["refresh", { effectId, remainingDuration: 999 }, "invalid-duration"],
+    ["toggle", { effectId: "missing-effect" }, "no-effect"],
+    ["set-duration", { effectId, unit: "weeks", amount: 1 }, "invalid-unit"]
+  ];
+  for (const [operation, payload, code] of rejections) {
+    const rejected = await requestSw25EffectOperation(operation, { actorUuid: actor.uuid, ...payload });
+    assert.equal(rejected.ok, false, `${operation} rejection must be an error: ${JSON.stringify(rejected)}`);
+    assert.equal(rejected.code, code, `${operation} rejection code`);
+  }
+  assert.equal(actor.writeCount(), writesBefore, "relayed rejections perform no writes");
+  assert.equal(effect().system.remainingDuration, 20);
+  assert.equal(effect().disabled, true);
+
+  // Transport scope: `refresh` only carries cast/successValue/remainingDuration.
+  // A durationAnchor patch is an engine-only GM write path; the sanitized
+  // request has no usable field left and the service rejects it.
+  const anchorAttempt = await requestSw25EffectOperation("refresh", {
+    actorUuid: actor.uuid, effectId,
+    durationAnchor: { regime: "roundEnd" }
+  });
+  assert.equal(anchorAttempt.ok, false, "a relayed anchor-only refresh has no whitelisted field");
+  assert.equal(anchorAttempt.code, "invalid-refresh");
+  assert.equal(effect().system.durationAnchor ?? null, null, "the transport wrote no anchor");
+
+  resetWorld();
+  console.log("  duration services: refresh/toggle/set-duration succeed via the GM; service rejections stay errors");
 }
 
 console.log("effects-relay.test.mjs: all relay/service assertions passed.");

@@ -51,6 +51,7 @@
 
 import { normalizeSw25EffectSystem } from "./effect-repair.mjs";
 import { buildSw25CanonicalName } from "./effect-identity.mjs";
+import { normalizeSw25ConditionList, normalizeSw25ConditionValue } from "./conditions.mjs";
 import {
   SW25_EFFECT_SUBTYPE,
   SW25_DURATION_SCALES,
@@ -695,18 +696,28 @@ function replaceDiscardedResult() {
 // ── The four operations ────────────────────────────────────────────────────
 
 /**
- * `apply`: create one persistent `sw25Effect` on the actor (GM authority).
+ * `apply`: create the persistent `sw25Effect` document(s) of one application
+ * on the actor (GM authority).
  *
  * The payload is normalized with the T1.3 normalizer BEFORE the write; an
  * application that would produce review-level data is rejected at the source
  * (`invalid-application`) instead of persisting invalid data (DEC-41). The
- * stacking extension point is consulted first; the documented default (no
- * Bloque 4 resolver yet) is "accumulate".
+ * stacking extension point is consulted ONCE for the whole application; the
+ * documented default (no Bloque 4 resolver yet) is "accumulate".
+ *
+ * ONE EFFECT = ONE CONDITION (Phase 1, M05): an application may carry the
+ * cast's `conditions` list; every condition then becomes its OWN effect
+ * document, sharing the application's identity, durations and cast id, and
+ * the stacking decision covers the whole group (a recast replaces every
+ * condition of the previous cast together).
  *
  * @param {Actor} actor - The actor receiving the effect.
  * @param {object} application - Application payload:
  *   family (required, non-blank string), rank (0..10, default 0), cast
- *   (casting context — see `resolveSw25CastSuccessValue`), changes
+ *   (casting context — see `resolveSw25CastSuccessValue`; the optional
+ *   `cast.timeExtensionImmune: true` marks the application as Metamagic/Time
+ *   immutable — the Phase 3b Temporary clamp — and is stored top-level as
+ *   `system.timeExtensionImmune`, CR II p. 128), changes
  *   (optional native change entries), initialDuration / remainingDuration
  *   (optional round bookkeeping, DEC-23), img, effectType, origin,
  *   casterUUID (optional provenance), familyPolicy (optional stacking policy
@@ -725,6 +736,9 @@ function replaceDiscardedResult() {
  *   scope "space"/"all"/"limited", DEC-8). `acceptReplace`
  *   (optional boolean) carries the
  *   decision for a pending stacking choice (DEC-3) and is NEVER persisted.
+ *   Phase 1 adds `condition` (single closed-vocabulary condition id) and
+ *   `conditions` (the cast's condition list; one effect per condition) —
+ *   mutually exclusive, both optional.
  *   The document `name` is NOT accepted: it is always the canonical name
  *   derived from family + rank.
  * @param {object} [options]
@@ -734,8 +748,8 @@ function replaceDiscardedResult() {
  *   must resolve to true (accept the new application) or false (keep the
  *   previous). Without it, a pending choice is returned untouched.
  * @returns {Promise<{ok: boolean, code: string, effectId?: string,
- *   effectUuid?: string, successValue?: number, replacedIds?: string[],
- *   choice?: object, error?: string}>}
+ *   effectIds?: string[], effectUuid?: string, successValue?: number,
+ *   replacedIds?: string[], choice?: object, error?: string}>}
  */
 export async function applySw25Effect(actor, application, { notify = false, decide = undefined } = {}) {
   if (game?.user?.isGM !== true) return notGmResult();
@@ -831,6 +845,48 @@ export async function applySw25Effect(actor, application, { notify = false, deci
   if (payload.acceptReplace !== undefined && typeof payload.acceptReplace !== "boolean") {
     return { ok: false, code: "invalid-application", error: "acceptReplace, when present, must be the boolean decision for a pending stacking choice (DEC-3)." };
   }
+  // Applied condition (Phase 1, M05) — ONE EFFECT = ONE CONDITION. The
+  // application carries either the single `condition` id or the cast's
+  // `conditions` list (every entry becomes its own effect document sharing
+  // this application's identity/durations, resolved by ONE stacking
+  // decision). The vocabulary is closed: unknown ids are rejected here (a
+  // caller bug) rather than persisted for later repair; absent means "no
+  // condition".
+  const hasCondition = payload.condition !== undefined && payload.condition !== null;
+  const hasConditions = payload.conditions !== undefined && payload.conditions !== null;
+  if (hasCondition && hasConditions) {
+    return {
+      ok: false,
+      code: "invalid-application",
+      error: "condition and conditions are mutually exclusive: pass the single `condition` id or the cast's `conditions` list, never both."
+    };
+  }
+  let conditionIds = [];
+  if (hasConditions) {
+    const list = normalizeSw25ConditionList(payload.conditions);
+    if (!list.ok) {
+      return {
+        ok: false,
+        code: list.code,
+        error: list.code === "unknown-condition"
+          ? "conditions must use the closed M05 condition vocabulary (module/effects/conditions.mjs)."
+          : "conditions, when present, must be a list of condition ids."
+      };
+    }
+    conditionIds = list.conditions;
+  } else if (hasCondition) {
+    const single = normalizeSw25ConditionValue(payload.condition);
+    if (!single.ok) {
+      return {
+        ok: false,
+        code: single.code,
+        error: single.code === "unknown-condition"
+          ? "condition must use the closed M05 condition vocabulary (module/effects/conditions.mjs)."
+          : "condition, when present, must be a single condition id."
+      };
+    }
+    conditionIds = [single.condition];
+  }
 
   // ── Central stacking resolution (Bloque 4) ─────────────────────────────
   // The resolver is consulted BEFORE any write, with an enriched application
@@ -901,6 +957,10 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     // otherwise from the casting context itself. It is never inferred from
     // the numeric value; a direct SV without either stays "not recorded".
     successValueSource: payload.successValueSource ?? resolveSw25CastSuccessValueSource(payload.cast),
+    // Phase 3b (CR II p. 128): the Metamagic/Time guard travels in the cast
+    // context (`cast.timeExtensionImmune`, next to the SV) and is stored
+    // top-level like the SV itself. Inert until Phase 11 (M29).
+    timeExtensionImmune: payload.cast?.timeExtensionImmune === true,
     // T6.1/DEC-8: casting instance identity and target scope (area rule).
     castId: typeof payload.castId === "string" && payload.castId.trim() !== "" ? payload.castId.trim() : null,
     effectScope: typeof payload.effectScope === "string" && payload.effectScope.trim() !== "" ? payload.effectScope.trim() : null,
@@ -930,6 +990,9 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     // field documentation in effect-model.mjs.
     gmOnly: payload.gmOnly === true,
     rules: rules.rules,
+    // The condition is stamped per-document below (ONE EFFECT = ONE
+    // CONDITION); the base system is normalized without one.
+    condition: null,
     changes: normalizeChanges(payload.changes)
   };
   const { data, issues, futureVersion } = normalizeSw25EffectSystem(structuredClone(rawSystem));
@@ -938,52 +1001,74 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     return { ok: false, code: "invalid-application", error: `The application payload does not normalize cleanly: ${issues.map(issue => issue.code).join(", ")}` };
   }
 
-  const createData = { type: SW25_EFFECT_SUBTYPE, system: data };
-  // The core ActiveEffect schema requires a non-undefined document name, and
-  // it is ALWAYS the canonical name reconstructed from family + rank
-  // (DEC-16/DEC-49): a `name` provided in the payload cannot override it, so
-  // the native name can never disagree with the persisted identity. This is
-  // the native `name` document label, not a duplicated canonicalName field;
-  // the family/rank identity fields remain the only source of truth.
-  createData.name = buildSw25CanonicalName(payload.family.trim(), payload.rank ?? 0) ?? payload.family.trim();
-  if (typeof payload.img === "string" && payload.img !== "") createData.img = payload.img;
-  if (typeof payload.origin === "string" && payload.origin !== "") createData.origin = payload.origin;
-  if (payload.duration && typeof payload.duration === "object" && !Array.isArray(payload.duration)) {
-    createData.duration = structuredClone(payload.duration);
-  }
-  // Flags are free-form document metadata (not part of the system schema).
-  // The Concealed Main Section uses flags to persist the plaintext selection
-  // record (`{ sectionId }`); the effect itself carries `system.gmOnly: true`,
-  // so the system's own effect interfaces (Effects tab, inspector) hide it
-  // from players. This is presentation-layer hiding: the document still
-  // replicates to every client like any other ActiveEffect.
-  if (payload.flags && typeof payload.flags === "object" && !Array.isArray(payload.flags)) {
-    createData.flags = structuredClone(payload.flags);
-  }
+  const buildCreateData = systemData => {
+    const createData = { type: SW25_EFFECT_SUBTYPE, system: systemData };
+    // The core ActiveEffect schema requires a non-undefined document name, and
+    // it is ALWAYS the canonical name reconstructed from family + rank
+    // (DEC-16/DEC-49): a `name` provided in the payload cannot override it, so
+    // the native name can never disagree with the persisted identity. This is
+    // the native `name` document label, not a duplicated canonicalName field;
+    // the family/rank identity fields remain the only source of truth. The
+    // applied condition is presentation-only metadata and never enters the
+    // document name (DEC-49).
+    createData.name = buildSw25CanonicalName(payload.family.trim(), payload.rank ?? 0) ?? payload.family.trim();
+    if (typeof payload.img === "string" && payload.img !== "") createData.img = payload.img;
+    if (typeof payload.origin === "string" && payload.origin !== "") createData.origin = payload.origin;
+    if (payload.duration && typeof payload.duration === "object" && !Array.isArray(payload.duration)) {
+      createData.duration = structuredClone(payload.duration);
+    }
+    // Flags are free-form document metadata (not part of the system schema).
+    // The Concealed Main Section uses flags to persist the plaintext selection
+    // record (`{ sectionId }`); the effect itself carries `system.gmOnly: true`,
+    // so the system's own effect interfaces (Effects tab, inspector) hide it
+    // from players. This is presentation-layer hiding: the document still
+    // replicates to every client like any other ActiveEffect.
+    if (payload.flags && typeof payload.flags === "object" && !Array.isArray(payload.flags)) {
+      createData.flags = structuredClone(payload.flags);
+    }
+    return createData;
+  };
+
+  // ONE EFFECT = ONE CONDITION: the application writes one document per
+  // condition (one document when it carries none). All of them share the
+  // identity, durations, anchor and cast id; the stacking decision above was
+  // taken once for the whole group, so a recast replaces every condition of
+  // the previous cast together (DEC-1: family stays the only stacking
+  // identity).
+  const createDataList = conditionIds.length === 0
+    ? [buildCreateData(structuredClone(data))]
+    : conditionIds.map(conditionId => {
+      const systemData = structuredClone(data);
+      systemData.condition = conditionId;
+      return buildCreateData(systemData);
+    });
 
   try {
-    const [created] = await runAuthorizedServiceWrite(() =>
-      actor.createEmbeddedDocuments("ActiveEffect", [createData])
+    const createdDocuments = await runAuthorizedServiceWrite(() =>
+      actor.createEmbeddedDocuments("ActiveEffect", createDataList)
     );
-    if (!created?.id) {
+    const createdList = (Array.isArray(createdDocuments) ? createdDocuments : [createdDocuments])
+      .filter(document => document);
+    if (createdList.length !== createDataList.length || createdList.some(document => !document?.id)) {
       // Foundry can resolve the create without a persisted document (e.g. a
       // rejected embedded document): that is a failed write, never an "applied".
-      return { ok: false, code: "write-failed", error: "The effect document was not persisted (no created id)." };
+      return { ok: false, code: "write-failed", error: "The effect document(s) were not persisted (missing created id(s))." };
     }
-    // Replacement plan (DEC-3/DEC-4): the new effect is created FIRST, then
-    // the replaced applications are deleted. If the delete fails, the NEW
-    // effect is rolled back, so the actor ends either with the previous state
-    // intact or with the replacement complete — never with BOTH coexisting
-    // (the documented transient between the two awaits is only visible to the
-    // executing GM client). Foundry v14 has no embedded-document transaction;
-    // a delete that fails inside Foundry itself is reported, never silently
-    // repaired (DEC-41).
+    const createdIds = createdList.map(document => document.id);
+    // Replacement plan (DEC-3/DEC-4): the new effect(s) are created FIRST,
+    // then the replaced applications are deleted. If the delete fails, the NEW
+    // documents are rolled back, so the actor ends either with the previous
+    // state intact or with the replacement complete — never with BOTH
+    // coexisting (the documented transient between the two awaits is only
+    // visible to the executing GM client). Foundry v14 has no
+    // embedded-document transaction; a delete that fails inside Foundry
+    // itself is reported, never silently repaired (DEC-41).
     if (replaceIds.length) {
       try {
         await runAuthorizedServiceWrite(() => actor.deleteEmbeddedDocuments("ActiveEffect", replaceIds));
       } catch (deleteError) {
         try {
-          await runAuthorizedServiceWrite(() => actor.deleteEmbeddedDocuments("ActiveEffect", [created.id]));
+          await runAuthorizedServiceWrite(() => actor.deleteEmbeddedDocuments("ActiveEffect", createdIds));
         } catch (rollbackError) {
           return {
             ok: false,
@@ -994,7 +1079,7 @@ export async function applySw25Effect(actor, application, { notify = false, deci
         return {
           ok: false,
           code: "replace-write-failed",
-          error: `The replacement could not be completed (${String(deleteError?.message ?? deleteError)}): the previous application(s) were conserved and the new one was rolled back.`
+          error: `The replacement could not be completed (${String(deleteError?.message ?? deleteError)}): the previous application(s) were conserved and the new one(s) were rolled back.`
         };
       }
     }
@@ -1002,8 +1087,9 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     return {
       ok: true,
       code: "applied",
-      effectId: created?.id ?? null,
-      effectUuid: created?.uuid ?? null,
+      effectId: createdIds[0],
+      effectIds: createdIds,
+      effectUuid: createdList[0]?.uuid ?? null,
       successValue: cast.successValue,
       ...(replaceIds.length ? { replacedIds: [...replaceIds] } : {})
     };
@@ -1078,7 +1164,14 @@ export async function toggleSw25Effect(actor, effectId, { active = null, notify 
   }
   const targetDisabled = active === true ? false : active === false ? true : effect.disabled !== true;
   try {
-    await runAuthorizedServiceWrite(() => effect.update({ disabled: targetDisabled }));
+    const updated = await runAuthorizedServiceWrite(() => effect.update({ disabled: targetDisabled }));
+    // A cancelled update resolves to undefined/null (Foundry v14): the
+    // returned state must agree with the persisted one, never claim a flip
+    // that did not happen. A double resolving undefined after a successful
+    // write still passes.
+    if (!updated && effect.disabled !== targetDisabled) {
+      return { ok: false, code: "update-failed", error: "The toggle was cancelled before it was persisted." };
+    }
     if (notify) ui?.notifications?.info?.(targetDisabled ? "Effect disabled." : "Effect activated.");
     return { ok: true, code: "toggled", effectId, disabled: targetDisabled };
   } catch (error) {
@@ -1180,7 +1273,21 @@ export async function refreshSw25Effect(actor, effectId, patch = {}, { notify = 
     return { ok: false, code: "invalid-refresh", error: "refresh needs at least one of: cast/successValue, remainingDuration, durationAnchor." };
   }
   try {
-    await runAuthorizedServiceWrite(() => effect.update(updateData));
+    const updated = await runAuthorizedServiceWrite(() => effect.update(updateData));
+    // A cancelled update resolves to undefined/null (Foundry v14). Verify the
+    // intended fields actually persisted before claiming success; a document
+    // double that resolves undefined after a successful write still passes.
+    const readPath = path => path.split(".").reduce(
+      (cursor, part) => (cursor == null ? undefined : cursor[part]), effect
+    );
+    const sameValue = (left, right) => {
+      if (left === right) return true;
+      if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) return false;
+      try { return JSON.stringify(left) === JSON.stringify(right); } catch { return false; }
+    };
+    if (!updated && Object.entries(updateData).some(([path, value]) => !sameValue(readPath(path), value))) {
+      return { ok: false, code: "update-failed", error: "The refresh was cancelled before it was persisted." };
+    }
     if (notify) ui?.notifications?.info?.("Effect refreshed.");
     return { ok: true, code: "refreshed", effectId, updated: updateData };
   } catch (error) {
@@ -1325,8 +1432,13 @@ export async function setSw25EffectTimeDuration(actor, effectId, patch = {}, { n
       "system.remainingDuration": nextRemaining
     }));
     // A cancelled update resolves to undefined/null (Foundry v14): report the
-    // failure instead of claiming a change that was never persisted.
-    if (!updated && effect.system?.durationScale !== "minutes") {
+    // failure instead of claiming a change that was never persisted. Comparing
+    // the persisted fields (not only the return value) also covers doubles
+    // that resolve undefined after a successful write.
+    const persisted = effect.system ?? {};
+    if (!updated && (persisted.durationScale !== "minutes"
+      || persisted.initialDuration !== nextInitial
+      || persisted.remainingDuration !== nextRemaining)) {
       return { ok: false, code: "update-failed", error: "The duration edit was cancelled before it was persisted." };
     }
     if (notify) ui?.notifications?.info?.("Effect duration updated.");
