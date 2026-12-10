@@ -6,7 +6,7 @@ This is a fork of [Sword-World-2.5-Foundry](https://github.com/DaedaIus/Sword-Wo
 
 A note from me: I am not a programmer. I am building and maintaining this fork as a hobby, with the help of AI, purely as a fan of Sword World 2.5. I test everything as I go hoping it works, but expect rough edges.
 
-![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.21.0%2B-blue)
+![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.22.0%2B-blue)
 
 ## Features at a glance
 
@@ -20,6 +20,20 @@ A note from me: I am not a programmer. I am building and maintaining this fork a
 - **Skill checks** — reorganized catalogue with per-check class lists and automatic highest-level selection.
 - **Spell drag & drop** — spells dropped on a character go straight to the viewed class page or open a wizard-type picker.
 - **Standard combat maps** — Combat A, Combat B and Coliseum scenes auto-created in a Simplified Combat Battlefields folder.
+
+## v0.22.0 - Spell mechanics catalogue, spell riders and effect cancellation flows
+
+- **Spell mechanics catalogue (Phases 0-3b)** — spells resolve their mechanics from a reviewed catalogue and binding dataset instead of ad-hoc matches: conditions, timed numeric riders, roll penalties, resource flows (MP damage/healing, healing water, HP transfer with the Undead inversion and excluded creature types) and per-spell Instant/X behaviour. The catalogue is the single source reviewed against the rulebooks, with each row citing its source.
+- **Resistance: Temporary** — the 17 Temporary spells now resolve like Neg, and a successful resistance keeps the spell effective for 10 seconds (1 round) instead of negating it. The clamp applies per target without touching the spell's base duration or the other targets of the same cast; recasts cannot merge it back to a longer duration, and the effect records the Metamagic/Time immunity for the future metamagic rules. Ties resist; natural double 1/6 remain automatic failures/successes.
+- **Spell riders as real active effects** — Freeze's −4 to all Skill Checks and the other reviewed roll-penalty riders are attached as real effect changes to the same effect document as the cast (same cast id and duration), removed together by Dispel/Wordbreak, and shown in the temporary-modifier dialog as locked, source-attributed rows.
+- **Dispel Magic and Wordbreak cast flow** — Dispel Magic routes from casting to the cancellation flow, and Wordbreak can target effects on actors the player does not own: the GM validates and executes the cancellation through the authoritative relay. Both are always-cast — the MP is spent and the roll is reported even when there is no valid effect to cancel.
+- **Effect lifecycle on unlinked tokens** — the effect system behaves identically on linked and unlinked tokens (synthetic actors): application, stacking, duration, cancellation and visual overrides all reach the correct world actor, without requiring tokens to be linked.
+- **Token visual overrides** — an effect can swap the active token's image and restore the original when the effect ends, as a purely visual change (no attribute or prototype-token writes).
+- **Chat-card effect attribution** — rolls modified by active effects show one row naming each source (for example `Effects: −4 (Freeze)`) instead of an aggregate modifier with no explanation.
+- **Healing corrections** — healing cards use the shared damage-card layout (big value, hint, expandable breakdown), overhealing never reduces current HP, Immortal Image uses its manual-healing flow instead of a damage button, and healing target selection covers the single-target case.
+- **Actor identity** — token-scoped actors canonicalize to their world actor for the effect system, so unlinked-token effects, resources and chat attribution stay consistent.
+- **Assets** — removed the obsolete character-sheet backgrounds, refreshed the two combat maps and added a token.
+- **Automated coverage** — around twenty new suites (catalogue, riders, conditions, cancellation relay, unlinked tokens, roll modifiers, healing, actor identity and more); the full battery and `npm run check` pass.
 
 ## v0.21.0 - Unified non-combat duration, combat round transitions and canonical spell identity
 
