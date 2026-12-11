@@ -465,6 +465,44 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
         })
       }, { required: false, nullable: true, initial: null }),
 
+      // ── Trigger/response payload (Phase 4, M14/M15) ──────────────────────
+      // Closed-vocabulary reactive/over-time trigger; module/effects/
+      // trigger-engine.mjs owns the event/kind vocabularies and the field
+      // semantics. `event` keys the firing moment (damageTaken |
+      // attackTargeted | roundEnd | turnEnd), `kind` selects the consumer
+      // (reduce | immunity | absorb | reflect | heal | damage) and the
+      // remaining keys parameterize it (flat amount, damageTypes/sourceTypes
+      // matchers, limited uses, the Blade Barrier no-action skip and the
+      // casting class for Power-table resolution). Nullable and absent for
+      // ordinary effects; semantic validation belongs to EffectService and
+      // the repair layer. Additive optional field, schema stays v1 (DEC-41).
+      trigger: new fields.SchemaField({
+        event: new fields.StringField({
+          required: false, nullable: true, blank: false, initial: null
+        }),
+        kind: new fields.StringField({
+          required: false, nullable: true, blank: false, initial: null
+        }),
+        amount: new fields.NumberField({
+          required: false, nullable: true, initial: null, min: 0
+        }),
+        damageTypes: new fields.ArrayField(new fields.StringField(), {
+          required: false, nullable: true, initial: null
+        }),
+        sourceTypes: new fields.ArrayField(new fields.StringField(), {
+          required: false, nullable: true, initial: null
+        }),
+        uses: new fields.NumberField({
+          required: false, nullable: true, initial: null, min: 1
+        }),
+        skipIfNoActions: new fields.BooleanField({
+          required: false, nullable: true, initial: null
+        }),
+        castingClassId: new fields.StringField({
+          required: false, nullable: true, blank: false, initial: null
+        })
+      }, { required: false, nullable: true, initial: null }),
+
       // ── Applied condition (Phase 1, M05) ─────────────────────────────────
       // Closed-vocabulary condition applied by this effect (see
       // module/effects/conditions.mjs). ONE EFFECT = ONE CONDITION: the value

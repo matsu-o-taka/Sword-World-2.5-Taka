@@ -40,6 +40,7 @@
 // which ESM resolves safely.
 
 import { SW25_EFFECT_SCHEMA_VERSION, SW25_DURATION_SCALES, SW25_ANCHOR_REGIMES, SW25_ANCHOR_EDGES, SW25_ANCHOR_STATES, SW25_SUCCESS_VALUE_SOURCES, SW25_EFFECT_SCOPES } from "./effect-model.mjs";
+import { SW25_TRIGGER_EVENTS, SW25_TRIGGER_KINDS, SW25_TRIGGER_KEYS, normalizeSw25TriggerEvent, normalizeSw25TriggerKind, canonicalSw25TriggerDamageType } from "./trigger-engine.mjs";
 import { performSw25EffectRepairWrite } from "./effect-service.mjs";
 import { repairSw25RuleElements } from "./rule-elements.mjs";
 import { normalizeSw25ConditionValue } from "./conditions.mjs";
@@ -75,6 +76,7 @@ const SCHEMA_V1_KEYS = new Set([
   "durationScale",
   "durationAnchor",
   "sourceDuration",
+  "trigger",
   "gmOnly",
   "rules",
   "condition"
@@ -522,6 +524,142 @@ export function normalizeSw25EffectSystem(raw) {
             `system.sourceDuration.amount (${amount ?? "absent"}) is not a positive number. The value was NOT modified and needs GM review.`);
         }
         data.sourceDuration = { unit: unit ?? null, amount: amount ?? null };
+      }
+    }
+  }
+
+  // ── Trigger/response payload (Phase 4, M14/M15) ─────────────────────────
+  // Approved eight-key shape { event, kind, amount, damageTypes, sourceTypes,
+  // uses, skipIfNoActions, castingClassId }; module/effects/trigger-engine.mjs
+  // owns the closed vocabularies. Lossless canonicalization (trims, numeric
+  // strings, vocabulary case/alias spellings) is auto-fixed; unknown
+  // vocabulary ids, structural incompleteness and foreign keys are KEPT and
+  // reported for GM review, never guessed (DEC-41). Absent/null stays absent.
+  if (data.trigger !== undefined && data.trigger !== null) {
+    if (typeof data.trigger !== "object" || Array.isArray(data.trigger)) {
+      pushIssue(issues, "trigger-unsupported-type", SEVERITY_REVIEW,
+        `system.trigger has an unsupported type (${Array.isArray(data.trigger) ? "array" : typeof data.trigger}). The value was NOT modified and needs GM review.`);
+    } else {
+      const clone = structuredClone(data.trigger);
+      cleanStoredString(clone, "event", issues, { blankToNull: true });
+      cleanStoredString(clone, "kind", issues, { blankToNull: true });
+      cleanStoredString(clone, "castingClassId", issues, { blankToNull: true });
+      coerceStoredInteger(clone, "amount", issues, { min: 0, allowFraction: true });
+      coerceStoredInteger(clone, "uses", issues, { min: 1 });
+      for (const key of ["damageTypes", "sourceTypes"]) {
+        if (clone[key] === undefined || clone[key] === null) continue;
+        if (!Array.isArray(clone[key])) {
+          pushIssue(issues, `trigger-${key}-unsupported-type`, SEVERITY_REVIEW,
+            `system.trigger.${key} has an unsupported type (${typeof clone[key]}); expected a list of damage-type tokens. The value was NOT modified and needs GM review.`);
+          continue;
+        }
+        let normalized = false;
+        let invalidEntry = false;
+        const unknownIds = [];
+        clone[key] = clone[key].map(entry => {
+          if (typeof entry !== "string") {
+            invalidEntry = true;
+            return entry;
+          }
+          const trimmedEntry = entry.trim();
+          if (trimmedEntry === "") {
+            invalidEntry = true;
+            return trimmedEntry;
+          }
+          if (key === "damageTypes") {
+            const canonical = canonicalSw25TriggerDamageType(trimmedEntry);
+            if (canonical === null) {
+              unknownIds.push(trimmedEntry);
+              return trimmedEntry;
+            }
+            if (canonical !== trimmedEntry) normalized = true;
+            return canonical;
+          }
+          if (trimmedEntry !== entry) normalized = true;
+          return trimmedEntry;
+        });
+        if (normalized) {
+          pushIssue(issues, `trigger-${key}-normalized`, SEVERITY_AUTO_FIXED,
+            `system.trigger.${key} entries were canonicalized losslessly (trim/case/spelling of the damage-type vocabulary).`);
+        }
+        if (invalidEntry) {
+          pushIssue(issues, `trigger-${key}-invalid-entry`, SEVERITY_REVIEW,
+            `system.trigger.${key} carries entries that are not usable damage-type tokens. The value was NOT modified and needs GM review.`);
+        }
+        if (unknownIds.length) {
+          pushIssue(issues, `trigger-${key}-unknown`, SEVERITY_REVIEW,
+            `system.trigger.${key} carries ids outside the damage-type vocabulary (${unknownIds.join(", ")}). The value was NOT modified and needs GM review.`);
+        }
+        if (clone[key].length === 0) {
+          clone[key] = null;
+          pushIssue(issues, `trigger-${key}-empty-null`, SEVERITY_AUTO_FIXED,
+            `system.trigger.${key} was empty; normalized to null (empty matcher ≡ no matcher).`);
+        }
+      }
+      if (clone.skipIfNoActions !== undefined && clone.skipIfNoActions !== null
+        && typeof clone.skipIfNoActions !== "boolean") {
+        pushIssue(issues, "trigger-skipIfNoActions-unsupported-type", SEVERITY_REVIEW,
+          `system.trigger.skipIfNoActions has an unsupported type (${typeof clone.skipIfNoActions}); expected a boolean. The value was NOT modified and needs GM review.`);
+      }
+      const allowed = new Set(SW25_TRIGGER_KEYS);
+      const foreign = Object.keys(clone).filter(key => !allowed.has(key));
+      if (foreign.length) {
+        pushIssue(issues, "trigger-foreign-keys", SEVERITY_REVIEW,
+          `system.trigger carries keys outside the approved shape (${foreign.join(", ")}). They were KEPT in place; the schema will drop them on the next document write.`);
+        data.trigger = clone;
+      } else {
+        const read = key => (Object.prototype.hasOwnProperty.call(clone, key) ? clone[key] : null);
+        const values = {
+          event: read("event"),
+          kind: read("kind"),
+          amount: read("amount"),
+          damageTypes: read("damageTypes"),
+          sourceTypes: read("sourceTypes"),
+          uses: read("uses"),
+          skipIfNoActions: read("skipIfNoActions"),
+          castingClassId: read("castingClassId")
+        };
+        if (values.event === null && values.kind === null && values.amount === null
+          && values.damageTypes === null && values.sourceTypes === null
+          && values.uses === null && values.skipIfNoActions === null
+          && values.castingClassId === null) {
+          // An all-null trigger carries no data: normalize to null (lossless).
+          data.trigger = null;
+          pushIssue(issues, "trigger-empty-null", SEVERITY_AUTO_FIXED,
+            "system.trigger had no event, kind or matcher data; normalized to null (empty trigger ≡ absent).");
+        } else {
+          if (typeof values.event === "string" && values.event !== "") {
+            const normalized = normalizeSw25TriggerEvent(values.event);
+            if (normalized === null) {
+              pushIssue(issues, "trigger-event-unknown", SEVERITY_REVIEW,
+                `system.trigger.event ("${values.event}") is not an approved trigger event (${SW25_TRIGGER_EVENTS.join(", ")}). The value was NOT modified and needs GM review.`);
+            } else if (normalized !== values.event) {
+              values.event = normalized;
+              pushIssue(issues, "trigger-event-normalized", SEVERITY_AUTO_FIXED,
+                "system.trigger.event was canonicalized losslessly (case/spelling of the trigger vocabulary).");
+            }
+          }
+          if (typeof values.kind === "string" && values.kind !== "") {
+            const normalized = normalizeSw25TriggerKind(values.kind);
+            if (normalized === null) {
+              pushIssue(issues, "trigger-kind-unknown", SEVERITY_REVIEW,
+                `system.trigger.kind ("${values.kind}") is not an approved trigger kind (${SW25_TRIGGER_KINDS.join(", ")}). The value was NOT modified and needs GM review.`);
+            } else if (normalized !== values.kind) {
+              values.kind = normalized;
+              pushIssue(issues, "trigger-kind-normalized", SEVERITY_AUTO_FIXED,
+                "system.trigger.kind was canonicalized losslessly (case/spelling of the trigger vocabulary).");
+            }
+          }
+          if (values.event === null) {
+            pushIssue(issues, "trigger-missing-event", SEVERITY_REVIEW,
+              "system.trigger carries trigger data without an event; the firing semantics cannot be derived. The value was NOT modified and needs GM review.");
+          }
+          if (values.kind === null) {
+            pushIssue(issues, "trigger-missing-kind", SEVERITY_REVIEW,
+              "system.trigger carries trigger data without a consumer kind; the response semantics cannot be derived. The value was NOT modified and needs GM review.");
+          }
+          data.trigger = values;
+        }
       }
     }
   }

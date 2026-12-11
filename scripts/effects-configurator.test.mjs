@@ -423,4 +423,155 @@ console.log("=== Effects configurator: generic effect wiring ===");
   assert.equal(rounds[0].hidden, true, "the numeric counter is visible only for counted rounds");
 }
 
+// ── T5 (Phase 4): the Trigger block. The configurator produces the SAME
+// system.trigger shape the service writes; invalid vocabulary is rejected,
+// never coerced (Phase 12 rule, ledger ruling 8). ────────────────────────────
+
+console.log("=== Effects configurator: Trigger editor (Phase 4, M14/M15) ===");
+
+const genericValues = (overrides = {}) => ({
+  id: "editing-session-id",
+  ...SW25_GENERIC_EFFECT_DEFAULTS,
+  ...overrides
+});
+
+{
+  // A configured reactive-defense trigger (†Sacred Shield shape, CR I p. 234):
+  // the form's raw values adapt to the canonical eight-key payload.
+  const built = buildSw25GenericEffectConfiguration(genericValues({
+    name: "Sacred Shield (manual)",
+    magical: "magical",
+    triggerEvent: "damageTaken",
+    triggerKind: "reduce",
+    triggerAmount: "3",
+    triggerDamageTypes: "physical",
+    triggerSourceTypes: "barbarous, undead"
+  }));
+  assert.equal(built.ok, true, JSON.stringify(built));
+  assert.deepEqual(built.configured.trigger, {
+    event: "damageTaken", kind: "reduce", amount: 3,
+    damageTypes: ["physical"], sourceTypes: ["barbarous", "undead"],
+    uses: null, skipIfNoActions: null, castingClassId: null
+  }, "the same canonical shape the service persists");
+}
+
+{
+  // A configured timed trigger (Raging Earth shape, CR I p. 227); an empty
+  // event produces NO trigger at all.
+  const timed = buildSw25GenericEffectConfiguration(genericValues({
+    name: "Raging Earth (manual)",
+    triggerEvent: "turnEnd",
+    triggerKind: "heal",
+    triggerAmount: "3"
+  }));
+  assert.equal(timed.ok, true, JSON.stringify(timed));
+  assert.deepEqual(timed.configured.trigger, {
+    event: "turnEnd", kind: "heal", amount: 3,
+    damageTypes: null, sourceTypes: null,
+    uses: null, skipIfNoActions: null, castingClassId: null
+  });
+
+  const plain = buildSw25GenericEffectConfiguration(genericValues({ name: "Plain marker" }));
+  assert.equal(plain.ok, true);
+  assert.equal(plain.configured.trigger ?? null, null, "no trigger fields: no trigger payload");
+}
+
+{
+  // A rolled timed damage trigger (Blade Barrier shape, CR II p. 132): amount
+  // blank = null (resolved at fire time) and the acted guard rides along.
+  const rolled = buildSw25GenericEffectConfiguration(genericValues({
+    name: "Blade Barrier (manual)",
+    magical: "magical",
+    triggerEvent: "turnEnd",
+    triggerKind: "damage",
+    triggerAmount: "",
+    triggerDamageTypes: "Slashing",
+    triggerSkipIfNoActions: true
+  }));
+  assert.equal(rolled.ok, true, JSON.stringify(rolled));
+  assert.deepEqual(rolled.configured.trigger, {
+    event: "turnEnd", kind: "damage", amount: null,
+    damageTypes: ["slashing"], sourceTypes: null,
+    uses: null, skipIfNoActions: true, castingClassId: null
+  }, "the authored spelling canonicalizes to the stable element id");
+}
+
+{
+  // Invalid vocabulary is REJECTED, never coerced (ruling 8): unknown event,
+  // missing kind, unknown kind, non-integer amount, zero uses, unknown damage
+  // element, blank matcher token, non-boolean guard.
+  const cases = [
+    [{ triggerEvent: "turnBegin", triggerKind: "reduce" }, /approved trigger event/],
+    [{ triggerEvent: "damageTaken" }, /kind/],
+    [{ triggerEvent: "damageTaken", triggerKind: "dodge" }, /approved trigger kind/],
+    [{ triggerEvent: "damageTaken", triggerKind: "reduce", triggerAmount: "2.5" }, /amount/],
+    [{ triggerEvent: "damageTaken", triggerKind: "reduce", triggerUses: "0" }, /uses/],
+    [{ triggerEvent: "damageTaken", triggerKind: "reduce", triggerDamageTypes: "Varies" }, /damage/],
+    [{ triggerEvent: "damageTaken", triggerKind: "reduce", triggerSourceTypes: "barbarous, , undead" }, /non-blank/],
+    [{ triggerEvent: "damageTaken", triggerKind: "reduce", triggerSkipIfNoActions: "sometimes" }, /skipIfNoActions|boolean/],
+    // Review fix R5: an event×kind pair no consumer executes is rejected
+    // (damage-time kinds answer damageTaken; heal/damage run on the
+    // round/turn anchors; attackTargeted has no implemented consumer yet).
+    [{ triggerEvent: "turnEnd", triggerKind: "reduce" }, /consumer/],
+    [{ triggerEvent: "attackTargeted", triggerKind: "heal" }, /consumer/]
+  ];
+  for (const [overrides, pattern] of cases) {
+    const rejected = buildSw25GenericEffectConfiguration(genericValues({ name: "Bad trigger", ...overrides }));
+    assert.equal(rejected.ok, false, `should reject ${JSON.stringify(overrides)}`);
+    assert.match(rejected.error, pattern);
+  }
+}
+
+{
+  // Round-trip: the configured trigger payload reaches the REAL EffectService
+  // apply and persists as the same system.trigger the cast flow writes.
+  const created = [];
+  const actor = {
+    id: "trigger-target",
+    uuid: "Actor.trigger-target",
+    name: "Trigger Target",
+    effects: [],
+    async createEmbeddedDocuments(type, documents) {
+      assert.equal(type, "ActiveEffect");
+      created.push(...documents);
+      return documents.map((document, index) => ({
+        ...document,
+        id: `created-${index}`,
+        uuid: `Actor.trigger-target.ActiveEffect.created-${index}`
+      }));
+    }
+  };
+  const configured = buildSw25GenericEffectConfiguration(genericValues({
+    name: "Manual Barrier",
+    magical: "magical",
+    triggerEvent: "turnEnd",
+    triggerKind: "damage",
+    triggerAmount: "4",
+    triggerSkipIfNoActions: true
+  })).configured;
+  const payload = configuredEffectApplication(configured);
+  assert.deepEqual(payload.trigger, configured.trigger, "the application payload transports the trigger");
+  const result = await applySw25ConfiguredEffect(actor, configured, { notify: false });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(created.length, 1);
+  assert.deepEqual(created[0].system.trigger, configured.trigger, "the persisted system.trigger equals the configured payload");
+}
+
+{
+  // The editor is wired into the Generic form: every control the adapter
+  // reads exists in the template, and the application supplies the options.
+  const [application, template] = await Promise.all([
+    readFile(new URL("../module/ui/effects.mjs", import.meta.url), "utf8"),
+    readFile(new URL("../templates/apps/effects.hbs", import.meta.url), "utf8")
+  ]);
+  for (const name of ["genericTriggerEvent", "genericTriggerKind", "genericTriggerAmount",
+    "genericTriggerDamageTypes", "genericTriggerSourceTypes", "genericTriggerUses",
+    "genericTriggerSkipIfNoActions"]) {
+    assert.match(template, new RegExp(`name="${name}"`), `the template carries ${name}`);
+    assert.match(application, new RegExp(name), `the application reads ${name}`);
+  }
+  assert.match(application, /SW25_GENERIC_TRIGGER_EVENT_OPTIONS/);
+  assert.match(application, /sw25GenericTriggerKindOptionsFor/, "the kind choices are filtered by the selected event (review fix R5)");
+}
+
 console.log("effects-configurator: all checks passed");

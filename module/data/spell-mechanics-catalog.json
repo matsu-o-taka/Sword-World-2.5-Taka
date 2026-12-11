@@ -274,7 +274,14 @@
     "damage types"
    ],
    "paramKeys": [
-    "kind"
+    "amount",
+    "castingClassId",
+    "damageTypes",
+    "event",
+    "kind",
+    "skipIfNoActions",
+    "sourceTypes",
+    "uses"
    ],
    "ruleRefs": [
     "spell texts (e.g. Autonomous Shield, Big Defender/Hydra)"
@@ -291,7 +298,14 @@
     "area"
    ],
    "paramKeys": [
-    "kind"
+    "amount",
+    "castingClassId",
+    "damageTypes",
+    "event",
+    "kind",
+    "skipIfNoActions",
+    "sourceTypes",
+    "uses"
    ],
    "ruleRefs": [
     "CR I p. 227 (Raging Earth)"

@@ -4,6 +4,7 @@
 // below only applies the immediate damage.
 
 import { buildSw25DamageContext, evaluateSw25IncomingDamage } from "../effects/damage-vulnerability.mjs";
+import { collectSw25TriggerEffects, sw25TriggerDamageTypesMatch, sw25TriggerSourceTypesMatch, consumeSw25TriggerUse } from "../effects/trigger-runtime.mjs";
 import { resolveSw25BaseActor, sw25ActorFromToken } from "../rules/actor-identity.mjs";
 import { sw25CreatureTypeMatches, sw25SpellDamageTypeBonus } from "../rules/spell-riders.mjs";
 import { characterResourceValue, updateCharacterResourceValue } from "../rules/resources.mjs";
@@ -99,7 +100,7 @@ function monsterSectionLabel(style, index = 0) {
   return style?.sectionLabel || style?.style || `Section ${index + 1}`;
 }
 
-export async function applyDamage({ actor: rawActor, total, damageType, factor = 1, combatStyleId = null, element = null, sourceUuid = null, sourceUrl = null, typeBonus = null }) {
+export async function applyDamage({ actor: rawActor, total, damageType, factor = 1, combatStyleId = null, element = null, sourceUuid = null, sourceUrl = null, typeBonus = null, fromTrigger = false }) {
   // Damage resolution reads the effect ledger (vulnerability) from the
   // persistent base Actor, even when the damage came from an unlinked token.
   const actor = resolveSw25BaseActor(rawActor);
@@ -115,10 +116,11 @@ export async function applyDamage({ actor: rawActor, total, damageType, factor =
   // never mutated: only a local context is derived from the transported
   // element/source identity. A negative rule value decreases the total at the
   // same stage, which is why the sum is clamped at 0.
-  const vulnerability = evaluateSw25IncomingDamage(
-    actor.effects ?? [],
-    buildSw25DamageContext({ damageType, element, sourceUuid, sourceUrl })
-  );
+  // The damage context is built once and shared with the trigger consumer
+  // (Phase 4, T2): the same category/element/source view drives both rule
+  // layers (vulnerability bonuses and trigger responses).
+  const damageContext = buildSw25DamageContext({ damageType, element, sourceUuid, sourceUrl });
+  const vulnerability = evaluateSw25IncomingDamage(actor.effects ?? [], damageContext);
   // Phase 3 (M01 bonusVsType): the SPELL's own type bonus rides the damage
   // instance and is added at the SAME stage as the vulnerability bonus —
   // after the half/full factor, before Defense (CR I p. 170: damage-increasing
@@ -167,7 +169,82 @@ export async function applyDamage({ actor: rawActor, total, damageType, factor =
     if (defense === null) throw new Error(`${actor.name} has invalid Defense; damage was not applied.`);
   }
   defense = Math.max(0, defense);
-  const applied = Math.max(0, adjustedRaw - defense);
+  let applied = Math.max(0, adjustedRaw - defense);
+  // ── Damage-time trigger responses (Phase 4, M14/T2) ──────────────────────
+  // Ledger ruling 2: the consumer runs AFTER Defense on the damage actually
+  // taken (`applied`) and BEFORE the HP write. reduce/immunity modify the
+  // applied amount in place; absorb recovers MP equal to the FINAL damage
+  // taken (ruling 3); reflect returns it to the damage source (ruling 4).
+  // Reflected instances are applied with `fromTrigger: true` and never
+  // re-fire triggers. Timed events (roundEnd/turnEnd) are NOT evaluated here
+  // — the duration engine owns them (T3).
+  const triggerReports = [];
+  if (!fromTrigger) {
+    const fired = collectSw25TriggerEffects(actor.effects, "damageTaken");
+    // Source identity for `sourceTypes` matching: the creature type of the
+    // damage source, resolved ONCE from the transported UUID (an item maps to
+    // its owning actor). Without a transported identity no sourceTypes
+    // matcher ever matches (conservative, like the vulnerability context).
+    const needsSource = fired.some(entry => Array.isArray(entry.trigger.sourceTypes) && entry.trigger.sourceTypes.length > 0);
+    let sourceMonsterType = null;
+    if (needsSource && damageContext.sourceUuid && typeof fromUuid === "function") {
+      const sourceDoc = await fromUuid(damageContext.sourceUuid);
+      sourceMonsterType = sourceDoc?.actor?.system?.monsterType ?? sourceDoc?.system?.monsterType ?? null;
+    }
+    const matched = [];
+    for (const entry of fired) {
+      if (!sw25TriggerDamageTypesMatch(entry.trigger.damageTypes, damageContext)) continue;
+      if (!sw25TriggerSourceTypesMatch(entry.trigger.sourceTypes, sourceMonsterType)) continue;
+      matched.push(entry);
+    }
+    // Pass 1 — reduce/immunity modify the applied amount (after Defense,
+    // ruling 2). Reduce clamps at the remaining damage; immunity negates it.
+    for (const entry of matched) {
+      const kind = entry.trigger.kind;
+      if (kind === "reduce") {
+        const cut = Math.min(applied, numericCombatValue(entry.trigger.amount) ?? 0);
+        applied -= cut;
+        entry.detail = `-${cut} damage`;
+      } else if (kind === "immunity") {
+        applied = 0;
+        entry.detail = "damage negated";
+      }
+    }
+    // Pass 2 — absorb/reflect consume the FINAL applied amount (ruling 3:
+    // absorb recovers MP equal to the damage received; ruling 4: reflect
+    // returns the received amount unless a flat amount is authored).
+    for (const entry of matched) {
+      const kind = entry.trigger.kind;
+      if (kind === "absorb") {
+        const recovered = await applyTriggerMpRecovery(actor, applied, combatStyleId);
+        entry.detail = `+${recovered} MP`;
+      } else if (kind === "reflect") {
+        const reflected = numericCombatValue(entry.trigger.amount) ?? applied;
+        let sourceActor = null;
+        if (damageContext.sourceUuid && typeof fromUuid === "function") {
+          const sourceDoc = await fromUuid(damageContext.sourceUuid);
+          sourceActor = sourceDoc?.actor ?? (sourceDoc?.type ? sourceDoc : null);
+        }
+        if (reflected > 0 && sourceActor) {
+          await applyDamage({ actor: sourceActor, total: reflected, damageType: "magical", fromTrigger: true });
+        }
+        entry.detail = `reflected ${reflected}`;
+      }
+    }
+    // Pass 3 — uses consumption (ruling 5): every firing decrements the
+    // counter in place; reaching 0 removes the effect (CR II p. 131).
+    for (const entry of matched) {
+      const consumption = await consumeSw25TriggerUse(actor, entry.effect, entry.trigger);
+      triggerReports.push({
+        effectId: entry.effect.id ?? null,
+        effectName: entry.effect.name ?? "",
+        kind: entry.trigger.kind,
+        usesLeft: consumption.usesLeft,
+        removed: consumption.removed,
+        detail: entry.detail ?? ""
+      });
+    }
+  }
   let next;
   if (actor.type === "monster") {
     const styles = foundry.utils.deepClone(Array.isArray(actor.system.combatStyles) ? actor.system.combatStyles : []);
@@ -187,10 +264,20 @@ export async function applyDamage({ actor: rawActor, total, damageType, factor =
   const typeBonusLine = typeBonusValue !== 0
     ? `<p><strong>Type Bonus:</strong> ${typeBonusValue > 0 ? "+" : ""}${typeBonusValue}${actor.system.monsterType ? ` (vs ${escape(actor.system.monsterType)})` : ""}</p>`
     : "";
+  // Fired trigger responses (Phase 4, T2): name, kind, effect and remaining
+  // uses, so the reactive defense is visible on the damage card.
+  const triggerLine = triggerReports.length
+    ? `<p><strong>Triggers:</strong> ${triggerReports.map(report => {
+        const parts = [report.kind];
+        if (report.detail) parts.push(report.detail);
+        if (report.usesLeft !== null) parts.push(report.removed ? "consumed" : `${report.usesLeft} use${report.usesLeft === 1 ? "" : "s"} left`);
+        return `${escape(report.effectName)} (${parts.map(part => escape(part)).join(" — ")})`;
+      }).join("; ")}</p>`
+    : "";
   await ChatMessage.create({
-    content: `<div class="sw25-chat-card"><h3>Damage Applied to ${escape(actor.name)}</h3><p><strong>Damage Applied:</strong> ${applied}</p>${typeBonusLine}${vulnerability.applications.length ? `<p><strong>Vulnerability:</strong> ${vulnerability.bonus >= 0 ? `+${vulnerability.bonus}` : vulnerability.bonus} (${vulnerability.applications.map(application => `${escape(application.label)} — ${escape(application.effectName)}`).join(", ")})</p><p><strong>Damage before Defense:</strong> ${adjustedRaw}</p>` : ""}</div>`
+    content: `<div class="sw25-chat-card"><h3>Damage Applied to ${escape(actor.name)}</h3><p><strong>Damage Applied:</strong> ${applied}</p>${typeBonusLine}${vulnerability.applications.length ? `<p><strong>Vulnerability:</strong> ${vulnerability.bonus >= 0 ? `+${vulnerability.bonus}` : vulnerability.bonus} (${vulnerability.applications.map(application => `${escape(application.label)} — ${escape(application.effectName)}`).join(", ")})</p><p><strong>Damage before Defense:</strong> ${adjustedRaw}</p>` : ""}${triggerLine}</div>`
   });
-  return { applied, next };
+  return { applied, next, triggers: triggerReports };
 }
 
 // ── MP path (Phase 3, M01/M02/M03) ──────────────────────────────────────────
@@ -227,6 +314,37 @@ async function updateMonsterSectionMp(actor, sectionId, next) {
   if (styleIndex === -1) throw new Error(`${actor.name} has no combat-statistics row to receive MP changes.`);
   styles[styleIndex].mp.value = next;
   await actor.update({ "system.combatStyles": styles });
+}
+
+/**
+ * MP recovery executed by the damage-time trigger consumer (Phase 4, T2:
+ * Absorb Magic, CR II p. 132 — "recover MP equal to the damage received").
+ * Mirrors the applyMpHealing resource rules WITHOUT its chat card: the fired
+ * trigger is reported on the damage card instead. Characters clamp to the
+ * effective maximum with the overheal guard; monster sections receive the
+ * full amount (HP-section precedent).
+ * @param {object} actor - Resolved base actor.
+ * @param {number|string} amount - Recovery amount.
+ * @param {string|null} combatStyleId - Monster section selector (defaults to
+ *   the first section, like the damage path).
+ * @returns {Promise<number>} The MP actually recovered.
+ */
+async function applyTriggerMpRecovery(actor, amount, combatStyleId) {
+  const recovered = Math.max(0, Math.ceil(Number(amount) || 0));
+  if (recovered === 0) return 0;
+  if (actor.type === "character") {
+    const current = characterResourceValue(actor, "mp");
+    const maximum = Math.max(0, sw25EffectiveResourceMaximum(actor, "mp"));
+    const next = maximum > 0 ? Math.max(current, Math.min(maximum, current + recovered)) : current + recovered;
+    await updateCharacterResourceValue(actor, "mp", next);
+    return next - current;
+  }
+  if (actor.type === "monster") {
+    const { monsterStyle, current } = monsterMpSection(actor, combatStyleId);
+    await updateMonsterSectionMp(actor, monsterStyle.id, current + recovered);
+    return recovered;
+  }
+  return 0;
 }
 
 /**

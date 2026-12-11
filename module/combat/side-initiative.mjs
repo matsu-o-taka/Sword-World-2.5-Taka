@@ -2,7 +2,9 @@ import { expireNaturalPower, naturalPowerRemainder } from "../rules/spell-damage
 import { processRegenerationTurn } from "../rules/spell-effects.mjs";
 import { resolveClassAssignment } from "../rules/skill-resolution.mjs";
 import { abilityBonus } from "../rules/weapon-damage.mjs";
+import { resolveSw25BaseActor } from "../rules/actor-identity.mjs";
 import { processSw25DurationEvent } from "../effects/duration-engine.mjs";
+import { clearSw25ActedThisTurn } from "../effects/trigger-runtime.mjs";
 import { sw25EffectModifier } from "../effects/effective-values.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
@@ -537,6 +539,13 @@ async function handleActionInner(payload, userId) {
     for (const combatant of validCombatants) {
       await processRegenerationTurn(combatant.actor);
       await expireNaturalPower(combatant.actor);
+      // Review fix R4 (ruling 7): a side turn force-ended WITHOUT an
+      // individual begin dispatched no turn-begin edge, so an acted marker
+      // left over from before the turn is STALE — clear it before the
+      // turn-end edge lets a skipIfNoActions trigger read it.
+      if ((turnStates[combatant.id] ?? null) === null) {
+        await clearSw25ActedThisTurn(resolveSw25BaseActor(combatant.actor));
+      }
       // T5.1 (coherence, additive): ending the side turn also ENDS the
       // combatant's individual turn. The side-switch behavior below is
       // untouched.
@@ -605,7 +614,15 @@ async function handleActionInner(payload, userId) {
     const turnEndIds = validCombatants
       .filter(combatant => turnStates[combatant.id] !== "ended")
       .map(combatant => combatant.id);
-    for (const combatant of validCombatants) turnStates[combatant.id] = "ended";
+    for (const combatant of validCombatants) {
+      // Review fix R4 (ruling 7): see the end-player force-end loop — a
+      // never-begun turn's stale acted marker is cleared before the turn-end
+      // edge reads it.
+      if ((turnStates[combatant.id] ?? null) === null) {
+        await clearSw25ActedThisTurn(resolveSw25BaseActor(combatant.actor));
+      }
+      turnStates[combatant.id] = "ended";
+    }
     const monstersDone = [...new Set([...alreadyDone, ...valid])];
     const allIds = monsterCombatants(combat).map(combatant => combatant.id);
     const complete = allIds.length > 0 && allIds.every(id => monstersDone.includes(id));

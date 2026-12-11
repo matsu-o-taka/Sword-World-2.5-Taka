@@ -337,9 +337,25 @@ function cleanField(field, value) {
   // duration identity, Phase 3 corrections, additive optional field, schema
   // stays v1) + condition (applied condition, Phase 1/M05, additive optional
   // field, schema stays v1) + timeExtensionImmune (Metamagic/Time guard,
-  // Phase 3b/CR II p. 128, additive optional boolean, schema stays v1).
-  assert.equal(Object.keys(schema).length, 23, "v1 defines exactly the twenty-three approved field groups");
+  // Phase 3b/CR II p. 128, additive optional boolean, schema stays v1) +
+  // trigger (trigger/response payload, Phase 4/M14-M15, additive optional
+  // field, schema stays v1).
+  assert.equal(Object.keys(schema).length, 24, "v1 defines exactly the twenty-four approved field groups");
   assert.equal(typeof SW25EffectModel.migrateSource, "undefined");
+}
+
+{
+  // Trigger/response payload (Phase 4, M14/M15): optional nullable eight-key
+  // object (module/effects/trigger-engine.mjs owns the vocabularies).
+  const schema = SW25EffectModel.defineSchema();
+  const trigger = schema.trigger;
+  assert.ok(trigger instanceof SchemaField, "trigger is a SchemaField");
+  assert.equal(trigger.options.required, false, "trigger is optional");
+  assert.equal(trigger.options.nullable, true, "trigger is nullable");
+  for (const key of ["event", "kind", "amount", "damageTypes", "sourceTypes",
+    "uses", "skipIfNoActions", "castingClassId"]) {
+    assert.ok(key in trigger.fields, `trigger carries the ${key} sub-field`);
+  }
 }
 
 {

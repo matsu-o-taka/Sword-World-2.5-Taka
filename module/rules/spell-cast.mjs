@@ -81,6 +81,7 @@ import {
   resolveSw25CasterAnchor
 } from "./spell-effects.mjs";
 import { requestSw25EffectOperation } from "../effects/effect-relay.mjs";
+import { setSw25ActedThisTurn } from "../effects/trigger-runtime.mjs";
 import { tokenVisualOverrideFlagsFor } from "../effects/token-visual-override.mjs";
 import {
   collectCancellationCandidates,
@@ -91,7 +92,7 @@ import {
 import { SW25_EFFECT_SCOPES } from "../effects/effect-model.mjs";
 import { resolveSw25EffectTargetKey } from "../effects/targets.mjs";
 import { sw25ConditionApplicationsForSpell } from "./condition-applications.mjs";
-import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded } from "./spell-riders.mjs";
+import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger } from "./spell-riders.mjs";
 import { transferHpButton } from "./spell-healing.mjs";
 import { canonicalSpellName, getSpellDurationData, getSpellResistance, spellDamageNature as spellDataNature } from "./spell-data.mjs";
 import { SKILL_DEFINITIONS } from "./skill-definitions.mjs";
@@ -1146,6 +1147,9 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
     return;
   }
   const casterUuid = typeof context.casterUuid === "string" && context.casterUuid.trim() !== "" ? context.casterUuid.trim() : null;
+  // Phase 4 (M14/M15): the spell's rule-validated trigger payload, read ONCE
+  // per application (null when the spell drives no trigger response).
+  const spellTrigger = sw25SpellTrigger(spell?.name);
   const identity = getInstantXSpellIdentity(spell);
   if (!identity.family) {
     console.warn(`sw25-taka: the persistent component of "${spell.name}" was NOT created: the spell has no usable identity name (DEC-1).`);
@@ -1220,6 +1224,17 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
     changes: Array.isArray(context?.changes)
       ? context.changes.map(change => ({ ...change }))
       : spellEffectChangesFor(spell?.name),
+    // Phase 4 (M14/M15): a rule-validated trigger binding of the spell rides
+    // the SAME persistent effect — same castId, same duration, same family —
+    // so Dispel/Wordbreak remove the response together with the spell. The
+    // damage-time kinds (reduce/immunity/absorb/reflect) execute in the
+    // damage pipeline; the timed kinds (heal/damage) in the duration engine.
+    // `castingClassId` is cast-time data the binding cannot know: the
+    // resolved casting class of THIS cast feeds the Power-table resolution of
+    // a rolled `damage` response (Blade Barrier, CR II p. 132).
+    ...(spellTrigger
+      ? { trigger: { ...spellTrigger, castingClassId: context.castingClassId ?? spellTrigger.castingClassId ?? null } }
+      : {}),
     durationScale: scaleData.durationScale,
     initialDuration: scaleData.initialDuration,
     remainingDuration: scaleData.remainingDuration,
@@ -1490,6 +1505,11 @@ export function hasCastPersistentComponent(spell) {
   // Phase 2: a reviewed M04 binding with structured riders (changes INCLUDING
   // the empty duration-only reminder form, or choices) opens the gate.
   if (sw25HasSpellRiders(spell?.name)) return true;
+  // Phase 4 (M14/M15): a rule-validated trigger binding owns a persistent
+  // component too — the trigger payload rides the cast's sw25Effect (the
+  // damage-time kinds execute in the damage pipeline, the timed kinds in the
+  // duration engine; both key on the effect's system.trigger).
+  if (sw25SpellTrigger(spell?.name)) return true;
   // An explicit registry entry gates the route, including the empty-array
   // reminder form (spellEffectChangesFor alone cannot tell them apart).
   const entry = SPELL_EFFECT_CHANGES.get(canonicalSpellKey(spell?.name));
@@ -1549,7 +1569,7 @@ export async function resolveCastImmediateComponents({ spell, targetResults }) {
  *   descriptors for the cast card (Instant/X only); undefined for
  *   non-Instant/X spells or an invalid SV.
  */
-export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {} }) {
+export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {}, castingClass = null }) {
   if (!hasCastPersistentComponent(spell)) return;
   if (typeof successValue !== "number" || !Number.isInteger(successValue) || successValue < 0) return;
   const immediateComponents = await resolveCastImmediateComponents({ spell, targetResults });
@@ -1586,6 +1606,10 @@ export async function createCastEffects({ spell, caster, targetResults, successV
       successValueSource,
       castId,
       damageType,
+      // Phase 4 (M14/M15): the resolved casting class of THIS cast feeds the
+      // trigger payload's castingClassId (the Power-table resolution of a
+      // rolled `damage` response). Cast-time data the binding cannot know.
+      castingClassId: castingClass?.id ?? null,
       ...(result.temporaryResisted
         ? {
             durationOverride: { durationScale: "rounds", initialDuration: 1, remainingDuration: 1 },
@@ -2054,6 +2078,12 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
   // never refunds it.
   if (applyCost) await deductCastMP(actor, prepared.cost, spell);
 
+  // Phase 4 (ruling 7): the Major Action is committed here (the MP are
+  // already spent — even an automatic failure performed the action). Mark the
+  // acted-this-turn flag the turn-end trigger consumer reads + clears
+  // (Blade Barrier's skipIfNoActions, CR II p. 132).
+  await setSw25ActedThisTurn(actor);
+
   // (4)+(5) The Spellcasting check and the ONE authoritative SV.
   const check = await rollSpellcastingCheck({ actor, castingClass: prepared.castingClass, magicPower: effectiveMagicPower });
 
@@ -2098,6 +2128,7 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
   const immediateComponents = await createCastEffects({
     spell,
     caster: actor,
+    castingClass: prepared.castingClass,
     targetResults,
     successValue: check.successValue,
     successValueSource: check.automaticSuccess ? "automatic" : "check",
@@ -2172,6 +2203,10 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
   const singleTargetDeclaration = await declareSingleTarget({ actor, spell, dialogs });
   if (singleTargetDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
   if (applyCost) await deductCastMP(actor, prepared.cost, spell);
+  // Phase 4 (ruling 7): a Minor Action (⏩) IS a turn action — the marker is
+  // set too. Combat Preparation (△) happens before the rounds and never
+  // marks the flag (the marker is turn-scoped).
+  if (modality === "minor") await setSw25ActedThisTurn(actor);
   // No dice are rolled, so no automatic failure can occur (CR1 p. 174).
   const successValue = 0;
   const targets = castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
@@ -2193,7 +2228,7 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
       targets,
       dialogs
     });
-  const immediateComponents = await createCastEffects({ spell, caster: actor, targetResults, successValue, successValueSource: "none", dialogs });
+  const immediateComponents = await createCastEffects({ spell, caster: actor, castingClass: prepared.castingClass, targetResults, successValue, successValueSource: "none", dialogs });
   await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: prepared.cost, modality, check: null, targetResults, immediateComponents });
   await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults });
   return { cast: true, successValue, targetResults, mpSpent: prepared.cost };

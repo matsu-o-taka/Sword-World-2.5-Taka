@@ -67,6 +67,7 @@ import {
   SW25_SUCCESS_VALUE_SOURCES,
   SW25_EFFECT_SCOPES
 } from "./effect-model.mjs";
+import { SW25_TRIGGER_EVENTS, SW25_TRIGGER_KINDS, normalizeSw25TriggerEvent, normalizeSw25TriggerKind, canonicalSw25TriggerDamageType, sw25TriggerEventKindAllowed } from "./trigger-engine.mjs";
 import { prepareSw25EffectRows } from "./effects-tab.mjs";
 import { normalizeSw25RuleElements } from "./rule-elements.mjs";
 
@@ -653,6 +654,115 @@ function normalizeDurationAnchor(anchor) {
 }
 
 /**
+ * Validate the optional `trigger` flow field (Phase 4, M14/M15) at the
+ * source: the approved eight-key shape with a non-blank approved event AND
+ * consumer kind pair (module/effects/trigger-engine.mjs owns the closed
+ * vocabularies), a non-negative finite amount, a positive integer uses
+ * counter, matcher lists of non-blank tokens and the canonical damage-type
+ * ids. An invalid trigger is a caller bug and rejects the application
+ * instead of persisting an unfirable effect (same philosophy as D4 for
+ * anchors). Event/kind/damage-type spellings canonicalize losslessly at the
+ * persisted shape.
+ * @param {*} trigger - Candidate trigger payload.
+ * @returns {string|null} Rejection code, or null when valid.
+ */
+function triggerRejection(trigger) {
+  if (trigger === undefined || trigger === null) return null;
+  if (!trigger || typeof trigger !== "object" || Array.isArray(trigger)) return "invalid-trigger";
+  const event = typeof trigger.event === "string" ? normalizeSw25TriggerEvent(trigger.event) : null;
+  if (event === null) {
+    return trigger.event === undefined || trigger.event === null
+      ? "invalid-trigger" : "unknown-trigger-event";
+  }
+  const kind = typeof trigger.kind === "string" ? normalizeSw25TriggerKind(trigger.kind) : null;
+  if (kind === null) {
+    return trigger.kind === undefined || trigger.kind === null
+      ? "invalid-trigger" : "unknown-trigger-kind";
+  }
+  // Review fix R5: an event×kind pair no consumer executes is rejected, never
+  // persisted as a permanently inert payload.
+  if (!sw25TriggerEventKindAllowed(event, kind)) return "incompatible-trigger-kind";
+  if (trigger.amount !== undefined && trigger.amount !== null
+    && (typeof trigger.amount !== "number" || !Number.isFinite(trigger.amount) || trigger.amount < 0)) {
+    return "invalid-trigger-amount";
+  }
+  if (trigger.uses !== undefined && trigger.uses !== null
+    && (typeof trigger.uses !== "number" || !Number.isInteger(trigger.uses) || trigger.uses < 1)) {
+    return "invalid-trigger-uses";
+  }
+  for (const key of ["damageTypes", "sourceTypes"]) {
+    const list = trigger[key];
+    if (list === undefined || list === null) continue;
+    if (!Array.isArray(list)) return "invalid-trigger-matchers";
+    for (const entry of list) {
+      if (typeof entry !== "string" || entry.trim() === "") return "invalid-trigger-matchers";
+    }
+    if (key === "damageTypes") {
+      for (const entry of list) {
+        if (canonicalSw25TriggerDamageType(entry) === null) return "unknown-trigger-damage-type";
+      }
+    }
+  }
+  if (trigger.skipIfNoActions !== undefined && trigger.skipIfNoActions !== null
+    && typeof trigger.skipIfNoActions !== "boolean") {
+    return "invalid-trigger";
+  }
+  if (trigger.castingClassId !== undefined && trigger.castingClassId !== null
+    && (typeof trigger.castingClassId !== "string" || trigger.castingClassId.trim() === "")) {
+    return "invalid-trigger";
+  }
+  return null;
+}
+
+/** Rejection messages for the `trigger` validation (Phase 4, M14/M15). */
+const TRIGGER_ERRORS = {
+  "invalid-trigger": `trigger, when present, must be { event (${SW25_TRIGGER_EVENTS.join("|")}), kind (${SW25_TRIGGER_KINDS.join("|")}), amount?, damageTypes?, sourceTypes?, uses?, skipIfNoActions?, castingClassId? }: a trigger must declare both its event and its consumer kind, amounts must be non-negative finite numbers, uses a positive integer, matchers lists of non-blank strings and skipIfNoActions a boolean.`,
+  "unknown-trigger-event": `trigger.event must be an approved trigger event (${SW25_TRIGGER_EVENTS.join(", ")}).`,
+  "unknown-trigger-kind": `trigger.kind must be an approved trigger kind (${SW25_TRIGGER_KINDS.join(", ")}).`,
+  "invalid-trigger-amount": "trigger.amount, when present, must be a non-negative finite number (null resolves the amount at fire time).",
+  "invalid-trigger-uses": "trigger.uses, when present, must be a positive integer (null means unlimited during the effect's duration; the counter reaching 0 removes the effect).",
+  "invalid-trigger-matchers": "trigger.damageTypes/sourceTypes, when present, must be lists of non-blank string tokens.",
+  "unknown-trigger-damage-type": "trigger.damageTypes entries must be stable damage-element ids, the physical/magical categories or the any sentinel (module/rules/damage-elements.mjs).",
+  "incompatible-trigger-kind": "trigger.event×kind must pair an event with a kind an executing consumer answers: the damage-time kinds (reduce, immunity, absorb, reflect) run on damageTaken, heal/damage run on roundEnd/turnEnd, and attackTargeted has no implemented consumer yet."
+};
+
+/**
+ * Build the persisted `system.trigger` value (Phase 4, M14/M15) from the
+ * validated application field: the canonical eight-key shape with the
+ * vocabularies canonicalized (event/kind case, damage-type spellings), or
+ * null when absent/invalid (invalid triggers are rejected above; null is
+ * never invented).
+ * @param {*} trigger - Validated candidate trigger.
+ * @returns {object|null}
+ */
+function normalizeTriggerField(trigger) {
+  if (!trigger || typeof trigger !== "object" || Array.isArray(trigger)) return null;
+  const event = typeof trigger.event === "string" ? normalizeSw25TriggerEvent(trigger.event) : null;
+  if (event === null) return null; // rejected above; never invented
+  const kind = typeof trigger.kind === "string" ? normalizeSw25TriggerKind(trigger.kind) : null;
+  const trim = value => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
+  const matcherList = (value, canonicalize) => {
+    if (!Array.isArray(value) || value.length === 0) return null;
+    return value.map(entry => {
+      const trimmed = typeof entry === "string" ? entry.trim() : entry;
+      return canonicalize ? (canonicalSw25TriggerDamageType(trimmed) ?? trimmed) : trimmed;
+    });
+  };
+  return {
+    event,
+    kind,
+    amount: typeof trigger.amount === "number" && Number.isFinite(trigger.amount) && trigger.amount >= 0
+      ? trigger.amount : null,
+    damageTypes: matcherList(trigger.damageTypes, true),
+    sourceTypes: matcherList(trigger.sourceTypes, false),
+    uses: typeof trigger.uses === "number" && Number.isInteger(trigger.uses) && trigger.uses >= 1
+      ? trigger.uses : null,
+    skipIfNoActions: typeof trigger.skipIfNoActions === "boolean" ? trigger.skipIfNoActions : null,
+    castingClassId: trim(trigger.castingClassId)
+  };
+}
+
+/**
  * Collect the target's decision for a `choice-required` stacking outcome
  * (DEC-3 step 3 / DEC-22). UI-independent: the decision comes from the
  * injected async provider (`decide`, used by the T4.3 dialog) or from the
@@ -828,6 +938,14 @@ export async function applySw25Effect(actor, application, { notify = false, deci
   if (durationAnchorProblem) {
     return { ok: false, code: durationAnchorProblem, error: DURATION_ANCHOR_ERRORS[durationAnchorProblem] };
   }
+  // Trigger/response payload (Phase 4, M14/M15): the closed event/kind
+  // vocabularies and the shape contract are enforced at the source — an
+  // invalid trigger rejects the application instead of persisting an
+  // unfirable effect.
+  const triggerProblem = triggerRejection(payload.trigger);
+  if (triggerProblem) {
+    return { ok: false, code: triggerProblem, error: TRIGGER_ERRORS[triggerProblem] };
+  }
   // Native isolation first (D1/D6/D11 is the more fundamental contract),
   // then the DEC-23 counter bookkeeping of the counted `rounds` scale.
   const nativeDurationProblem = nativeDurationRejection(payload.duration);
@@ -984,6 +1102,9 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     // two-key shape or null. No countdown semantics of its own — the
     // combat-entry flow reads it to offer the combat-equivalent conversion.
     sourceDuration: normalizeSourceDurationField(payload.sourceDuration),
+    // Trigger/response payload (Phase 4, M14/M15): the canonical eight-key
+    // shape or null (an absent trigger is never invented).
+    trigger: normalizeTriggerField(payload.trigger),
     // Presentation visibility (gmOnly): an effect the system's own interfaces
     // show only to GM users. Nothing mechanical derives from it (the duration
     // engine and effective values read documents directly); see the schema
@@ -1203,7 +1324,7 @@ export async function refreshSw25Effect(actor, effectId, patch = {}, { notify = 
     return { ok: false, code: "no-effect", error: "No system effect with that id exists on the actor." };
   }
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
-    return { ok: false, code: "invalid-refresh", error: "refresh needs at least one of: cast/successValue, remainingDuration, durationAnchor." };
+    return { ok: false, code: "invalid-refresh", error: "refresh needs at least one of: cast/successValue, remainingDuration, durationAnchor, triggerUses." };
   }
 
   const updateData = {};
@@ -1269,8 +1390,29 @@ export async function refreshSw25Effect(actor, effectId, patch = {}, { notify = 
     updateData["system.durationAnchor"] = normalizeDurationAnchor(patch.durationAnchor);
   }
 
+  // Trigger uses counter (Phase 4, T2/ledger ruling 5): the remaining firing
+  // count of the effect's trigger payload. Every engine firing decrements it;
+  // null clears the counter back to unlimited. Reaching 0 is the engine's
+  // REMOVAL path (the effect is deleted, never persisted with a zero
+  // counter), so zero/negative/fractional values are refused exactly like the
+  // apply-path validation.
+  if (patch.triggerUses !== undefined) {
+    const value = patch.triggerUses;
+    if (value === null) {
+      updateData["system.trigger.uses"] = null;
+    } else if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
+      return {
+        ok: false,
+        code: "invalid-trigger-uses",
+        error: "triggerUses must be a positive integer (or null to clear the counter); reaching 0 removes the effect instead of persisting a zero."
+      };
+    } else {
+      updateData["system.trigger.uses"] = value;
+    }
+  }
+
   if (!Object.keys(updateData).length) {
-    return { ok: false, code: "invalid-refresh", error: "refresh needs at least one of: cast/successValue, remainingDuration, durationAnchor." };
+    return { ok: false, code: "invalid-refresh", error: "refresh needs at least one of: cast/successValue, remainingDuration, durationAnchor, triggerUses." };
   }
   try {
     const updated = await runAuthorizedServiceWrite(() => effect.update(updateData));

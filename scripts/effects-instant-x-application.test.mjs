@@ -279,6 +279,11 @@ const poisonSpell = makeSpell(
   "Venom Bolt",
   "Cost: MP6\nTarget: 1 enemy\nDuration: Instant/10 seconds (1 round)\nResistance: Negates\nType: Poison"
 );
+const ragingEarth = makeSpell(
+  "Actor.caster-1.Item.raging-earth",
+  "Raging Earth",
+  "Cost: MP7\nTarget: 2-3 areas (10m Radius)/Space\nRange/Area: 1 (10m) / Target\nDuration: 30 seconds (3 rounds)\nResistance: Can't"
+);
 
 const casterCombatant = { id: "cmbt-caster", actorUuid: CASTER_UUID, tokenId: "tkn-caster", name: "Caster" };
 function setActiveCombat() {
@@ -727,5 +732,66 @@ if (process.env.T57C_DEBUG === "1") {
 
 // ── Completion ─────────────────────────────────────────────────────────────
 
-console.log("T5.7-C Instant/X integration: all 9 cases + transport checks passed.");
+// ── Phase 4 (T4): the spell's rule-validated trigger rides the persistent
+// component, with the cast's casting class id filled in ──────────────────────
+
+{
+  setGm();
+  setActiveCombat();
+  const target = new MockActor("trigger-target-1", "Raging Target");
+  actorsCollection.push(target);
+  await applyInstantXPersistentEffect(target, {
+    spellUuid: ragingEarth.uuid,
+    casterUuid: CASTER_UUID,
+    successValue: 9,
+    damageType: "magical",
+    castingClassId: "cls-conjurer"
+  });
+  assert.equal(target.effects.length, 1, "the trigger carrier is created for the timed spell");
+  const system = target.effects[0].system;
+  assert.deepEqual(system.trigger, {
+    event: "turnEnd", kind: "heal", amount: 3,
+    damageTypes: null, sourceTypes: null,
+    uses: null, skipIfNoActions: null, castingClassId: "cls-conjurer"
+  }, "the trigger payload carries the cast's casting class id");
+  assert.equal(system.casterUUID, CASTER_UUID, "the rolled-damage resolution needs the caster link");
+  assert.equal(target.effects[0].origin, ragingEarth.uuid, "the rolled-damage resolution needs the origin spell");
+  record("T4: a rule-validated trigger binding rides the persistent component (casting class id filled at cast time)");
+}
+
+{
+  setGm();
+  setActiveCombat();
+  const target = new MockActor("trigger-target-2", "Barrier Target");
+  actorsCollection.push(target);
+  await spellCast.createCastEffects({
+    spell: ragingEarth,
+    caster,
+    targetResults: [{ target, resisted: false }],
+    successValue: 9,
+    successValueSource: "check",
+    castingClass: { id: "cls-conjurer", name: "Conjurer", type: "class", system: { level: 3 } }
+  });
+  assert.equal(target.effects.length, 1, "createCastEffects creates the trigger carrier");
+  assert.equal(target.effects[0].system.trigger.castingClassId, "cls-conjurer", "createCastEffects threads the resolved casting class");
+  record("T4: createCastEffects threads castingClass into the trigger payload");
+}
+
+{
+  setGm();
+  setActiveCombat();
+  const target = new MockActor("no-trigger-target", "Plain Target");
+  actorsCollection.push(target);
+  await applyInstantXPersistentEffect(target, {
+    spellUuid: shockingWave.uuid,
+    casterUuid: CASTER_UUID,
+    successValue: 13,
+    damageType: "magical"
+  });
+  assert.equal(target.effects.length, 1);
+  assert.equal(target.effects[0].system.trigger ?? null, null, "a spell without a trigger binding creates no trigger payload");
+  record("T4: a spell without a trigger binding stays trigger-free");
+}
+
+console.log("T5.7-C Instant/X integration: all 9 cases + transport + T4 trigger cases passed.");
 process.exit(0);

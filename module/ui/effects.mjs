@@ -16,11 +16,13 @@ import {
   buildSw25DamageVulnerabilityConfiguration,
   buildSw25GenericEffectConfiguration,
   resolveSw25ControlledActor,
+  sw25GenericTriggerKindOptionsFor,
   SW25_DAMAGE_VULNERABILITY_DEFAULTS,
   SW25_GENERIC_DURATION_OPTIONS,
   SW25_GENERIC_EFFECT_DEFAULTS,
   SW25_GENERIC_EFFECT_TYPE_OPTIONS,
-  SW25_GENERIC_MAGICAL_OPTIONS
+  SW25_GENERIC_MAGICAL_OPTIONS,
+  SW25_GENERIC_TRIGGER_EVENT_OPTIONS
 } from "../effects/effect-configurator.mjs";
 import {
   listSw25DamageElementOptions
@@ -129,6 +131,14 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       ].map(option => ({
         ...option,
         selected: this._genericState.conditionId === option.id
+      })),
+      triggerEventOptions: SW25_GENERIC_TRIGGER_EVENT_OPTIONS.map(option => ({
+        ...option,
+        selected: this._genericState.triggerEvent === option.id
+      })),
+      triggerKindOptions: sw25GenericTriggerKindOptionsFor(this._genericState.triggerEvent).map(option => ({
+        ...option,
+        selected: this._genericState.triggerKind === option.id
       }))
     };
   }
@@ -185,7 +195,14 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       effectType: String(data.get("genericEffectType") ?? ""),
       durationScale: String(data.get("genericDurationScale") ?? ""),
       durationValue: String(data.get("genericDurationValue") ?? "1"),
-      conditionId: String(data.get("genericConditionId") ?? "")
+      conditionId: String(data.get("genericConditionId") ?? ""),
+      triggerEvent: String(data.get("genericTriggerEvent") ?? ""),
+      triggerKind: String(data.get("genericTriggerKind") ?? ""),
+      triggerAmount: String(data.get("genericTriggerAmount") ?? ""),
+      triggerDamageTypes: String(data.get("genericTriggerDamageTypes") ?? ""),
+      triggerSourceTypes: String(data.get("genericTriggerSourceTypes") ?? ""),
+      triggerUses: String(data.get("genericTriggerUses") ?? ""),
+      triggerSkipIfNoActions: data.get("genericTriggerSkipIfNoActions") !== null
     };
   }
 

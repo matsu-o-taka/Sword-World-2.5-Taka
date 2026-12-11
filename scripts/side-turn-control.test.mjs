@@ -378,6 +378,58 @@ console.log("=== 7. end-player still runs the per-actor turn effects ===");
   record("end-player behavior (regeneration / natural power) untouched");
 }
 
+// ── 7b. A force-ended turn that never began clears the stale acted marker ───
+
+console.log("=== 7b. force-ended never-begun turns clear the stale acted marker ===");
+{
+  // Review fix R4 (ruling 7): the acted marker is turn-scoped. A side turn
+  // force-ended WITHOUT an individual begin dispatched no turn-begin edge, so
+  // a marker left over from before the turn (out-of-combat action, previous
+  // encounter) is STALE — it must be cleared before the turn-end edge lets a
+  // skipIfNoActions trigger read it.
+  const actor = {
+    id: "pc-stale",
+    type: "character",
+    name: "pc-stale",
+    isOwner: true,
+    effects: [{
+      id: "ef-stale-skip",
+      type: "sw25Effect",
+      name: "Stale Barrier",
+      disabled: false,
+      system: {
+        trigger: {
+          event: "turnEnd", kind: "damage", amount: 4,
+          damageTypes: null, sourceTypes: null, uses: null,
+          skipIfNoActions: true, castingClassId: null
+        },
+        durationScale: null, durationAnchor: null,
+        remainingDuration: null, initialDuration: null
+      }
+    }],
+    flags: { "sw25-taka:sw25ActedThisTurn": true }, // stale: acted BEFORE this turn
+    getFlag(scope, key) { return this.flags?.[`${scope}:${key}`]; },
+    async setFlag(scope, key, value) { this.flags[`${scope}:${key}`] = value; return this; },
+    async unsetFlag(scope, key) { delete this.flags[`${scope}:${key}`]; return this; },
+    items: [],
+    system: { hp: { value: 10, max: 20 } },
+    async update(data) {
+      if (data["system.hp.value"] !== undefined) this.system.hp = { ...this.system.hp, value: data["system.hp.value"] };
+    },
+    async deleteEmbeddedDocuments() { return []; }
+  };
+  const combatant = makeCombatant(actor);
+  const bystander = makeCombatant(makeActor("pc-bystander", "character")); // keeps the side INCOMPLETE
+  const combat = makeCombat({ players: [combatant, bystander] });
+  seedSideState(combat, { phase: "players", firstPhase: "players", turnStates: {} }); // the turn never began
+  await handleAction({ action: "end-player", combatId: combat.id, combatantIds: [combatant.id], gmOverride: true }, "user-gm");
+  assert.equal(actor.system.hp.value, 10, "the stale marker was cleared first: the skipIfNoActions trigger skipped");
+  assert.notEqual(actor.getFlag("sw25-taka", "sw25ActedThisTurn"), true, "the stale marker did not survive the force-end");
+  assert.equal(stateOf(combat).turnStates[combatant.id], "ended", "the individual turn is still registered as ended");
+  assert.equal(stateOf(combat).turnStates[bystander.id], undefined, "the unforced combatant keeps no turn state");
+  record("force-end of a never-begun turn clears the stale acted marker before the turn-end edge");
+}
+
 function actorOf(combat, combatantId) {
   return combat.combatants.get(combatantId).actor;
 }

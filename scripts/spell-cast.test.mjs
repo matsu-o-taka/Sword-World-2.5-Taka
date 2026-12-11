@@ -312,6 +312,30 @@ const fireBolt = SPELL("fire-bolt", "Fire Bolt", {
   resistance: "half"
 });
 
+// Blade Barrier (CR II p. 132): the promoted rolled-damage trigger binding —
+// 30 seconds (3 rounds), Can't. Its trigger rides the persistent component
+// and the resolved casting class feeds the per-turn rolled damage.
+const bladeBarrier = SPELL("blade-barrier", "Blade Barrier", {
+  mpCost: 8,
+  hasPowerTable: false,
+  metadata: "Target: 1 enemy\nDuration: 30 seconds (3 rounds)\nResistance: Can't",
+  target: "character",
+  duration: "30 seconds (3 rounds)",
+  resistance: "cant"
+});
+
+// ⏩Blade Barrier: the same binding through the Minor Action flow (no check,
+// SV 0) — the second production createCastEffects call site.
+const minorBladeBarrier = SPELL("minor-blade-barrier", "⏩Blade Barrier", {
+  mpCost: 8,
+  hasPowerTable: false,
+  metadata: "Target: 1 enemy\nDuration: 30 seconds (3 rounds)\nResistance: Can't",
+  target: "character",
+  duration: "30 seconds (3 rounds)",
+  resistance: "cant",
+  minorAction: true
+});
+
 const healingWater = SPELL("healing-water", "Healing Water", {
   mpCost: 3,
   hasPowerTable: false,
@@ -2781,6 +2805,120 @@ console.log("=== cast card routing: M02 healing behavior owns the action block (
   assert.ok(chatCreations.at(-1).content.includes('data-sw25-chat-action="roll-spell-damage"'), "the fallback still offers Roll Damage");
   assert.ok(chatCreations.at(-1).content.includes('data-target-id="Actor.zombie-1"'), "the button carries the non-excluded target");
   record("case 28c: non-excluded targets keep the generic damage fallback");
+}
+
+// ── T4 (Phase 4): the turn's Major/Minor Actions mark the acted flag ────────
+// Ruling 7: the acted marker is what Blade Barrier's skipIfNoActions reads at
+// the turn-end edge. A cast IS a Major/Minor Action (CR1 pp. 172-174) — a
+// failed cast still performed it; a cast cancelled before execution did not.
+// Combat Preparation (△) happens before the rounds, so it never marks it.
+
+{
+  resetDialogs();
+  clearCombat();
+  gameTargets = [{ actor: monsterOf("m-acted-1", "Goblin", "3 (10)") }];
+  rollQueue = [[4, 4]]; // SV 15 > passive 10 → affected
+  chatCreations.length = 0;
+  caster.system.mp.value = 20; // fresh resource for this scenario
+  const result = await castSpellAsMajor({ actor: caster, spell: fireBolt, dialogs });
+  assert.equal(result.cast, true);
+  assert.equal(caster.getFlag("sw25-taka", "sw25ActedThisTurn"), true, "a Major Action cast marks the acted flag");
+}
+
+{
+  // Automatic failure: the action was still performed (the MP are spent).
+  resetDialogs();
+  clearCombat();
+  gameTargets = [{ actor: monsterOf("m-acted-2", "Orc", "2 (9)") }];
+  rollQueue = [[1, 1]];
+  chatCreations.length = 0;
+  caster.system.mp.value = 20;
+  const result = await castSpellAsMajor({ actor: caster, spell: venomMark, dialogs });
+  assert.equal(result.cast, false);
+  assert.equal(result.automaticFailure, true);
+  assert.equal(caster.getFlag("sw25-taka", "sw25ActedThisTurn"), true, "a failed cast still performed the Major Action");
+}
+
+{
+  // Cancelled before execution (the modifier prompt declined): no action,
+  // no marker, no MP.
+  resetDialogs();
+  clearCombat();
+  gameTargets = [{ actor: monsterOf("m-acted-3", "Goblin", "3 (10)") }];
+  rollQueue = [];
+  chatCreations.length = 0;
+  caster.system.mp.value = 20;
+  caster.flags["sw25-taka:sw25ActedThisTurn"] = undefined; // fresh marker state
+  const result = await castSpellAsMajor({ actor: caster, spell: fireBolt, dialogs, promptModifiers: async () => null });
+  assert.equal(result.cast, false);
+  assert.equal(result.cancelled, true);
+  assert.equal(caster.system.mp.value, 20, "a cancelled cast spends no MP");
+  assert.notEqual(caster.getFlag("sw25-taka", "sw25ActedThisTurn"), true, "a cancelled cast performed no action");
+}
+
+{
+  // Minor Action (⏩): also a turn action — the marker is set too.
+  resetDialogs();
+  setCombat(); // rounds scale needs the caster anchor
+  gameTargets = []; // self-cast: a Can't spell resolves onto the caster
+  rollQueue = [];
+  chatCreations.length = 0;
+  caster.system.mp.value = 20;
+  const result = await castSpellAsMinor({ actor: caster, spell: quickShield, dialogs });
+  assert.equal(result.cast, true);
+  assert.equal(caster.getFlag("sw25-taka", "sw25ActedThisTurn"), true, "a Minor Action cast marks the acted flag too");
+}
+
+{
+  // Combat Preparation (△): happens before the rounds — NOT a turn action.
+  resetDialogs();
+  setCombat();
+  gameTargets = [];
+  chatCreations.length = 0;
+  caster.flags["sw25-taka:combatPreparationCasts"] = undefined;
+  caster.flags["sw25-taka:sw25ActedThisTurn"] = undefined;
+  rollQueue = [];
+  const result = await castSpellInCombatPreparation({ actor: caster, spell: wardSigil, dialogs });
+  assert.equal(result.cast, true);
+  assert.notEqual(caster.getFlag("sw25-taka", "sw25ActedThisTurn"), true, "Combat Preparation is not a turn action (ruling 7)");
+}
+
+{
+  // Review fix R1 (ruling 6): the cast flow threads the RESOLVED casting
+  // class into the trigger payload — Blade Barrier's rolled per-turn damage
+  // needs the caster's Magic Power FOR THE CASTING CLASS at fire time
+  // (resolveTriggerDamageAmount looks the class item up by this id).
+  resetDialogs();
+  setCombat();
+  combatState.started = true; // a STARTED combat: normal modalities (case 16c semantics)
+  gameTargets = [{ actor: monsterOf("m-barrier-1", "Goblin", "3 (10)") }];
+  rollQueue = [[4, 4]];
+  chatCreations.length = 0;
+  caster.system.mp.value = 20;
+  const result = await castSpellAsMajor({ actor: caster, spell: bladeBarrier, dialogs });
+  assert.equal(result.cast, true, JSON.stringify(result));
+  const carrier = gameTargets[0].actor.effects[0];
+  assert.ok(carrier, "the persistent trigger carrier is created");
+  assert.equal(carrier.system.trigger?.event, "turnEnd", "the rule-validated binding rides the persistent component");
+  assert.equal(carrier.system.trigger.kind, "damage");
+  assert.equal(carrier.system.trigger.castingClassId, "cls-sorcerer", "the resolved casting class id reaches the payload (review fix R1)");
+}
+
+{
+  // The Minor Action flow threads the casting class too (the second
+  // production createCastEffects call site).
+  resetDialogs();
+  setCombat();
+  combatState.started = true;
+  gameTargets = [{ actor: monsterOf("m-barrier-2", "Goblin", "3 (10)") }];
+  rollQueue = [];
+  chatCreations.length = 0;
+  caster.system.mp.value = 20;
+  const result = await castSpellAsMinor({ actor: caster, spell: minorBladeBarrier, dialogs });
+  assert.equal(result.cast, true, JSON.stringify(result));
+  const carrier = gameTargets[0].actor.effects[0];
+  assert.ok(carrier, "the minor flow creates the trigger carrier");
+  assert.equal(carrier.system.trigger?.castingClassId, "cls-sorcerer", "the minor flow threads the casting class as well");
 }
 
 console.log("Spellcasting flow: all cases passed.");

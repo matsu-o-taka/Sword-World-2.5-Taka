@@ -109,9 +109,9 @@
 
 **Depends on:** Phases 0-1, 3. **Rule refs:** spell texts; CR I p. 227 (per-round regen); duration anchors in `duration-engine.mjs`.
 
-- [ ] Add a declared trigger registry on `sw25Effect` (`system.trigger = { event: "damageTaken"|"attackTargeted"|"roundEnd", ... }`) with consumers: reduce/absorb/reflect/full-immunity with `uses` or once-per-day limits (Absorb Magic, Big Defender/Hydra, Cold Protector suspension semantics).
-- [ ] Hook points in `damage-application.mjs` (before/after HP application) and combat round updates; per-round damage/heal payloads via the existing round anchors.
-- [ ] Tests: trigger fires once per use, expires, respects damage types, stacks policy = central layer (DEC-37/44, out of scope here).
+- [x] Add a declared trigger registry on `sw25Effect` (`system.trigger = { event: "damageTaken"|"attackTargeted"|"roundEnd", ... }`) with consumers: reduce/absorb/reflect/full-immunity with `uses` or once-per-day limits (Absorb Magic, Big Defender/Hydra, Cold Protector suspension semantics). *(Shipped 2026-12-11: vocabulary extended with `turnEnd` — both verified M15 texts key on the target's turn end (ledger ruling 1); consumers reduce/immunity/absorb/reflect (damage-time, T2) + heal/damage (timed, T3); `attackTargeted` declared-only. Absorb Magic stays M03/`auto` — engine + configurator shipped, spell wiring lands with its review transition (ruling 3).)*
+- [x] Hook points in `damage-application.mjs` (before/after HP application) and combat round updates; per-round damage/heal payloads via the existing round anchors. *(Shipped 2026-12-11: damage-time pass AFTER Defense on `applied`, before the HP write (ruling 2); timed responses in the duration engine on the turn-begin/turn-end/round-end anchors (DEC-51/T5.3); Blade Barrier's per-turn amount rolled at fire time via the origin spell's Power table (ruling 6).)*
+- [x] Tests: trigger fires once per use, expires, respects damage types, stacks policy = central layer (DEC-37/44, out of scope here). *(Shipped 2026-12-11: `effects-trigger.test.mjs` — match matrix, uses depletion + effect removal, damageTypes/sourceTypes filters, fromTrigger anti-recursion guard, timed heal/damage/skip/uses; stacked multiple triggers processed in sequence per firing.)*
 
 ## Phase 5 — Action & movement restrictions (M06 24, M07 41)
 

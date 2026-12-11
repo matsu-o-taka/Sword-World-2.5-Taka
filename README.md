@@ -6,7 +6,7 @@ This is a fork of [Sword-World-2.5-Foundry](https://github.com/DaedaIus/Sword-Wo
 
 A note from me: I am not a programmer. I am building and maintaining this fork as a hobby, with the help of AI, purely as a fan of Sword World 2.5. I test everything as I go hoping it works, but expect rough edges.
 
-![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.22.0%2B-blue)
+![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.23.0%2B-blue)
 
 ## Features at a glance
 
@@ -20,6 +20,17 @@ A note from me: I am not a programmer. I am building and maintaining this fork a
 - **Skill checks** — reorganized catalogue with per-check class lists and automatic highest-level selection.
 - **Spell drag & drop** — spells dropped on a character go straight to the viewed class page or open a wizard-type picker.
 - **Standard combat maps** — Combat A, Combat B and Coliseum scenes auto-created in a Simplified Combat Battlefields folder.
+
+## v0.23.0 - Trigger/response engine: reactive defense and over-time effects
+
+- **`system.trigger` on active effects** — a canonical 8-key payload (`event`, `kind`, `amount`, `damageTypes`, `sourceTypes`, `uses`, `skipIfNoActions`, `castingClassId`) validated at write time against closed vocabularies. Invalid or unfirable payloads are rejected, never persisted: an event×kind pair with no executing consumer (for example `turnEnd` + `reduce`) is refused with `incompatible-trigger-kind`, and the Generic effect configurator only offers the kind choices its selected event can execute.
+- **Damage-time responses (M14)** — effects like †Sacred Shield and Magic Reflection answer `damageTaken` inside the real damage pipeline, between Defense and the HP write: reduce (−3 damage), immunity, absorb and reflect. The response rides the damage card ("Triggers: †Sacred Shield (reduce — -3 damage)"), respects the printed damage types and source types (physical from barbarous/undead for †Sacred Shield, CR I p. 234), and a fired response never re-enters the pipeline (no trigger chains).
+- **Over-time effects (M15)** — `roundEnd`/`turnEnd` kinds: timed healing (Raging Earth, CR I p. 227) clamps characters to their effective maximum, and timed damage (Blade Barrier, CR II p. 132) is the spell's own damage — it rides the real pipeline so its printed "Type: Slashing" drives the vulnerability stage, rolling the origin spell's Power table plus the caster's Magic Power each turn (`castingClassId` is filled in by the cast flow).
+- **Turn-scoped actuation** — effects with `skipIfNoActions` only fire when their carrier performed a Major or Minor Action during the turn being closed. The acted marker lives on the persistent actor (unlinked tokens resolve to it), is cleared on turn begin and force-ended never-begun turns (no stale markers from before the turn), and the round transition sweeps it.
+- **Uses counting** — a trigger with `uses` decrements on every firing through the EffectService; reaching 0 removes the effect (Blink precedent, CR II p. 131).
+- **Curated bindings only** — †Sacred Shield, Raging Earth and Blade Barrier drive behaviour from the reviewed catalogue; the other 45 M14/M15 bindings stay inert until individually promoted, and Quest's over-time params are recorded pending review (CR II p. 131).
+- **Trigger editor in the Generic effect configurator** — event/kind/amount/damage types/source types/uses/skip-if-no-actions fields with rule-anchored hints, service-parity validation and event-filtered kind options.
+- **Automated coverage** — the new `effects-trigger` suite (data layer, damage-time responses, timed dispatch, cast integration, configurator parity) plus end-to-end cast and side-turn cases; **82 test suites** and `npm run check` pass, and the engine was smoke-tested live in Foundry (casts, damage-time reduce with Defense interaction, turn-end healing, rolled Blade Barrier damage through the real pipeline card).
 
 ## v0.22.0 - Spell mechanics catalogue, spell riders and effect cancellation flows
 

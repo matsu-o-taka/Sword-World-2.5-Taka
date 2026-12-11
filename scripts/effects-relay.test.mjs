@@ -1184,4 +1184,39 @@ initializeEffectRelay();
   console.log("  duration services: refresh/toggle/set-duration succeed via the GM; service rejections stay errors");
 }
 
+// ── Phase 4 (M14/M15): the trigger payload survives the relay whitelist ─────
+// A reactive-defense/over-time effect is useless if the transport silently
+// drops its `system.trigger` payload (the same failure mode as the Phase 3b
+// F-1 sourceDuration fix): the whitelist must carry it and EffectService
+// still validates the vocabulary at the source.
+
+{
+  setPlayer();
+  const actor = new MockActor("actor-trigger-relay", "Trigger Relay Probe");
+  actorsCollection.push(actor);
+  const result = await requestSw25EffectOperation("apply", {
+    actorUuid: actor.uuid,
+    family: "Sacred Shield",
+    rank: 1,
+    cast: { mode: "major", dieTotal: 7, magicPower: 2 },
+    trigger: {
+      event: "damageTaken", kind: "reduce", amount: 3,
+      damageTypes: ["physical"], sourceTypes: ["barbarous", "undead"]
+    },
+    changes: []
+  });
+  assert.ok(result.ok, `relay apply with a trigger should succeed: ${JSON.stringify(result)}`);
+  assert.ok(result.effectId, "the ack carries the created effect id");
+  const effect = actor.effects.find(candidate => candidate.id === result.effectId);
+  assert.ok(effect, "the designated GM created the relayed trigger effect");
+  assert.deepEqual(effect.system.trigger, {
+    event: "damageTaken", kind: "reduce", amount: 3,
+    damageTypes: ["physical"], sourceTypes: ["barbarous", "undead"],
+    uses: null, skipIfNoActions: null, castingClassId: null
+  }, "the trigger payload survives the relay whitelist (Phase 4 M14/M15)");
+
+  resetWorld();
+  console.log("  trigger payload survives the relay whitelist (Phase 4)");
+}
+
 console.log("effects-relay.test.mjs: all relay/service assertions passed.");

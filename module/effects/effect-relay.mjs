@@ -242,6 +242,11 @@ const OPERATION_FIELDS = new Map([
     // "no authored identity" and the combat-entry conversion could never see
     // it (exposed by the Phase 3b out-of-combat Temporary clamp, 2026-12-10).
     "sourceDuration",
+    // Phase 4 (M14/M15): the trigger/response payload rides the application
+    // like the other system fields; EffectService validates the closed
+    // event/kind vocabularies at the source. Without it the transport would
+    // silently downgrade every reactive/over-time effect to an inert one.
+    "trigger",
     // Resistance boundary (DEC-R): the cast flow resolves every resistance;
     // only the boolean outcome crosses to the effect engine, which never
     // interprets resistance types, difficulties or rolls (the field is

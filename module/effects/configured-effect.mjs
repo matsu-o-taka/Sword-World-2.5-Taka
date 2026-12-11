@@ -30,6 +30,12 @@ import { requestSw25EffectOperation } from "./effect-relay.mjs";
 import { normalizeSw25RuleElements, getSw25RuleElementDefinition } from "./rule-elements.mjs";
 import { normalizeSw25ConditionValue, SW25_CONDITION_LABELS } from "./conditions.mjs";
 import {
+  normalizeSw25TriggerEvent,
+  normalizeSw25TriggerKind,
+  canonicalSw25TriggerDamageType,
+  sw25TriggerEventKindAllowed
+} from "./trigger-engine.mjs";
+import {
   DAMAGE_VULNERABILITY_RULE_KEY, DAMAGE_VULNERABILITY_CATEGORIES
 } from "./damage-vulnerability.mjs";
 import { sw25DamageElementLabel } from "../rules/damage-elements.mjs";
@@ -89,6 +95,100 @@ const escapeAttribute = value => escapeHtml(value).replace(/`/g, "&#96;");
 const randomId = () => globalThis.foundry?.utils?.randomID?.()
   ?? globalThis.crypto?.randomUUID?.()
   ?? `ce-${Math.random().toString(36).slice(2)}`;
+
+/**
+ * Validate + canonicalize an optional configured trigger payload (Phase 4,
+ * M14/M15). The rejected shapes and the persisted eight-key shape mirror the
+ * EffectService write path EXACTLY (its `triggerRejection`/`normalizeTriggerField`
+ * are the apply-time authority; the round-trip configurator test pins the
+ * equality), and the vocabularies come from the shared drift anchor
+ * module/effects/trigger-engine.mjs. Invalid vocabulary is REJECTED, never
+ * coerced (ledger ruling 8): the caller learns the problem instead of
+ * receiving a silently different payload.
+ * @param {*} trigger - Candidate trigger payload (null/absent = none).
+ * @returns {{ok: true, trigger: object|null}|{ok: false, code: string, error: string}}
+ */
+function configuredTrigger(trigger) {
+  if (trigger === undefined || trigger === null) return { ok: true, trigger: null };
+  if (!trigger || typeof trigger !== "object" || Array.isArray(trigger)) {
+    return { ok: false, code: "invalid-trigger", error: "trigger, when present, must be an object." };
+  }
+  const event = typeof trigger.event === "string" ? normalizeSw25TriggerEvent(trigger.event) : null;
+  if (event === null) {
+    return trigger.event === undefined || trigger.event === null
+      ? { ok: false, code: "invalid-trigger", error: "A configured trigger must declare its event (the closed trigger event vocabulary)." }
+      : { ok: false, code: "unknown-trigger-event", error: "The configured trigger event must be an approved trigger event (damageTaken, attackTargeted, roundEnd, turnEnd)." };
+  }
+  const kind = typeof trigger.kind === "string" ? normalizeSw25TriggerKind(trigger.kind) : null;
+  if (kind === null) {
+    return trigger.kind === undefined || trigger.kind === null
+      ? { ok: false, code: "invalid-trigger", error: "A configured trigger must declare its consumer kind." }
+      : { ok: false, code: "unknown-trigger-kind", error: "The configured trigger kind must be an approved trigger kind (reduce, immunity, absorb, reflect, heal, damage)." };
+  }
+  // Review fix R5: an event×kind pair no consumer executes is rejected, never
+  // offered as a permanently inert payload (service parity).
+  if (!sw25TriggerEventKindAllowed(event, kind)) {
+    return { ok: false, code: "incompatible-trigger-kind", error: "The configured trigger event×kind pair has no executing consumer: the damage-time kinds (reduce, immunity, absorb, reflect) answer damageTaken, heal/damage run on roundEnd/turnEnd, and attackTargeted has no implemented consumer yet." };
+  }
+  if (trigger.amount !== undefined && trigger.amount !== null
+    && (typeof trigger.amount !== "number" || !Number.isFinite(trigger.amount) || trigger.amount < 0)) {
+    return { ok: false, code: "invalid-trigger-amount", error: "The configured trigger amount, when present, must be a non-negative finite number (null resolves the amount at fire time)." };
+  }
+  if (trigger.uses !== undefined && trigger.uses !== null
+    && (typeof trigger.uses !== "number" || !Number.isInteger(trigger.uses) || trigger.uses < 1)) {
+    return { ok: false, code: "invalid-trigger-uses", error: "The configured trigger uses counter, when present, must be a positive integer (null means unlimited during the effect's duration)." };
+  }
+  for (const key of ["damageTypes", "sourceTypes"]) {
+    const list = trigger[key];
+    if (list === undefined || list === null) continue;
+    if (!Array.isArray(list)) {
+      return { ok: false, code: "invalid-trigger-matchers", error: `The configured trigger ${key}, when present, must be a list of non-blank string tokens.` };
+    }
+    for (const entry of list) {
+      if (typeof entry !== "string" || entry.trim() === "") {
+        return { ok: false, code: "invalid-trigger-matchers", error: `The configured trigger ${key} entries must be non-blank string tokens.` };
+      }
+    }
+    if (key === "damageTypes") {
+      for (const entry of list) {
+        if (canonicalSw25TriggerDamageType(entry) === null) {
+          return { ok: false, code: "unknown-trigger-damage-type", error: "The configured trigger damage types must be stable damage-element ids, the physical/magical categories or the any sentinel." };
+        }
+      }
+    }
+  }
+  if (trigger.skipIfNoActions !== undefined && trigger.skipIfNoActions !== null
+    && typeof trigger.skipIfNoActions !== "boolean") {
+    return { ok: false, code: "invalid-trigger", error: "The configured trigger skipIfNoActions, when present, must be a boolean." };
+  }
+  if (trigger.castingClassId !== undefined && trigger.castingClassId !== null
+    && (typeof trigger.castingClassId !== "string" || trigger.castingClassId.trim() === "")) {
+    return { ok: false, code: "invalid-trigger", error: "The configured trigger castingClassId, when present, must be a non-blank string." };
+  }
+  const trim = value => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
+  const matcherList = (value, canonicalize) => {
+    if (!Array.isArray(value) || value.length === 0) return null;
+    return value.map(entry => {
+      const trimmed = typeof entry === "string" ? entry.trim() : entry;
+      return canonicalize ? (canonicalSw25TriggerDamageType(trimmed) ?? trimmed) : trimmed;
+    });
+  };
+  return {
+    ok: true,
+    trigger: {
+      event,
+      kind,
+      amount: typeof trigger.amount === "number" && Number.isFinite(trigger.amount) && trigger.amount >= 0
+        ? trigger.amount : null,
+      damageTypes: matcherList(trigger.damageTypes, true),
+      sourceTypes: matcherList(trigger.sourceTypes, false),
+      uses: typeof trigger.uses === "number" && Number.isInteger(trigger.uses) && trigger.uses >= 1
+        ? trigger.uses : null,
+      skipIfNoActions: typeof trigger.skipIfNoActions === "boolean" ? trigger.skipIfNoActions : null,
+      castingClassId: trim(trigger.castingClassId)
+    }
+  };
+}
 
 /**
  * Build a validated configured effect descriptor.
@@ -184,6 +284,8 @@ export function buildSw25ConfiguredEffect(input) {
         : "condition, when present, must be a single condition id (ONE EFFECT = ONE CONDITION)."
     };
   }
+  const trigger = configuredTrigger(input.trigger);
+  if (!trigger.ok) return trigger;
   return {
     ok: true,
     configured: {
@@ -206,6 +308,7 @@ export function buildSw25ConfiguredEffect(input) {
       durationAnchor: durationScale === "rounds" ? { regime: "roundEnd" } : null,
       gmOnly: input.gmOnly === true,
       condition: condition.condition,
+      trigger: trigger.trigger,
       rules: rules.rules
     }
   };
@@ -247,6 +350,10 @@ export function configuredEffectApplication(configured) {
     durationAnchor: configured.durationAnchor ?? null,
     gmOnly: configured.gmOnly,
     condition: configured.condition ?? null,
+    // Phase 4 (M14/M15): the configured trigger rides the SAME application —
+    // the EffectService validates it again at the write path (the service
+    // stays the authority; the descriptor merely rejects early).
+    trigger: configured.trigger ?? null,
     flags: {
       [FLAG_SCOPE]: {
         configuredEffectId: configured.id,

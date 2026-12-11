@@ -16,6 +16,7 @@
 // resolution and runtime-registration fallback.
 
 import { bindingsForSpell } from "./spell-mechanics-catalog.mjs";
+import { normalizeSw25TriggerEvent, normalizeSw25TriggerKind } from "../effects/trigger-engine.mjs";
 
 /** Whether a value is a valid changes array of { key, value } entries. */
 function isValidChanges(changes) {
@@ -177,6 +178,81 @@ export function sw25TargetIsExcluded(target, gate) {
  */
 export function sw25SpellHealingBehavior(spellName) {
   return drivingM02Binding(spellName);
+}
+
+// ── Trigger/response bindings (Phase 4, M14/M15) ─────────────────────────────
+//
+// The same standing rule as the M04/M02 layers: only `rule-validated`
+// bindings with STRUCTURED trigger params drive behavior; heuristic prose
+// rows (always `auto`) and reviewed-but-unstructured rows are inert until the
+// review transition records the payload. The structured shape is the closed
+// `system.trigger` payload of module/effects/trigger-engine.mjs (the drift
+// anchor): event + kind from the closed vocabularies, plus the optional
+// amount/matchers/uses/skipIfNoActions fields. `castingClassId` is null in
+// every binding — it is CAST-TIME data (which class cast the spell) that the
+// cast flow fills in (createCastEffects), because the Power-table resolution
+// of a rolled `damage` response needs it.
+
+/** Whether the params carry a well-shaped structured trigger payload. */
+function isValidTriggerParams(params) {
+  if (!params || typeof params !== "object" || Array.isArray(params)) return false;
+  if (!normalizeSw25TriggerEvent(params.event) || !normalizeSw25TriggerKind(params.kind)) return false;
+  if (params.amount !== undefined && params.amount !== null &&
+    (typeof params.amount !== "number" || !Number.isFinite(params.amount) || params.amount < 0)) return false;
+  for (const key of ["damageTypes", "sourceTypes"]) {
+    const list = params[key];
+    if (list !== undefined && list !== null &&
+      !(Array.isArray(list) && list.every(entry => typeof entry === "string" && entry.trim() !== ""))) return false;
+  }
+  if (params.uses !== undefined && params.uses !== null &&
+    (typeof params.uses !== "number" || !Number.isInteger(params.uses) || params.uses < 1)) return false;
+  if (params.skipIfNoActions !== undefined && params.skipIfNoActions !== null && typeof params.skipIfNoActions !== "boolean") return false;
+  if (params.castingClassId !== undefined && params.castingClassId !== null && typeof params.castingClassId !== "string") return false;
+  return true;
+}
+
+/**
+ * The FIRST M14/M15 binding of the spell that is allowed to drive a trigger
+ * response: `reviewState === "rule-validated"`, not provisional, with
+ * well-shaped structured trigger params. The canonical event/kind spellings
+ * and the closed 8-key payload shape are produced HERE so no consumer ever
+ * sees a non-canonical payload.
+ * @param {string} spellName
+ * @returns {object|null} A FRESH canonical trigger payload, or null.
+ */
+function drivingTriggerBinding(spellName) {
+  const binding = bindingsForSpell(spellName);
+  for (const mechanic of binding?.mechanics ?? []) {
+    if (mechanic?.id !== "M14" && mechanic?.id !== "M15") continue;
+    if (mechanic.reviewState !== "rule-validated") continue;
+    if (mechanic.provisional === true) continue;
+    const params = mechanic.params ?? {};
+    if (!isValidTriggerParams(params)) continue;
+    return {
+      event: normalizeSw25TriggerEvent(params.event),
+      kind: normalizeSw25TriggerKind(params.kind),
+      amount: params.amount ?? null,
+      damageTypes: Array.isArray(params.damageTypes) ? [...params.damageTypes] : null,
+      sourceTypes: Array.isArray(params.sourceTypes) ? [...params.sourceTypes] : null,
+      uses: params.uses ?? null,
+      skipIfNoActions: params.skipIfNoActions ?? null,
+      castingClassId: typeof params.castingClassId === "string" && params.castingClassId.trim() !== "" ? params.castingClassId : null
+    };
+  }
+  return null;
+}
+
+/**
+ * The spell's rule-validated trigger payload (Phase 4, M14/M15): the
+ * damage-time kinds (reduce/immunity/absorb/reflect) execute in the damage
+ * pipeline, the timed kinds (heal/damage) in the duration engine — both key
+ * on the persistent effect's `system.trigger`, which the cast flow builds
+ * from this payload.
+ * @param {string} spellName
+ * @returns {object|null} A FRESH canonical trigger payload, or null.
+ */
+export function sw25SpellTrigger(spellName) {
+  return drivingTriggerBinding(spellName);
 }
 
 /** Whether the M01 params carry a well-shaped `bonusVsType` rider. */

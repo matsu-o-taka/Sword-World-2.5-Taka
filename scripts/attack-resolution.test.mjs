@@ -116,6 +116,10 @@ const monsterActor = (styles, extraSystem = {}) => ({
   uuid: "Actor.monster-1",
   name: "Cursed Artist",
   type: "monster",
+  flags: {},
+  getFlag(scope, key) { return this.flags[`${scope}:${key}`]; },
+  async setFlag(scope, key, value) { this.flags[`${scope}:${key}`] = value; return this; },
+  async unsetFlag(scope, key) { delete this.flags[`${scope}:${key}`]; return this; },
   system: { species: "Cursed Artist", combatStyles: styles, ...extraSystem }
 });
 
@@ -142,7 +146,10 @@ const characterActor = ({ defenseClassLevel = 3, abilityBase = 12, situational =
     updates: [],
     async update(data) { this.updates.push(data); },
     sheet: { rendered: false, render() { this.rendered = true; } },
-    getFlag() { return undefined; },
+    flags: {},
+    getFlag(scope, key) { return this.flags[`${scope}:${key}`]; },
+    async setFlag(scope, key, value) { this.flags[`${scope}:${key}`] = value; return this; },
+    async unsetFlag(scope, key) { delete this.flags[`${scope}:${key}`]; return this; },
     isToken: false
   };
 };
@@ -859,6 +866,71 @@ console.log("=== Card detail: locked Effects row is attributed and zero rows omi
     defenseParts: [], defenseTotal: null, defenseCriticalFailure: false
   });
   assert.ok(!noEffectCard.includes("Effects"), "targetless card without active effects shows no Effects row at all");
+}
+
+// ---------------------------------------------------------------------------
+// T4 (Phase 4): the attack flows mark the acted-this-turn flag (ruling 7)
+// ---------------------------------------------------------------------------
+
+console.log("=== T4: the attack flows mark the acted flag ===");
+{
+  // A resolved character attack committed the Major Action.
+  const attacker = characterActor();
+  queueRolls([[6, 6]]);
+  const flow = await characterWeaponAttackFlow({
+    actor: attacker,
+    weapon: weaponItem,
+    attackingClass: classItem("cls-atk", "Fighter", 5),
+    accuracyParts: [],
+    targetMonster: monsterDefense22,
+    promptModifiers: () => []
+  });
+  assert.equal(flow.status, "resolved");
+  assert.equal(attacker.getFlag("sw25-taka", "sw25ActedThisTurn"), true, "a resolved attack marks the acted flag");
+}
+{
+  // A cancelled modifier dialog: the attack never happened.
+  const attacker = characterActor();
+  const flow = await characterWeaponAttackFlow({
+    actor: attacker,
+    weapon: weaponItem,
+    attackingClass: classItem("cls-atk", "Fighter", 5),
+    accuracyParts: [],
+    targetMonster: monsterDefense22,
+    promptModifiers: async () => null
+  });
+  assert.equal(flow.status, "cancelled");
+  assert.notEqual(attacker.getFlag("sw25-taka", "sw25ActedThisTurn"), true, "a cancelled attack performed no action");
+}
+{
+  // A resolved monster attack marks the monster too.
+  const attacker = monsterActor([attackStyle], { activeCombatRolls: false });
+  const defender = characterActor({ defenseClassLevel: 3, abilityBase: 18, situational: 1, armour: [2] });
+  queueRolls([[4, 4]]); // defender evasion roll
+  const flow = await monsterWeaponAttackFlow({
+    monsterActor: attacker,
+    style: attackStyle,
+    targetActor: defender,
+    promptModifiers: async () => [
+      { label: "Defense class level", value: 3, enabled: true },
+      { label: "Agility", value: 3, enabled: true }
+    ]
+  });
+  assert.equal(flow.status, "resolved");
+  assert.equal(attacker.getFlag("sw25-taka", "sw25ActedThisTurn"), true, "a resolved monster attack marks the acted flag");
+}
+{
+  // A monster attack cancelled by the declined dialog: no action.
+  const attacker = monsterActor([attackStyle], { activeCombatRolls: false });
+  const defender = characterActor();
+  const flow = await monsterWeaponAttackFlow({
+    monsterActor: attacker,
+    style: attackStyle,
+    targetActor: defender,
+    promptModifiers: async () => null
+  });
+  assert.equal(flow.status, "cancelled");
+  assert.notEqual(attacker.getFlag("sw25-taka", "sw25ActedThisTurn"), true);
 }
 
 console.log("All attack-resolution assertions passed.");

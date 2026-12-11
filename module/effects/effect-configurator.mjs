@@ -17,6 +17,7 @@ import {
   SW25_CURSE_EFFECT_TYPE,
   SW25_WORDBREAK_PHYSICAL_STATE_TYPES
 } from "./effect-cancellation.mjs";
+import { SW25_TRIGGER_EVENTS, SW25_TRIGGER_KINDS, sw25TriggerEventKindAllowed } from "./trigger-engine.mjs";
 import { sw25ActorFromToken } from "../rules/actor-identity.mjs";
 
 /** Initial Damage Vulnerability form values (session-only, not a setting). */
@@ -47,7 +48,17 @@ export const SW25_GENERIC_EFFECT_DEFAULTS = Object.freeze({
   effectType: "",
   durationScale: "",
   durationValue: "1",
-  conditionId: ""
+  conditionId: "",
+  // Phase 4 (M14/M15): the optional trigger response. The event/kind selects
+  // are the closed trigger-engine vocabularies; the rest are blank-when-unused
+  // form texts and a checkbox state.
+  triggerEvent: "",
+  triggerKind: "",
+  triggerAmount: "",
+  triggerDamageTypes: "",
+  triggerSourceTypes: "",
+  triggerUses: "",
+  triggerSkipIfNoActions: false
 });
 
 /** Magical-classification choices (maps to the boolean `isMagical` field). */
@@ -75,6 +86,45 @@ export const SW25_GENERIC_DURATION_OPTIONS = Object.freeze([
   }))
 ]);
 
+/** Trigger event choices (Phase 4, M14/M15) from the closed vocabulary. */
+const SW25_TRIGGER_EVENT_LABELS = Object.freeze({
+  damageTaken: "Damage taken",
+  attackTargeted: "Attack targeted",
+  roundEnd: "Round end",
+  turnEnd: "Turn end"
+});
+export const SW25_GENERIC_TRIGGER_EVENT_OPTIONS = Object.freeze([
+  { id: "", label: "No trigger" },
+  ...SW25_TRIGGER_EVENTS.map(id => ({ id, label: SW25_TRIGGER_EVENT_LABELS[id] ?? id }))
+]);
+
+/** Trigger response choices (Phase 4, M14/M15) from the closed vocabulary. */
+const SW25_TRIGGER_KIND_LABELS = Object.freeze({
+  reduce: "Reduce damage",
+  immunity: "Grant immunity",
+  absorb: "Absorb into MP",
+  reflect: "Reflect damage",
+  heal: "Heal",
+  damage: "Deal damage"
+});
+export const SW25_GENERIC_TRIGGER_KIND_OPTIONS = Object.freeze([
+  { id: "", label: "No response" },
+  ...SW25_TRIGGER_KINDS.map(id => ({ id, label: SW25_TRIGGER_KIND_LABELS[id] ?? id }))
+]);
+
+/**
+ * Trigger response choices filtered by the SELECTED event (review fix R5):
+ * an event×kind pair no consumer executes is rejected at validation time, so
+ * the form never offers one. "No response" is always available; with no event
+ * selected only "No response" is offered (an event-less kind is rejected).
+ * @param {*} event - The selected trigger event ("" when none).
+ * @returns {Array<{id: string, label: string}>} The filtered option list.
+ */
+export function sw25GenericTriggerKindOptionsFor(event) {
+  return SW25_GENERIC_TRIGGER_KIND_OPTIONS.filter(option => option.id === ""
+    || sw25TriggerEventKindAllowed(event, option.id));
+}
+
 /**
  * Map a magical form value to the strict boolean `isMagical` field.
  * Missing values and the retired "unspecified" choice normalize to false for
@@ -93,6 +143,43 @@ function magicalClassification(value) {
     ok: false,
     code: "invalid-magical",
     error: "Magical classification must be Magical or Non-magical."
+  };
+}
+
+/**
+ * Adapt the raw Generic trigger form values (Phase 4, M14/M15) to the
+ * candidate payload the configured-effect builder validates. FormData
+ * supplies strings: only integer text converts to a number, comma-separated
+ * matcher text splits into trimmed tokens (blanks are KEPT so validation can
+ * reject them), and every other value passes through unchanged so validation
+ * rejects it without guessing (the standing no-coercion rule). An all-blank
+ * form yields no trigger at all.
+ * @param {object} values - Raw Generic Effect configurator values.
+ * @returns {object|null} Candidate trigger payload, or null when unused.
+ */
+function genericTriggerInput(values) {
+  const event = typeof values.triggerEvent === "string" ? values.triggerEvent.trim() : "";
+  const kind = typeof values.triggerKind === "string" ? values.triggerKind.trim() : "";
+  const amountText = typeof values.triggerAmount === "string" ? values.triggerAmount.trim() : "";
+  const damageText = typeof values.triggerDamageTypes === "string" ? values.triggerDamageTypes.trim() : "";
+  const sourceText = typeof values.triggerSourceTypes === "string" ? values.triggerSourceTypes.trim() : "";
+  const usesText = typeof values.triggerUses === "string" ? values.triggerUses.trim() : "";
+  const skip = values.triggerSkipIfNoActions;
+  const skipDeclared = skip !== undefined && skip !== null && skip !== false && skip !== "";
+  if (event === "" && kind === "" && amountText === "" && damageText === ""
+    && sourceText === "" && usesText === "" && !skipDeclared) {
+    return null;
+  }
+  const integerOrRaw = text => (/^\d+$/.test(text) ? Number(text) : text);
+  const tokenList = text => text.split(",").map(token => token.trim());
+  return {
+    event: event === "" ? undefined : event,
+    kind: kind === "" ? undefined : kind,
+    amount: amountText === "" ? null : integerOrRaw(amountText),
+    damageTypes: damageText === "" ? undefined : tokenList(damageText),
+    sourceTypes: sourceText === "" ? undefined : tokenList(sourceText),
+    uses: usesText === "" ? null : integerOrRaw(usesText),
+    skipIfNoActions: skipDeclared ? skip : undefined
   };
 }
 
@@ -159,6 +246,8 @@ export function buildSw25GenericEffectConfiguration(input) {
     // selected scale is manual or absent.
     initialDuration: durationScale === "rounds" ? durationValue : null,
     condition,
+    // Phase 4 (M14/M15): the optional trigger response; null when unused.
+    trigger: genericTriggerInput(values),
     rules: []
   });
 }

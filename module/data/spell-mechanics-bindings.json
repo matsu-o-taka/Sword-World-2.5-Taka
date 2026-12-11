@@ -9435,12 +9435,24 @@
     {
      "id": "M14",
      "params": {
-      "kind": "reduce"
+      "kind": "reduce",
+      "event": "damageTaken",
+      "amount": 3,
+      "damageTypes": [
+       "physical"
+      ],
+      "sourceTypes": [
+       "barbarous",
+       "undead"
+      ],
+      "uses": null,
+      "skipIfNoActions": null,
+      "castingClassId": null
      },
      "reviewState": "rule-validated",
      "provisional": false,
      "ruleCitation": "CR I p. 234 (spell entry); spell texts (e.g. Autonomous Shield, Big Defender/Hydra)",
-     "note": "spot-check 2026-11-29: printed entry verified at CR I p. 234; mechanic M14 probe matched (reactive)."
+     "note": "spot-check 2026-11-29: printed entry verified at CR I p. 234; mechanic M14 probe matched (reactive). | Phase 4 trigger params structured 2026-12-11 against the printed entry (CR I p. 234): \"The target takes -3 physical damage from attacks by Barbarous and Undead characters\" — a damage-time reduce keyed on the physical category and the source creature types (kind rides the map's heuristic params, which already read reduce)."
     }
    ]
   },
@@ -11119,11 +11131,20 @@
     },
     {
      "id": "M15",
-     "params": {},
+     "params": {
+      "event": "turnEnd",
+      "kind": "heal",
+      "amount": 3,
+      "damageTypes": null,
+      "sourceTypes": null,
+      "uses": null,
+      "skipIfNoActions": null,
+      "castingClassId": null
+     },
      "reviewState": "rule-validated",
      "provisional": false,
      "ruleCitation": "CR I p. 227 (spell entry); CR I p. 227 (Raging Earth)",
-     "note": "spot-check 2026-11-29: printed entry verified at CR I p. 227; mechanic M15 probe matched (over-time)."
+     "note": "spot-check 2026-11-29: printed entry verified at CR I p. 227; mechanic M15 probe matched (over-time). | Phase 4 trigger params structured 2026-12-11 against the printed entry (CR I p. 227): \"Each creature in the area regenerates 3 points of damage at the end of its turn\" — a timed heal of 3 keyed on the target's turn end."
     }
    ]
   },
@@ -19853,11 +19874,22 @@
     },
     {
      "id": "M15",
-     "params": {},
+     "params": {
+      "event": "turnEnd",
+      "kind": "damage",
+      "amount": null,
+      "damageTypes": [
+       "slashing"
+      ],
+      "sourceTypes": null,
+      "uses": null,
+      "skipIfNoActions": true,
+      "castingClassId": null
+     },
      "reviewState": "rule-validated",
      "provisional": false,
      "ruleCitation": "CR II p. 132 (spell entry); CR I p. 227 (Raging Earth)",
-     "note": "spot-check 2026-11-29: printed entry verified at CR II p. 132; mechanic M15 probe matched (over-time)."
+     "note": "spot-check 2026-11-29: printed entry verified at CR II p. 132; mechanic M15 probe matched (over-time). | Phase 4 trigger params structured 2026-12-11 against the printed entry (CR II p. 132): \"At the end of the target's turn, deals Power 0 + Magic Power damage ... if the target does not perform any Major Action or Minor Action on its turn, it does not suffer this damage\" — Power 0 rolls the spell's own Power table (the columns are 2d6 totals, so amount is null and the engine rolls 2d6 at fire time) plus the caster's Magic Power for the trigger's casting class; damage is slashing (Type field)."
     }
    ]
   },

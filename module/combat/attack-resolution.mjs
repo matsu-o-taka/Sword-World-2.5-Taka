@@ -36,6 +36,7 @@ import { assembleRollFormula, breakdownRowsHtml, effectModifierParts, enabledMod
 import { openTargetSelectionDialog } from "../rules/target-selection.mjs";
 import { characterEvasionParts, staticAccuracy } from "./evasion-challenge.mjs";
 import { sw25EffectModifier } from "../effects/effective-values.mjs";
+import { setSw25ActedThisTurn } from "../effects/trigger-runtime.mjs";
 import { resolveSw25BaseActor, sw25ActorFromToken } from "../rules/actor-identity.mjs";
 
 // Per-monster toggle reader. Missing property means fixed mode (no rolls).
@@ -395,6 +396,12 @@ export async function characterWeaponAttackFlow({
   });
   if (!modifiers) return { status: "cancelled", phases: { dialog: true, roll: false } };
 
+  // Phase 4 (ruling 7): the attack action is committed (the modifier dialog
+  // was accepted — the roll happens next). Mark the acted-this-turn flag the
+  // turn-end trigger consumer reads + clears (Blade Barrier's
+  // skipIfNoActions, CR II p. 132).
+  await setSw25ActedThisTurn(actor);
+
   const parts = breakdownParts(modifiers);
   const total = enabledModifiersTotal(parts);
   const roll = await new Roll(assembleRollFormula("2d6", total)).evaluate();
@@ -541,6 +548,11 @@ export async function monsterWeaponAttackFlow({
     parts: defensePartsSeed
   });
   if (!modifiers) return { status: "cancelled" };
+
+  // Phase 4 (ruling 7): the monster's attack action is committed once the
+  // defense dialog resolves (a cancellation aborts the whole flow). Mark the
+  // acted-this-turn flag the turn-end trigger consumer reads + clears.
+  await setSw25ActedThisTurn(monsterActor);
 
   const evasionParts = breakdownParts(modifiers);
   const evasionExtra = enabledModifiersTotal(evasionParts);
