@@ -289,9 +289,12 @@ function payloadRestrictionSources(actor) {
  */
 export function sw25ActionRestrictionsEnabled() {
   if (typeof game === "undefined") return true;
-  const get = game?.settings?.get;
-  if (typeof get !== "function") return true;
-  return get("sw25-taka", "enforceActionRestrictions") !== false;
+  const settings = game?.settings;
+  if (!settings || typeof settings.get !== "function") return true;
+  // Call get as a METHOD of game.settings: ClientSettings.get asserts `this`
+  // via a private method, so a detached reference would throw TypeError on
+  // every live read.
+  return settings.get("sw25-taka", "enforceActionRestrictions") !== false;
 }
 
 /**

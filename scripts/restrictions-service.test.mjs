@@ -284,6 +284,43 @@ function effect(data = {}) {
     effects: [effect({ id: "ef-feat", name: "Mind Blank", system: { restriction: { facet: "feat" } } })]
   };
   assert.deepEqual(sw25ActorRestrictions(featActor).feat, { facet: "feat", reason: "Mind Blank", sourceId: "ef-feat" });
+
+  // 9f. Settings read contract: `game.settings.get` is invoked as a BOUND
+  //     method. Foundry v14's ClientSettings.get asserts `this` through a
+  //     private method, so a detached call (`const get = …; get(…)`) throws
+  //     TypeError on every live read. The stub here is a plain function that
+  //     fails unless `this` is the settings object it lives on.
+  const boundReads = [];
+  globalThis.game = {
+    settings: {
+      get: function (namespace, key) {
+        boundReads.push({ thisArg: this, namespace, key });
+        return true;
+      }
+    }
+  };
+  const boundActor = {
+    effects: [effect({ id: "ef-attack-ban", name: "Curse of Weakness", system: { restriction: { facet: "attack" } } })]
+  };
+  const bound = sw25ActorRestrictions(boundActor);
+  assert.deepEqual(bound.attack, { facet: "attack", reason: "Curse of Weakness", sourceId: "ef-attack-ban" });
+  assert.equal(boundReads.length, 1);
+  assert.strictEqual(boundReads[0].thisArg, globalThis.game.settings,
+    "game.settings.get must be called as a method of game.settings, never detached");
+  assert.deepEqual(
+    { namespace: boundReads[0].namespace, key: boundReads[0].key },
+    { namespace: "sw25-taka", key: "enforceActionRestrictions" }
+  );
+  clearGame();
+
+  // 9g. Degenerate settings surfaces never throw: `game` present but
+  //     `settings.get` missing or not a function falls back to ENABLED.
+  globalThis.game = { settings: {} };
+  assert.equal(sw25ActorRestrictions({ effects: [] }).attack, null);
+  globalThis.game = { settings: { get: "not a function" } };
+  assert.equal(sw25ActorRestrictions({ effects: [] }).attack, null);
+  assert.deepEqual(sw25RestrictionRepairReport({ effects: [] }), []);
+  clearGame();
 }
 
 console.log("restrictions-service.test.mjs: OK — restriction query service, berserk row, setting gate and read tolerance assertions passed.");
