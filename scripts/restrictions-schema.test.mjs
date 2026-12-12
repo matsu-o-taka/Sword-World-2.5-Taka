@@ -253,6 +253,7 @@ const { normalizeSw25EffectSystem } = await import("../module/effects/effect-rep
   assert.equal(sub.mode.options.nullable, true);
   assert.equal(sub.moveLimitMeters.options.required, false);
   assert.equal(sub.moveLimitMeters.options.nullable, true);
+  assert.equal(sub.moveLimitMeters.options.min, 0, "the meter budget floor is pinned at 0 (the validator demands > 0)");
   assert.equal(sub.note.options.required, false);
   assert.equal(sub.note.options.nullable, true);
 }

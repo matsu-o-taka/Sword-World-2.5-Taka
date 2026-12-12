@@ -11,14 +11,16 @@
 // guarantees semantics at the EffectService write path).
 //
 // "Fail loudly" is a WRITE-path contract only: authoring invalid payloads
-// fails here with a closed error code. Read-path tolerance (unknown/invalid
-// stored payloads never throw in the hot paths and are surfaced through the
-// GM-visible repair report) is the restriction service's concern and arrives
-// with the enforcement tasks.
+// fails here with a closed error code. Read-path tolerance is the query
+// service's contract below: a malformed stored payload never throws in
+// `sw25ActorRestrictions` — that source is skipped and surfaced through
+// `sw25RestrictionRepairReport`, following the condition layer's read
+// convention (module/effects/conditions.mjs, sw25ConditionIds: unknown data
+// is reported for GM review, never reinterpreted, never silently dropped).
 //
-// This file is deliberately minimal: facets + validator only. The query
-// service (sw25ActorRestrictions) and the enforcement hooks are the following
-// tasks of the same phase and grow here sequentially.
+// The query service grows here on top of the vocabularies; the enforcement
+// hooks (cast, attack/feat, movement) are the following tasks of the same
+// phase and consume the service's per-facet entries.
 
 /**
  * Approved restriction facets: the activity the payload restricts.
@@ -41,9 +43,27 @@ export const SW25_RESTRICTION_FACETS = Object.freeze([
  * vocabulary only exists inside move payloads).
  *   - `immobile`: hard block — the actor cannot move at all.
  *   - `limited`:  movement allowed up to `moveLimitMeters` per move.
- * @type {string[]}
+ * Frozen like the facet vocabulary: a closed vocabulary never mutates.
+ * @type {ReadonlyArray<string>}
  */
-const SW25_RESTRICTION_MOVE_MODES = ["immobile", "limited"];
+const SW25_RESTRICTION_MOVE_MODES = Object.freeze(["immobile", "limited"]);
+
+/**
+ * Severity of a `move` restriction entry, most restrictive last compared:
+ * `immobile` (hard block) beats `limited` (budget). A mode outside the
+ * vocabulary cannot occur (the validator rejects it) and sorts lowest.
+ * @type {Readonly<Record<string, number>>}
+ */
+const SW25_MOVE_SEVERITY = Object.freeze({ immobile: 2, limited: 1 });
+
+// ── Condition sources (Phase 1 vocabulary) ───────────────────────────────────
+
+import {
+  SW25_CONDITION_LABELS,
+  SW25_CONDITION_RESTRICTIONS,
+  normalizeSw25ConditionId,
+  sw25ConditionState
+} from "./conditions.mjs";
 
 /**
  * Trim a value that must be a string; non-strings yield "" (the caller
@@ -66,7 +86,8 @@ const trimmedText = value => (typeof value === "string" ? value.trim() : "");
  *   - `note` optional string, echoed when it carries text after trimming.
  *
  * Error codes (closed set):
- *   - "invalid-restriction": the value is not a plain payload object.
+ *   - "invalid-restriction": the value is not an object with payload
+ *                            properties.
  *   - "unknown-facet":       facet missing, not a string or not approved.
  *   - "invalid-mode":        mode missing/unknown on "move", mode present on
  *                            another facet, or a limit present outside the
@@ -74,7 +95,8 @@ const trimmedText = value => (typeof value === "string" ? value.trim() : "");
  *   - "invalid-limit":       the limited budget is missing or not a finite
  *                            number > 0.
  *
- * @param {unknown} value The authored payload (plain object expected).
+ * @param {unknown} value The authored payload (object with payload
+ *   properties expected; the prototype is not checked).
  * @returns {{ok: true, payload: {facet: string, mode?: string,
  *   moveLimitMeters?: number, note?: string}} | {ok: false, code: string}}
  */
@@ -116,4 +138,208 @@ export function validateSw25RestrictionPayload(value) {
   const note = trimmedText(value.note);
   if (note !== "") payload.note = note;
   return { ok: true, payload };
+}
+
+// ── Query service (READ path) ────────────────────────────────────────────────
+//
+// `sw25ActorRestrictions(actor)` answers "what may this actor not do right
+// now, and why". It merges two source families into one entry per facet:
+//   (a) active conditions, evaluated through sw25ConditionState +
+//       SW25_CONDITION_RESTRICTIONS — `cannotAct` fills `spellcast`, `act`
+//       AND `attack` (whoever cannot act cannot cast or attack either),
+//       `immobile` fills `move {mode:"immobile"}`, and the berserk row's
+//       `cannotCastSpells` fills `spellcast` only;
+//   (b) each enabled effect's stored `system.restriction` payload, validated
+//       with the WRITE-path validator above (an invalid stored payload is
+//       SKIPPED — read-path tolerance — and reported through
+//       `sw25RestrictionRepairReport`).
+//
+// Merge rule per facet: the most restrictive source wins (`immobile` beats
+// `limited`); at equal severity the FIRST source wins. Conditions are
+// evaluated first, in catalog order; payloads follow in effect order. Every
+// entry carries a human reason (condition label + " (condition)", or the
+// effect's name) and the `sourceId` of the effect the winning source came
+// from (null when the condition is known only through a native token
+// status). The service is pure: it never mutates the actor, and each call
+// returns fresh objects.
+
+/**
+ * The actor's effects in iteration order, tolerating every container shape
+ * Foundry uses — Map, Array, or Collection with `contents` (same convention
+ * as `prepareSw25EffectiveValues`, module/effects/effective-values.mjs).
+ * @param {object} actor
+ * @returns {Array<object>}
+ */
+function actorEffectList(actor) {
+  const effects = actor?.effects;
+  if (effects instanceof Map) return [...effects.values()];
+  if (Array.isArray(effects)) return effects;
+  if (Array.isArray(effects?.contents)) return effects.contents;
+  return [];
+}
+
+/**
+ * Human reason for a payload-derived entry: the effect's name, falling back
+ * to its id (and finally a fixed text) so the notice stays meaningful for
+ * unnamed stored effects.
+ * @param {object} effect
+ * @returns {string}
+ */
+function effectReason(effect) {
+  const name = typeof effect?.name === "string" ? effect.name.trim() : "";
+  if (name !== "") return name;
+  return effect?.id != null ? `Effect ${effect.id}` : "Unnamed effect";
+}
+
+/**
+ * The id of the first enabled effect carrying the given condition, for
+ * attributing a condition-derived entry to its source document. Conditions
+ * known only through a native token status have no effect: null.
+ * @param {object} actor
+ * @param {string} conditionId
+ * @returns {string|null}
+ */
+function conditionSourceEffectId(actor, conditionId) {
+  for (const effect of actorEffectList(actor)) {
+    if (!effect || effect.disabled === true) continue;
+    if (normalizeSw25ConditionId(effect?.system?.condition) === conditionId) {
+      return effect.id ?? null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Condition-derived candidates, in catalog order (sw25ConditionState returns
+ * ids in catalog order; that order decides "first source wins" between
+ * conditions of equal severity).
+ * @param {object} actor
+ * @returns {Array<object>}
+ */
+function conditionRestrictionCandidates(actor) {
+  const candidates = [];
+  // Normalize the container to an array before handing the actor to
+  // sw25ConditionState: the service owns the container tolerance (Map /
+  // Collection `contents`), while the condition reader iterates `effects`
+  // directly. Native token statuses pass through untouched.
+  const state = sw25ConditionState({ statuses: actor?.statuses, effects: actorEffectList(actor) });
+  for (const id of state.ids) {
+    const restriction = SW25_CONDITION_RESTRICTIONS[id];
+    if (!restriction) continue;
+    const reason = `${SW25_CONDITION_LABELS[id] ?? id} (condition)`;
+    const sourceId = conditionSourceEffectId(actor, id);
+    if (restriction.cannotAct) {
+      candidates.push({ facet: "spellcast", reason, sourceId });
+      candidates.push({ facet: "act", reason, sourceId });
+      candidates.push({ facet: "attack", reason, sourceId });
+    }
+    if (restriction.immobile) {
+      candidates.push({ facet: "move", mode: "immobile", reason, sourceId });
+    }
+    if (restriction.cannotCastSpells) {
+      candidates.push({ facet: "spellcast", reason, sourceId });
+    }
+  }
+  return candidates;
+}
+
+/**
+ * Payload-derived candidates plus the repair report entries for skipped
+ * malformed payloads. Absent (`undefined`/`null`) payloads are the ordinary
+ * "no restriction" case and are skipped silently; a present but invalid
+ * payload never throws and never restricts.
+ * @param {object} actor
+ * @returns {{candidates: Array<object>, problems: Array<{sourceId: string|null,
+ *   problem: string}>}}
+ */
+function payloadRestrictionSources(actor) {
+  const candidates = [];
+  const problems = [];
+  for (const effect of actorEffectList(actor)) {
+    if (!effect || effect.disabled === true) continue;
+    const stored = effect?.system?.restriction;
+    if (stored === undefined || stored === null) continue;
+    const validation = validateSw25RestrictionPayload(stored);
+    if (!validation.ok) {
+      problems.push({
+        sourceId: effect?.id ?? null,
+        problem: `Malformed restriction payload (${validation.code})`
+      });
+      continue;
+    }
+    const payload = validation.payload;
+    candidates.push({
+      facet: payload.facet,
+      reason: effectReason(effect),
+      sourceId: effect?.id ?? null,
+      ...(payload.mode !== undefined ? { mode: payload.mode } : {}),
+      ...(payload.moveLimitMeters !== undefined ? { moveLimitMeters: payload.moveLimitMeters } : {})
+    });
+  }
+  return { candidates, problems };
+}
+
+/**
+ * Whether action-restriction enforcement is enabled by the GM setting
+ * (Game Rules submenu → Enforce Action Restrictions, default true). When
+ * `game` is undefined (headless Node runs without the stub) the fallback is
+ * ENABLED, so the pure service is queryable in tests. Any read value other
+ * than an explicit `false` counts as enabled (the default).
+ * @returns {boolean}
+ */
+export function sw25ActionRestrictionsEnabled() {
+  if (typeof game === "undefined") return true;
+  const get = game?.settings?.get;
+  if (typeof get !== "function") return true;
+  return get("sw25-taka", "enforceActionRestrictions") !== false;
+}
+
+/**
+ * Query what the actor may not do right now, and why.
+ *
+ * @param {object} actor - Actor document or plain stub exposing `effects`
+ *   (array, Map, or Collection with `contents`).
+ * @returns {Record<string, null | {facet: string, reason: string,
+ *   sourceId: string|null, mode?: string, moveLimitMeters?: number}>}
+ *   One key per approved facet (SW25_RESTRICTION_FACETS): the active
+ *   restriction, or null when the facet is unrestricted. With the
+ *   `enforceActionRestrictions` setting OFF every facet is null.
+ */
+export function sw25ActorRestrictions(actor) {
+  const result = {};
+  for (const facet of SW25_RESTRICTION_FACETS) result[facet] = null;
+  if (!sw25ActionRestrictionsEnabled()) return result;
+
+  const { candidates: payloadCandidates } = payloadRestrictionSources(actor);
+  const candidates = [...conditionRestrictionCandidates(actor), ...payloadCandidates];
+  for (const candidate of candidates) {
+    const facet = candidate.facet;
+    if (!SW25_RESTRICTION_FACETS.includes(facet)) continue;
+    const incumbent = result[facet];
+    if (facet === "move") {
+      const severity = mode => SW25_MOVE_SEVERITY[mode] ?? 0;
+      if (!incumbent || severity(candidate.mode) > severity(incumbent.mode)) {
+        result[facet] = candidate;
+      }
+    } else if (!incumbent) {
+      result[facet] = candidate;
+    }
+  }
+  return result;
+}
+
+/**
+ * Repair report for the actor's stored restriction payloads: one entry per
+ * enabled effect whose `system.restriction` is present but malformed (the
+ * source was skipped by `sw25ActorRestrictions`). Empty when every stored
+ * payload is valid — and when the setting is OFF (nothing is enforced, so
+ * nothing is reported). GM-visible, following the condition layer's read
+ * convention: report for review, never reinterpret.
+ *
+ * @param {object} actor
+ * @returns {Array<{sourceId: string|null, problem: string}>}
+ */
+export function sw25RestrictionRepairReport(actor) {
+  if (!sw25ActionRestrictionsEnabled()) return [];
+  return payloadRestrictionSources(actor).problems;
 }

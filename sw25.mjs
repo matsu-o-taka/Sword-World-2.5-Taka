@@ -150,6 +150,22 @@ Hooks.once("init", () => {
     restricted: true
   });
 
+  // Game Rules: Enforce Action Restrictions (Phase 5 enforcement)
+  //
+  // Read by module/effects/restrictions.mjs (sw25ActionRestrictionsEnabled):
+  // when enabled, conditions and effect `system.restriction` payloads block
+  // casting, attacks, actions and movement, with notices and a GM override.
+  // Same submenu-only pattern as the strict Combat Preparation toggle above.
+  game.settings.register("sw25-taka", "enforceActionRestrictions", {
+    name: "Enforce Action Restrictions",
+    hint: "When enabled, conditions and effect restrictions block casting, attacks, actions and movement (with notices and a GM override).",
+    scope: "world",
+    config: false,
+    type: Boolean,
+    default: true,
+    restricted: true
+  });
+
   // Game Rules submenu: dedicated section in Configure Settings →
   // Sword World 2.5 → "Game Rules". Foundry V14 does not group settings
   // under arbitrary headings, so a registerMenu submenu is the supported way

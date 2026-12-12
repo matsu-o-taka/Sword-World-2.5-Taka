@@ -14,6 +14,19 @@
 
   </fieldset>
 
+  <fieldset class="sw25-game-rules-fieldset">
+    <legend>Action Restrictions</legend>
+
+    <div class="form-group">
+      <label class="sw25-game-rules-label">
+        <input type="checkbox" data-action="toggle-action-restrictions" {{#if enforceActionRestrictions}}checked{{/if}}>
+        Enforce Action Restrictions
+      </label>
+      <p class="sw25-game-rules-hint">When enabled, conditions and effect restrictions block casting, attacks, actions and movement, with notices and a GM override. When disabled, restrictions are never enforced.</p>
+    </div>
+
+  </fieldset>
+
   <footer class="sw25-game-rules-footer">
     <button type="button" class="sw25-game-rules-close" data-action="close"><i class="fas fa-times"></i> Close</button>
   </footer>

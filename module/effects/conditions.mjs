@@ -107,17 +107,23 @@ export const SW25_CONDITION_EXTRA_STATUS_ALIASES = Object.freeze({
 });
 
 /**
- * Cannot-act and immobility restrictions derived from a condition. The
- * restriction FRAMEWORK (casting, attacks, movement) belongs to Phase 5; this
- * table is the query interface it will consume. Only physically incapable
- * states are listed: `dominated` and `charmed` characters still act (under
- * another's direction), and `prone` only penalizes Action Checks.
- * @type {Readonly<Record<string, {cannotAct: boolean, immobile: boolean}>>}
+ * Cannot-act, immobility and cast-blocking restrictions derived from a
+ * condition. The restriction FRAMEWORK (casting, attacks, movement) belongs
+ * to Phase 5; this table is the query interface its service
+ * (module/effects/restrictions.mjs `sw25ActorRestrictions`) consumes. Only
+ * physically incapable states are listed under `cannotAct`/`immobile`:
+ * `dominated` and `charmed` characters still act (under another's direction),
+ * and `prone` only penalizes Action Checks. `berserk` fights normally but
+ * cannot cast spells (Phase 5 design spec,
+ * docs/superpowers/specs/2026-12-12-phase5-restrictions-enforcement-design.md).
+ * @type {Readonly<Record<string, {cannotAct?: boolean, immobile?: boolean,
+ *   cannotCastSpells?: boolean}>>}
  */
 export const SW25_CONDITION_RESTRICTIONS = Object.freeze({
   unconscious: Object.freeze({ cannotAct: true, immobile: true }),
   asleep: Object.freeze({ cannotAct: true, immobile: true }),
-  paralyzed: Object.freeze({ cannotAct: true, immobile: true })
+  paralyzed: Object.freeze({ cannotAct: true, immobile: true }),
+  berserk: Object.freeze({ cannotCastSpells: true })
 });
 
 /**
