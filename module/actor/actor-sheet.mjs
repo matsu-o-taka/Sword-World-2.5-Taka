@@ -15,6 +15,7 @@ import { findSw25CanonicalSpellMatches, normalizeSpellData, schoolForClassName, 
 import { characterWeaponAttackFlow, resolveOptionalMonsterAttackTarget } from "../combat/attack-resolution.mjs";
 import { readMonsterActorCombatStyles } from "./monster-sheet-data.mjs";
 import { buildClassTabHeader, adjustClassResourceValue } from "./class-tab-header.mjs";
+import { sw25EffectiveDisplay, sw25BaseAbilityScores, sw25AbilityBonuses } from "./effective-display.mjs";
 import { rollMonsterKnowledge } from "../combat/monster-knowledge.mjs";
 import { prepareSw25EffectsTab } from "../effects/effects-tab.mjs";
 import { sw25EffectLedger, sw25EffectModifier, sw25EffectiveResourceMaximum } from "../effects/effective-values.mjs";
@@ -243,7 +244,8 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     // pre-integration values in that case.
     // A sheet opened from an UNLINKED token has a synthetic this.actor; the
     // prepared effect ledger always lives on the persistent base Actor.
-    const effectLedger = sw25EffectLedger(resolveSw25BaseActor(this.actor));
+    const baseActor = resolveSw25BaseActor(this.actor);
+    const effectLedger = sw25EffectLedger(baseActor);
     // "All Skill Checks" wildcard entry of the prepared ledger (CR I pp.
     // 116-118: every 判定 is a Skill Check). Every check value below — skills,
     // Monster Knowledge, Accuracy, Evasion, Initiative, Spellcasting/Magic
@@ -331,6 +333,13 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
       spirit: score("mind", "f")
     };
     const bonuses = Object.fromEntries(Object.entries(abilities).map(([key, value]) => [key, Math.floor(Number(value) / 6)]));
+    // TRUE base (DEC-28 presentation): the sheet must be able to color a number
+    // whose value already contains ability-driven effect contributions. The
+    // `calculated.*Base` fields are therefore rebuilt from the ability scores
+    // WITHOUT the effect ledger, not from the effective bonuses (which already
+    // fold ability effects into every derived combat value).
+    const baseAbilities = sw25BaseAbilityScores(abilities, effectLedger.abilities);
+    const baseBonuses = sw25AbilityBonuses(baseAbilities);
 
     context.calculated = {
       adventurerLevel: context.classes.reduce(
@@ -341,7 +350,11 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
       remainingXP: totalXP - spentXP,
       abilities,
       bonuses,
+      baseAbilities,
+      baseBonuses,
+      normalMoveBase: baseAbilities.agility,
       normalMove: abilities.agility,
+      fullMoveBase: baseAbilities.agility * 3,
       fullMove: abilities.agility * 3
     };
 
@@ -439,6 +452,11 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.calculated.initiativeClassLevel = initiativeResolved.level;
     context.calculated.monsterKnowledgeBonus = Number(system.combat?.monsterKnowledgeBonus ?? 0);
     context.calculated.initiativeBonus = Number(system.combat?.initiativeBonus ?? 0);
+    context.calculated.monsterKnowledgeBase = (
+      context.calculated.monsterKnowledgeClassLevel > 0
+        ? context.calculated.monsterKnowledgeClassLevel + baseBonuses.intelligence
+        : 0
+    ) + context.calculated.monsterKnowledgeBonus;
     context.calculated.monsterKnowledge = (
       context.calculated.monsterKnowledgeClassLevel > 0
         ? context.calculated.monsterKnowledgeClassLevel + bonuses.intelligence
@@ -447,7 +465,7 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.calculated.initiativeBase = playerInitiativeModifier(
       context.calculated.initiativeClassLevel,
       0,
-      bonuses.agility,
+      baseBonuses.agility,
       context.calculated.initiativeBonus
     );
     context.calculated.initiative = context.calculated.initiativeBase
@@ -457,10 +475,9 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     // ledger entry. Without active effects every value equals its base.
     const combatMods = effectLedger.combat ?? {};
     const resistanceMods = effectLedger.resistances ?? {};
-    const resourceMods = effectLedger.resources ?? {};
-    context.calculated.fortitudeBase = adventurer + bonuses.vitality;
+    context.calculated.fortitudeBase = adventurer + baseBonuses.vitality;
     context.calculated.fortitude = context.calculated.fortitudeBase + Number(resistanceMods.fortitude ?? 0) + skillAllEffect;
-    context.calculated.willpowerBase = adventurer + bonuses.spirit;
+    context.calculated.willpowerBase = adventurer + baseBonuses.spirit;
     context.calculated.willpower = context.calculated.willpowerBase + Number(resistanceMods.willpower ?? 0) + skillAllEffect;
     const equippedArmour = context.armour.filter(item => item.system.equipped);
     const defensiveFeatures = [...context.feats, ...context.racialAbilities, ...context.classAbilities];
@@ -476,47 +493,55 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     context.calculated.defenseClassLevel = selectedClassLevel(selectedDefenseClassId);
     context.calculated.offenseClassLevel = offenseResolved.level;
     context.calculated.situationalEvasion = Number(system.combat?.situationalEvasion ?? 0);
-    context.calculated.evasionBase = context.calculated.defenseClassLevel + bonuses.agility + context.calculated.situationalEvasion + context.calculated.armourEvasion;
+    context.calculated.evasionBase = context.calculated.defenseClassLevel + baseBonuses.agility + context.calculated.situationalEvasion + context.calculated.armourEvasion;
     context.calculated.evasion = context.calculated.evasionBase + Number(combatMods.evasion ?? 0) + skillAllEffect;
     context.calculated.accuracyMod = Number(system.combat?.accuracyMod ?? 0);
-    context.calculated.accuracyBase = context.calculated.offenseClassLevel + bonuses.dexterity + context.calculated.accuracyMod;
+    context.calculated.accuracyBase = context.calculated.offenseClassLevel + baseBonuses.dexterity + context.calculated.accuracyMod;
     context.calculated.accuracy = context.calculated.accuracyBase + Number(combatMods.accuracy ?? 0) + skillAllEffect;
-    context.calculated.extraDamageBase = context.calculated.offenseClassLevel + bonuses.strength + Number(system.combat?.additionalDamage ?? 0);
+    context.calculated.extraDamageBase = context.calculated.offenseClassLevel + baseBonuses.strength + Number(system.combat?.additionalDamage ?? 0);
     context.calculated.extraDamage = context.calculated.extraDamageBase + Number(combatMods.additionalDamage ?? 0);
-    context.calculated.magicPowerBase = magicResolved.level + bonuses.intelligence;
+    context.calculated.magicPowerBase = magicResolved.level + baseBonuses.intelligence;
     context.calculated.magicPower = context.calculated.magicPowerBase + Number(combatMods.magicPower ?? 0) + skillAllEffect;
     // HP/MP maxima: the bound inputs keep the BASE value (DEC-28: modifiers
     // never overwrite the stored base); the effective value is exposed
-    // separately for identification only. Both formulas come from
-    // rules/resources.mjs; the modifiers from the shared effect ledger.
-    context.calculated.hpMaxEffective = formulaHP + Number(resourceMods.hpMax ?? 0);
-    context.calculated.mpMaxEffective = formulaMP + Number(resourceMods.mpMax ?? 0);
+    // separately for identification only. `sw25EffectiveResourceMaximum`
+    // reads the prepared effective maximum (base formula + ability modifier +
+    // resource ledger entry) and falls back to the same sum when the actor has
+    // not been prepared yet.
+    context.calculated.hpMaxEffective = sw25EffectiveResourceMaximum(baseActor, "hp");
+    context.calculated.mpMaxEffective = sw25EffectiveResourceMaximum(baseActor, "mp");
+    // The display base is the PERSISTED maximum (DEC-28: the stored base is
+    // authoritative), so the tooltip modifier never invents a delta when a
+    // stored maximum differs from the raw formula.
+    context.calculated.hpMaxBase = characterResourceMaximum(baseActor, "hp");
+    context.calculated.mpMaxBase = characterResourceMaximum(baseActor, "mp");
 
-    // Effect-modifier badges (DEC-29 presentation): only non-zero modifiers
-    // get a badge; the redundant signed label is prepared here.
-    const effectBadge = mod => {
-      const value = Number(mod ?? 0);
-      if (!Number.isFinite(value) || value === 0) return null;
-      return { label: value > 0 ? `+${value}` : `${value}`, cls: value > 0 ? "up" : "down" };
-    };
-    context.effectBadges = {
-      fortitude: effectBadge(context.calculated.fortitude - context.calculated.fortitudeBase),
-      willpower: effectBadge(context.calculated.willpower - context.calculated.willpowerBase),
-      defense: effectBadge(context.calculated.defense - context.calculated.defenseBase),
-      magicalDefense: effectBadge(context.calculated.magicalDefense - context.calculated.magicalDefenseBase),
-      evasion: effectBadge(context.calculated.evasion - context.calculated.evasionBase),
-      accuracy: effectBadge(context.calculated.accuracy - context.calculated.accuracyBase),
-      extraDamage: effectBadge(context.calculated.extraDamage - context.calculated.extraDamageBase),
-      magicPower: effectBadge(context.calculated.magicPower - context.calculated.magicPowerBase),
-      initiative: effectBadge(context.calculated.initiative - context.calculated.initiativeBase),
-      hpMax: effectBadge(context.calculated.hpMaxEffective - context.calculated.hpMax),
-      mpMax: effectBadge(context.calculated.mpMaxEffective - context.calculated.mpMax),
-      abilityDexterity: effectBadge(effectLedger.abilities?.dexterity ?? 0),
-      abilityAgility: effectBadge(effectLedger.abilities?.agility ?? 0),
-      abilityStrength: effectBadge(effectLedger.abilities?.strength ?? 0),
-      abilityVitality: effectBadge(effectLedger.abilities?.vitality ?? 0),
-      abilityIntelligence: effectBadge(effectLedger.abilities?.intelligence ?? 0),
-      abilitySpirit: effectBadge(effectLedger.abilities?.spirit ?? 0)
+    // Effective-value display (DEC-29 presentation): every number an effect can
+    // modify is rendered with its effective value, colored green (positive) or
+    // red (negative), with the true base in the tooltip. No document is
+    // written; the stored base fields stay untouched.
+    const display = (base, effective) => sw25EffectiveDisplay(base, effective);
+    context.effectDisplay = {
+      fortitude: display(context.calculated.fortitudeBase, context.calculated.fortitude),
+      willpower: display(context.calculated.willpowerBase, context.calculated.willpower),
+      defense: display(context.calculated.defenseBase, context.calculated.defense),
+      magicalDefense: display(context.calculated.magicalDefenseBase, context.calculated.magicalDefense),
+      evasion: display(context.calculated.evasionBase, context.calculated.evasion),
+      accuracy: display(context.calculated.accuracyBase, context.calculated.accuracy),
+      extraDamage: display(context.calculated.extraDamageBase, context.calculated.extraDamage),
+      magicPower: display(context.calculated.magicPowerBase, context.calculated.magicPower),
+      initiative: display(context.calculated.initiativeBase, context.calculated.initiative),
+      monsterKnowledge: display(context.calculated.monsterKnowledgeBase, context.calculated.monsterKnowledge),
+      hpMax: display(context.calculated.hpMaxBase, context.calculated.hpMaxEffective),
+      mpMax: display(context.calculated.mpMaxBase, context.calculated.mpMaxEffective),
+      normalMove: display(context.calculated.normalMoveBase, context.calculated.normalMove),
+      fullMove: display(context.calculated.fullMoveBase, context.calculated.fullMove),
+      abilityDexterity: display(baseBonuses.dexterity, bonuses.dexterity),
+      abilityAgility: display(baseBonuses.agility, bonuses.agility),
+      abilityStrength: display(baseBonuses.strength, bonuses.strength),
+      abilityVitality: display(baseBonuses.vitality, bonuses.vitality),
+      abilityIntelligence: display(baseBonuses.intelligence, bonuses.intelligence),
+      abilitySpirit: display(baseBonuses.spirit, bonuses.spirit)
     };
     for (const tab of context.classTabs) {
       const classItem = context.classes.find(item => `class-${item.id}` === tab.id);
@@ -524,7 +549,9 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
       tab.classId = classItem?.id || "";
       tab.classLevel = Number(classItem?.system.level ?? 0);
       tab.isWizard = String(classItem?.system?.classType || "").trim().toLowerCase() === "wizard";
-      tab.magicPower = tab.classLevel + bonuses.intelligence;
+      tab.magicPowerBase = tab.classLevel + baseBonuses.intelligence;
+      tab.magicPower = tab.magicPowerBase + Number(effectLedger.combat?.magicPower ?? 0) + skillAllEffect;
+      tab.magicPowerDisplay = sw25EffectiveDisplay(tab.magicPowerBase, tab.magicPower);
       // Unified class-tab header (spec: docs/superpowers/specs/2026-12-12-class-tab-resource-headers-design.md):
       // one descriptor drives the header grid for every class tab — wizard keeps
       // [casting, mp], Other classes get their own resource panel kind, and
@@ -534,6 +561,7 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
         classType: String(classItem?.displayClassType || classItem?.system?.classType || ""),
         classLevel: tab.classLevel,
         bonuses,
+        baseBonuses,
         classResources: system.classResources,
         classId: tab.classId
       });
@@ -544,19 +572,34 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
       ["rightHand","Right Hand"],["leftHand","Left Hand"],["waist","Waist"],["feet","Feet"],["other","Other"]
     ].map(([key,label])=>({key,label,value:system.accessories?.[key] ?? ""}));
 
-    const abilityBadge = key => effectBadge(effectLedger.abilities?.[letterAbility[key]] ?? 0);
+    const abilityRow = (key, name, abilityKey) => {
+      const effectModifier = Number(effectLedger.abilities?.[abilityKey] ?? 0);
+      return {
+        key,
+        name,
+        score: abilities[abilityKey],
+        scoreBase: baseAbilities[abilityKey],
+        mod: effectModifier,
+        scoreDisplay: display(baseAbilities[abilityKey], abilities[abilityKey]),
+        bonus: bonuses[abilityKey],
+        bonusDisplay: display(baseBonuses[abilityKey], bonuses[abilityKey]),
+        growth: Number(adj[key]?.growth ?? 0),
+        correction: Number(adj[key]?.correction ?? 0),
+        temporary: Number(adj[key]?.temporary ?? 0)
+      };
+    };
     context.officialAbilities = [
       { group: "Skill", baseKey: "skill", base: Number(base.skill ?? 0), abilities: [
-        { key: "a", name: "Dexterity", score: abilities.dexterity, scoreBase: abilities.dexterity - Number(effectLedger.abilities?.dexterity ?? 0), mod: Number(effectLedger.abilities?.dexterity ?? 0), effectBadge: abilityBadge("a"), bonus: bonuses.dexterity, growth: Number(adj.a?.growth ?? 0), correction: Number(adj.a?.correction ?? 0), temporary: Number(adj.a?.temporary ?? 0) },
-        { key: "b", name: "Agility", score: abilities.agility, scoreBase: abilities.agility - Number(effectLedger.abilities?.agility ?? 0), mod: Number(effectLedger.abilities?.agility ?? 0), effectBadge: abilityBadge("b"), bonus: bonuses.agility, growth: Number(adj.b?.growth ?? 0), correction: Number(adj.b?.correction ?? 0), temporary: Number(adj.b?.temporary ?? 0) }
+        abilityRow("a", "Dexterity", letterAbility.a),
+        abilityRow("b", "Agility", letterAbility.b)
       ]},
       { group: "Body", baseKey: "body", base: Number(base.body ?? 0), abilities: [
-        { key: "c", name: "Strength", score: abilities.strength, scoreBase: abilities.strength - Number(effectLedger.abilities?.strength ?? 0), mod: Number(effectLedger.abilities?.strength ?? 0), effectBadge: abilityBadge("c"), bonus: bonuses.strength, growth: Number(adj.c?.growth ?? 0), correction: Number(adj.c?.correction ?? 0), temporary: Number(adj.c?.temporary ?? 0) },
-        { key: "d", name: "Vitality", score: abilities.vitality, scoreBase: abilities.vitality - Number(effectLedger.abilities?.vitality ?? 0), mod: Number(effectLedger.abilities?.vitality ?? 0), effectBadge: abilityBadge("d"), bonus: bonuses.vitality, growth: Number(adj.d?.growth ?? 0), correction: Number(adj.d?.correction ?? 0), temporary: Number(adj.d?.temporary ?? 0) }
+        abilityRow("c", "Strength", letterAbility.c),
+        abilityRow("d", "Vitality", letterAbility.d)
       ]},
       { group: "Mind", baseKey: "mind", base: Number(base.mind ?? 0), abilities: [
-        { key: "e", name: "Intelligence", score: abilities.intelligence, scoreBase: abilities.intelligence - Number(effectLedger.abilities?.intelligence ?? 0), mod: Number(effectLedger.abilities?.intelligence ?? 0), effectBadge: abilityBadge("e"), bonus: bonuses.intelligence, growth: Number(adj.e?.growth ?? 0), correction: Number(adj.e?.correction ?? 0), temporary: Number(adj.e?.temporary ?? 0) },
-        { key: "f", name: "Spirit", score: abilities.spirit, scoreBase: abilities.spirit - Number(effectLedger.abilities?.spirit ?? 0), mod: Number(effectLedger.abilities?.spirit ?? 0), effectBadge: abilityBadge("f"), bonus: bonuses.spirit, growth: Number(adj.f?.growth ?? 0), correction: Number(adj.f?.correction ?? 0), temporary: Number(adj.f?.temporary ?? 0) }
+        abilityRow("e", "Intelligence", letterAbility.e),
+        abilityRow("f", "Spirit", letterAbility.f)
       ]}
     ];
 
@@ -629,7 +672,7 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
       // which is why the base part excludes them again (data-base-mod).
       const skillsLedger = effectLedger.skills ?? {};
       const effectMod = skillAllEffect + Number(skillsLedger[def.key] ?? 0);
-      const baseMod = Number(bonuses[def.ability] ?? 0) + classLevelValue;
+      const baseMod = Number(baseBonuses[def.ability] ?? 0) + classLevelValue;
       return {
         name: def.displayName ?? def.name,
         time: def.time,
@@ -639,6 +682,7 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
         level: classLevelValue,
         mod: baseMod + effectMod,
         baseMod,
+        effectDisplay: display(baseMod, baseMod + effectMod),
         options: resolved.options,
         restriction: (def.restrictions ?? []).join(" ")
       };

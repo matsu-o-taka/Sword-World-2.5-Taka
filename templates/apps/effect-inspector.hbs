@@ -37,16 +37,22 @@
       <dt>Duration Mode</dt><dd>{{effect.durationMode}}</dd>
       <dt>Duration Scale</dt><dd>{{#if effect.durationScale}}{{effect.durationScale}}{{else}}—{{/if}}</dd>
     </dl>
+    <section class="sw25-effect-inspector-section">
+      <h3>Effect</h3>
+      <p class="sw25-effect-inspector-summary">{{effect.changesSummary}}</p>
+      {{#if effect.consequence}}<p class="sw25-effect-inspector-consequence">{{effect.consequence}}</p>{{/if}}
+    </section>
     {{#if effect.changes.length}}
     <h3>Changes</h3>
     <table class="sw25-effect-inspector-changes">
-      <thead><tr><th>Key</th><th>Type</th><th>Value</th><th>Phase</th><th>Priority</th></tr></thead>
+      <thead><tr><th>Key</th><th>Target</th><th>Type</th><th>Value</th><th>Phase</th><th>Priority</th></tr></thead>
       <tbody>
         {{#each effect.changes as |change|}}
         <tr>
           <td>{{#if change.key}}{{change.key}}{{else}}—{{/if}}</td>
+          <td>{{#if change.label}}{{change.label}}{{else}}—{{/if}}</td>
           <td>{{#if change.type}}{{change.type}}{{else}}—{{/if}}</td>
-          <td>{{#if change.value}}{{change.value}}{{else}}—{{/if}}</td>
+          <td>{{#if change.signedValue}}{{change.signedValue}}{{else}}{{#if change.reserved}}special{{else}}—{{/if}}{{/if}}</td>
           <td>{{#if change.phase}}{{change.phase}}{{else}}—{{/if}}</td>
           <td>{{#if change.priority}}{{change.priority}}{{else}}—{{/if}}</td>
         </tr>

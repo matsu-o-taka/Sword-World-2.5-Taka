@@ -18,6 +18,8 @@
 // Alchemist Material Cards: consumable grid 5 colours x 4 ranks
 // (CR III pp. 107-113).
 
+import { sw25EffectiveDisplay } from "./effective-display.mjs";
+
 const RHYTHMS = [
   ["uplifting", "Uplifting ⮭"],
   ["calming", "Calming ⮯"],
@@ -67,15 +69,20 @@ function stepperItem(label, path, value) {
  * @param {string} args.classType - normalized class type ("wizard" | "warrior" | "other")
  * @param {number} args.classLevel - the class item's level
  * @param {object} args.bonuses - ability bonuses, at least { intelligence, spirit }
+ * @param {object} [args.baseBonuses] - ability bonuses without effect contributions (defaults to `bonuses`)
  * @param {object} [args.classResources] - actor's system.classResources (may be missing on legacy actors)
  * @param {string} [args.classId] - the class item id (used by the casting panel's roll button)
  * @returns {{ layout: "two-panels"|"one-panel"|"wide"|"art-only", art: boolean, panels: object[] }}
  */
-export function buildClassTabHeader({ nameKey, classType, classLevel, bonuses, classResources, classId }) {
+export function buildClassTabHeader({ nameKey, classType, classLevel, bonuses, baseBonuses, classResources, classId }) {
   const level = num(classLevel);
   const resources = classResources ?? {};
+  const effectiveBonuses = bonuses ?? {};
+  const trueBaseBonuses = baseBonuses ?? effectiveBonuses;
 
   if (String(classType).trim().toLowerCase() === "wizard") {
+    const rollValue = level + num(effectiveBonuses.intelligence);
+    const rollValueBase = level + num(trueBaseBonuses.intelligence);
     return {
       layout: "two-panels",
       art: true,
@@ -84,7 +91,9 @@ export function buildClassTabHeader({ nameKey, classType, classLevel, bonuses, c
           kind: "casting",
           title: "Spellcasting",
           classId: classId ?? "",
-          rollValue: level + num(bonuses?.intelligence),
+          rollValue,
+          rollValueBase,
+          rollDisplay: sw25EffectiveDisplay(rollValueBase, rollValue),
           formula: `Class Level ${level} + Intelligence Modifier`
         },
         { kind: "mp", title: "Mana Points" }
@@ -97,17 +106,22 @@ export function buildClassTabHeader({ nameKey, classType, classLevel, bonuses, c
       // Techniques spend the shared MP pool (CR II p. 98); Enhancer level does
       // not raise MP max, so the MP panel is the shared one, formula unchanged.
       return { layout: "one-panel", art: true, panels: [{ kind: "mp", title: "Mana Points" }] };
-    case "dark hunter":
+    case "dark hunter": {
+      const value = level + num(effectiveBonuses.spirit);
+      const valueBase = level + num(trueBaseBonuses.spirit);
       return {
         layout: "one-panel",
         art: true,
         panels: [{
           kind: "value",
           title: "Mental Power",
-          value: level + num(bonuses?.spirit),
+          value,
+          valueBase,
+          valueDisplay: sw25EffectiveDisplay(valueBase, value),
           formula: `Dark Hunter Level ${level} + Spirit Modifier`
         }]
       };
+    }
     case "tactician":
       return {
         layout: "one-panel",

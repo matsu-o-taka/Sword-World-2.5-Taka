@@ -3627,7 +3627,44 @@ form.sw25-official-sheet .weapon-table .combat-weapon-row .weapon-mods-toggle in
   border-radius: 3px;
   padding: 1px 6px;
 }
-.effects-panel .effect-name-cell { display: flex; align-items: center; gap: 8px; }
+.effects-panel .effect-name-cell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  row-gap: 2px;
+  align-items: center;
+}
+.effects-panel .effect-name-cell .effect-icon {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+.effects-panel .effect-name-line {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.effects-panel .effect-summary {
+  grid-column: 2;
+  font-size: 10px;
+  color: #5a4d3c;
+  overflow-wrap: anywhere;
+}
+.effects-panel .effect-consequence {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: #f2ece1;
+  background: #6b3a2a;
+}
 .effects-panel .effect-icon {
   flex: 0 0 auto;
   width: 22px;
@@ -3792,6 +3829,19 @@ form.sw25-official-sheet .weapon-table .combat-weapon-row .weapon-mods-toggle in
   text-shadow: none;
 }
 .sw25-effect-inspector-section dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: #3b322a; }
+.sw25-effect-inspector-summary { margin: 4px 0 0; color: #3b322a; overflow-wrap: anywhere; }
+.sw25-effect-inspector-consequence {
+  display: inline-block;
+  margin: 6px 0 0;
+  padding: 1px 7px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: #f2ece1;
+  background: #6b3a2a;
+}
 .sw25-effect-inspector-uuid { font-size: 10px; opacity: .75; font-family: monospace; color: #55493c; }
 .sw25-effect-inspector-changes { width: 100%; border-collapse: collapse; margin-top: 2px; color: #3b322a; }
 .sw25-effect-inspector-changes th,
@@ -3847,25 +3897,13 @@ form.sw25-official-sheet .weapon-table .combat-weapon-row .weapon-mods-toggle in
 }
 .sw25-target-selection .sw25-target-selection-footer button:hover { background: #e9e0cd; }
 
-/* -- Effective values presentation (T3.3, DEC-29) --------------------------
-   A value touched by active system effects shows the effective value in its
-   usual box plus a redundant signed badge (never colour-only). Provisional
-   colours: blue for bonuses, orange for penalties; definitive tones pending
-   an accessibility/contrast review. */
-.sw25-mod-badge {
-  display: inline-block;
-  margin-left: 3px;
-  padding: 0 3px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 13px;
-  border-radius: 3px;
-  vertical-align: middle;
-}
-.sw25-mod-badge.sw25-mod-up { color: #ffffff; background: #1e63b3; }
-.sw25-mod-badge.sw25-mod-down { color: #ffffff; background: #c46a10; }
-strong.sw25-mod-up { color: #1e63b3; }
-strong.sw25-mod-down { color: #c46a10; }
+/* -- Effective values presentation (DEC-29) --------------------------------
+   Numbers modified by an active system effect display their EFFECTIVE value
+   in green (positive) or red (negative), with the true base in the title
+   tooltip. Presentation only: no stored value changes. */
+.sw25-effective--up { color: #1e6b34 !important; }
+.sw25-effective--down { color: #a1281c !important; }
+.sw25-effective { font-weight: 700; }
 
 /* ═════════════════════════════════════════════════════════════════════════════
    Light theme — redesigned component system (FFXIV Light-inspired).

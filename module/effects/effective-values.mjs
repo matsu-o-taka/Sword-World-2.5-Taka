@@ -118,9 +118,16 @@ export function sw25EffectLedger(actor) {
  */
 export function sw25EffectiveResourceMaximum(actor, resource) {
   if (resource !== "hp" && resource !== "mp") return 0;
+  // Prepared actors expose the finished sum; read it instead of re-deriving so
+  // every consumer (rest, recovery items, gauge wheel, sheet) agrees.
+  const prepared = actor?.system?.[resource]?.maxEffective;
+  if (Number.isFinite(prepared)) return Math.max(0, prepared);
   const base = characterResourceMaximum(actor, resource);
+  const ledger = sw25EffectLedger(actor);
+  const abilityKey = resource === "hp" ? "vitality" : "spirit";
+  const abilityMod = Number(ledger.abilities?.[abilityKey] ?? 0);
   const mod = sw25EffectModifier(actor, resource === "hp" ? "resource.hpMax" : "resource.mpMax");
-  return Math.max(0, base + mod);
+  return Math.max(0, base + abilityMod + mod);
 }
 
 /**
@@ -203,11 +210,15 @@ export function prepareSw25EffectiveValues(actor) {
   // `actor.system.hp.maxEffective` / `actor.system.mp.maxEffective` (or the
   // sw25EffectiveResourceMaximum accessor) instead of re-deriving the sum.
   if (actor.type === "character") {
-    for (const [resource, key] of [["hp", "hpMax"], ["mp", "mpMax"]]) {
+    for (const [resource, key, abilityKey] of [["hp", "hpMax", "vitality"], ["mp", "mpMax", "spirit"]]) {
       const holder = actor.system[resource];
       if (!holder || typeof holder !== "object") continue;
       const base = characterResourceMaximum(actor, resource);
-      holder.maxEffective = Math.max(0, base + Number(ledger.resources?.[key] ?? 0));
+      // CR I p. 81: HP uses Vitality and MP uses Spirit, so an ability-score
+      // effect must move the effective maximum exactly like it moves the
+      // derived values on the sheet. The persisted base stays untouched.
+      const abilityMod = Number(ledger.abilities?.[abilityKey] ?? 0);
+      holder.maxEffective = Math.max(0, base + abilityMod + Number(ledger.resources?.[key] ?? 0));
     }
   }
 

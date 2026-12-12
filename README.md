@@ -6,7 +6,7 @@ This is a fork of [Sword-World-2.5-Foundry](https://github.com/DaedaIus/Sword-Wo
 
 A note from me: I am not a programmer. I am building and maintaining this fork as a hobby, with the help of AI, purely as a fan of Sword World 2.5. I test everything as I go hoping it works, but expect rough edges.
 
-![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.23.1%2B-blue)
+![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.23.2%2B-blue)
 
 ## Features at a glance
 
@@ -20,6 +20,15 @@ A note from me: I am not a programmer. I am building and maintaining this fork a
 - **Skill checks** — reorganized catalogue with per-check class lists and automatic highest-level selection.
 - **Spell drag & drop** — spells dropped on a character go straight to the viewed class page or open a wizard-type picker.
 - **Standard combat maps** — Combat A, Combat B and Coliseum scenes auto-created in a Simplified Combat Battlefields folder.
+
+## v0.23.2 - Effect visibility and effective stats on the sheet
+
+- **Effects tab states what each effect modifies** — every persistent effect now shows a mechanical summary under its name, derived from the stored `system.changes` / `system.condition` / `system.rules` (no schema change): resolved target labels with signed values (`Defense +2 · Accuracy -1`), reserved special destinations (`Damage Matrix (special)`), the condition label, rule elements, and an action-consequence chip for restricting conditions (`Cannot act and move`). Unknown targets keep their raw key and are never invented; an effect with no mechanics says so.
+- **Effective values in green/red across the sheet** — every number an active effect can alter now displays its effective value in green (positive) or red (negative) with the true base in the tooltip (`Base 16 (+2)`): ability scores and bonuses, skill mods, Monster Knowledge, Initiative, Fortitude, Willpower, Defense, Magical Defense, Evasion, Accuracy, Extra Damage, Magic Power (Combat Data and class tabs), HP/MP maxima, Normal/Full Move, class-tab casting value and Dark Hunter Mental Power. The old `+N`/`-N` badges are removed.
+- **True base values** — the `calculated.*Base` fields were derived from the already-effective ability bonuses, hiding ability-score effects from the delta; they are now derived from ability scores without the effect ledger, so the displayed modifier is complete and never double-counted.
+- **Effective HP/MP maxima include ability modifiers** — Vitality raises the effective HP maximum and Spirit the effective MP maximum (CR I p. 81), alongside the `resource.hpMax`/`resource.mpMax` ledger entries; the persistent-decrease clamp uses the same sum, so dropping a level with a Vitality effect active no longer destroys legitimate points. Persisted `system.hp.max`/`system.mp.max` stay the base (DEC-28).
+- **Restrictions stay GM-adjudicated** — condition consequences are exposed as text only; no cast/attack/movement path enforces them (M06/M07 enforcement deliberately descoped). The GM numeric-modifier editor is deferred to the Phase 12 configurator catch-up.
+- **Automated coverage** — new `effective-display` and `effects-visibility` suites (85 test files in `scripts/`), updated `class-tab-headers`, `resource-maxima` and `ui-integration` assertions; `npm run check` passes. Verified live in Foundry (world kkk): +2 Dexterity / +1 Defense / asleep effect showed `25` green with `Base 23 (+2)`, the Effects row summary and chip, stored ability data untouched, and the sheet restored after removal; +2 Vitality / +3 Spirit moved HP max 22→24 and MP max 30→33 with the base intact.
 
 ## v0.23.1 - Unified class-tab resource headers
 

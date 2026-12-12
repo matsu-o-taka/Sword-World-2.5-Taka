@@ -117,6 +117,19 @@
 
 **Depends on:** Phases 0-2. **Rule refs:** CR I p. 114, p. 139 (actions), pp. 125-131 (movement), CR II p. 79 (falling while flying).
 
+> **Status 2026-12-12 — visibility delivery, enforcement descoped.** The
+> "make effects visible" completion shipped instead of mechanical blocking:
+> the Effects tab states what each effect modifies (targets, signed values,
+> condition, rule elements, action consequence), and every sheet number an
+> effect alters shows its effective value in green/red with the true base in
+> the tooltip. Effective HP/MP maxima now include the Vitality/Spirit
+> ability modifiers (CR I p. 81). Mechanical enforcement of M06/M07 is a
+> deliberate descoping, not an omission: the GM adjudicates restrictions at
+> the table, so no cast/attack/movement path consumes
+> `sw25ConditionCannotAct`/`sw25ConditionImmobile`. The GM numeric-modifier
+> editor is deferred to the Phase 12 configurator catch-up. Evidence:
+> `reports/sw25-taka/2026-12-12-effect-visibility.md`.
+
 - [ ] Restriction flags on `sw25Effect` (`system.restriction = { kind: "spellcast"|"attack"|"move"|"longCheck"|"feat", ... }`). **Enforcement interface (verified in code, 2026-11-28):** all three cast entry points — `castSpellAsMajor` (spell-cast.mjs L1913), `castSpellAsMinor` (L2042), `castSpellInCombatPreparation` — funnel through `prepareSpellCast()` (L1593), which already returns `{blocked: true, reason}` for MP/class/target problems (L1594-1632). Spellcast restrictions plug in **there** — one choke point, all modalities. Attack/action restrictions plug into the combat action dispatch (`handleAction` in `combat/side-initiative.mjs`, which already does ownership + phase validation, ~L885) and `combat/attack-resolution.mjs`. Distraction cannot cast, Confusion cancels >1-min checks, Bind Operation limited move only.
 - [ ] Movement: **there is no movement engine in the system today** (no movement code in `module/combat/`; movement distance is static per CR I p. 83). Speed changes = the new `combat.movementSpeed` EFFECT_TARGET (Phase 2) consumed wherever movement distance is computed/displayed. Movement *modes* (flight, levitation, wall/air/water walk, underwater breathing) are flags on the effect that the movement-distance/mode resolution reads — **token config alone is not a mechanical restriction**: Foundry's token sheet settings are UI defaults, so the mode flags must be read from the actor's active effects, not from `token.document` config. Forced movement = one-shot relocation.
 - [ ] Programmatic relocation (also used by M08 in Phase 7) uses the v14 placeable API: `Token#animate({x, y})` / `planMovement` / `TokenDocument` update (`foundry-api-docs/official-v14/classes/foundry.canvas.placeables.Token.html`) — not raw `update({x,y})` if animation is wanted; decide per spell whether walls may be crossed (Escape ignores them — but wall collision is a canvas concern, so "ignoring walls" means a direct `animate`, not a path plan).

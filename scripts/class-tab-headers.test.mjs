@@ -39,6 +39,31 @@ console.log("=== wizard classes keep the reference header (casting + mp + art) =
   assert.equal(header.panels[1].title, "Mana Points");
 }
 
+console.log("=== casting/value panels expose the true base and the effective display ===");
+{
+  const wizardWithEffects = buildClassTabHeader({
+    nameKey: "conjurer", classType: "wizard", classLevel: 3,
+    bonuses: { intelligence: 3, spirit: 1 },
+    baseBonuses: { intelligence: 2, spirit: 1 },
+    classResources, classId: "abc123"
+  });
+  assert.equal(wizardWithEffects.panels[0].rollValue, 6, "casting value uses the effective bonus");
+  assert.equal(wizardWithEffects.panels[0].rollValueBase, 5, "casting base uses the true base bonus");
+  assert.equal(wizardWithEffects.panels[0].rollDisplay.value, 6);
+  assert.equal(wizardWithEffects.panels[0].rollDisplay.cls, "sw25-effective sw25-effective--up");
+
+  const dhWithEffects = buildClassTabHeader({
+    nameKey: "dark hunter", classType: "other", classLevel: 4,
+    bonuses: { intelligence: 0, spirit: 4 },
+    baseBonuses: { intelligence: 0, spirit: 3 },
+    classResources, classId: "dh1"
+  });
+  assert.equal(dhWithEffects.panels[0].value, 8, "Mental Power uses the effective Spirit bonus");
+  assert.equal(dhWithEffects.panels[0].valueBase, 7, "Mental Power base uses the true base bonus");
+  assert.equal(dhWithEffects.panels[0].valueDisplay.value, 8);
+  assert.equal(dhWithEffects.panels[0].valueDisplay.cls, "sw25-effective sw25-effective--up");
+}
+
 console.log("=== enhancer shows the shared MP panel only (techniques cost 3 MP from the shared pool, CR II p. 98 / MA p. 159) ===");
 {
   const header = buildClassTabHeader({ nameKey: "enhancer", classType: "other", classLevel: 2, bonuses, classResources, classId: "enh1" });
@@ -182,8 +207,10 @@ console.log("=== template: Enhancer/wizard MP panel stays bound to the shared MP
   assert.ok(characterSheet.includes('data-resource-value="mp"'),
     "MP input keeps data-resource-value=\"mp\" so it syncs with the MP crystal / Combat Data");
   assert.ok(characterSheet.includes("{{../../calculated.mpCurrent}}"), "MP current reads the sheet-calculated value");
-  assert.ok(characterSheet.includes("{{../../calculated.mpMax}}"), "MP max reads the sheet-calculated value");
-  assert.ok(characterSheet.includes("{{#with ../../effectBadges.mpMax as |badge|}}"), "MP effect badge kept");
+  assert.ok(characterSheet.includes("{{../../effectDisplay.mpMax.value}}"), "MP max reads the effective display value");
+  assert.ok(characterSheet.includes("panel.rollDisplay.cls"), "casting panel uses the effective display");
+  assert.ok(!characterSheet.includes("sw25-mod-badge"), "old effect badges are gone from the sheet");
+  assert.ok(characterSheet.includes("row.changesSummary"), "Effects rows show the mechanical summary");
 }
 
 console.log("=== template: up/down resources use plain +/- handles with signed delta, min 0 ===");

@@ -36,7 +36,7 @@
  */
 
 import { characterHPMaximum, characterMPMaximum, characterResourceValue } from "../rules/resources.mjs";
-import { sw25EffectModifier } from "../effects/effective-values.mjs";
+import { sw25EffectLedger, sw25EffectModifier } from "../effects/effective-values.mjs";
 
 /**
  * Actor `system` keys whose change alters the maxima formulas.
@@ -83,9 +83,26 @@ function resourceEffectMod(actor, resource) {
 }
 
 /**
+ * Ability-ledger modifier that feeds the resource maximum (CR I p. 81:
+ * HP uses Vitality, MP uses Spirit). Kept in lockstep with
+ * `prepareSw25EffectiveValues`, so the decrease clamp never destroys points
+ * an active ability effect legitimately allows.
+ *
+ * @param {object} actor Actor document (or stub) with a prepared ledger.
+ * @param {"hp"|"mp"} resource Resource to read.
+ * @returns {number}
+ */
+function resourceAbilityMod(actor, resource) {
+  const ledger = sw25EffectLedger(actor);
+  const value = Number(ledger.abilities?.[resource === "hp" ? "vitality" : "spirit"] ?? 0);
+  return Number.isFinite(value) ? value : 0;
+}
+
+/**
  * Effective maximum for one resource from an explicit base (used by the
  * decrease clamp, where the base is the NEW computed maximum, not the
- * stored one).
+ * stored one). Same sum as `prepareSw25EffectiveValues`:
+ * base + ability modifier + resource ledger entry.
  *
  * @param {object} actor Actor document (or stub).
  * @param {"hp"|"mp"} resource Resource.
@@ -93,7 +110,7 @@ function resourceEffectMod(actor, resource) {
  * @returns {number} Non-negative effective maximum.
  */
 function effectiveMaximumFromBase(actor, resource, base) {
-  return Math.max(0, Math.max(0, Number(base) || 0) + resourceEffectMod(actor, resource));
+  return Math.max(0, Math.max(0, Number(base) || 0) + resourceAbilityMod(actor, resource) + resourceEffectMod(actor, resource));
 }
 
 /* ═══════════════════════════ change detection ═══════════════════════════ */

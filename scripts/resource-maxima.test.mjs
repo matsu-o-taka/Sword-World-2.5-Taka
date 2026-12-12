@@ -289,6 +289,27 @@ assert.deepEqual(
   "a value above the effective maximum is clamped to it"
 );
 
+console.log("=== syncActorMaxima: ability effects participate in the decrease clamp ===");
+
+const vitalityDecreaseActor = stubActor({
+  system: {
+    abilityBases: { body: 4, mind: 6 },
+    hp: { max: 20, value: 14 },
+    mp: { max: 30, value: 9 },
+    sw25EffectMods: {
+      abilities: { dexterity: 0, agility: 0, strength: 0, vitality: 3, intelligence: 0, spirit: 0 },
+      resources: { hpMax: 2, mpMax: 0 }
+    }
+  },
+  items: [classItem("Wizard", "wizard", 1)] // cap = 7 base + 3 Vitality + 2 hpMax = 12
+});
+assert.equal(await syncActorMaxima(vitalityDecreaseActor), true, "decrease is persisted");
+assert.deepEqual(
+  vitalityDecreaseActor.updates[0].data,
+  { "system.hp.max": 7, "system.hp.value": 12, "system.mp.max": 9 },
+  "the decrease clamp includes the Vitality ability modifier (7 + 3 + 2 HP), matching the effective maximum"
+);
+
 /* ── preparation pipeline: prepared effective maxima ───────────────────── */
 
 console.log("=== prepared effective maxima (effective-values pipeline) ===");
@@ -306,6 +327,16 @@ assert.equal(preparedActor.system.mp.maxEffective, 21, "MP maxEffective = base +
 assert.equal(sw25EffectiveResourceMaximum(preparedActor, "mp"), 21, "sw25EffectiveResourceMaximum reads the same sum");
 assert.equal(sw25EffectiveResourceMaximum(preparedActor, "hp"), 13, "HP effective matches");
 assert.equal(sw25EffectiveResourceMaximum(preparedActor, "spell"), 0, "unknown resource → 0");
+
+const vitalityBoost = stubActor({
+  system: { hp: { max: 13, value: 6 }, mp: { max: 17, value: 9 } },
+  effects: [hpEffect("ability.vitality", 2), hpEffect("ability.spirit", 3)]
+});
+prepareSw25EffectiveValues(vitalityBoost);
+assert.equal(vitalityBoost.system.hp.maxEffective, 15, "HP max includes the Vitality effect");
+assert.equal(vitalityBoost.system.mp.maxEffective, 20, "MP max includes the Spirit effect");
+assert.equal(sw25EffectiveResourceMaximum(vitalityBoost, "hp"), 15, "accessor reads the prepared maximum");
+assert.equal(sw25EffectiveResourceMaximum(vitalityBoost, "mp"), 20, "accessor reads the prepared MP maximum");
 
 const nonCharacterPrepared = stubActor({ type: "monster", system: { hp: { max: 10 } } });
 prepareSw25EffectiveValues(nonCharacterPrepared);

@@ -56,14 +56,14 @@ assert.ok(
 // Accuracy must appear as non-interactive text.
 assert.match(
   characterSheet,
-  /Accuracy\s+<strong>\{\{calculated\.accuracy\}\}\<\/strong>/,
+  /Accuracy\s+<strong class="[^"]*"[^>]*>\{\{calculated\.accuracy\}\}<\/strong>/,
   "Accuracy displayed as non-interactive text"
 );
 
 // Extra Damage must appear beside Accuracy.
 assert.match(
   characterSheet,
-  /Extra Damage\s+<strong>\{\{calculated\.extraDamage\}\}\<\/strong>/,
+  /Extra Damage\s+<strong class="[^"]*"[^>]*>\{\{calculated\.extraDamage\}\}<\/strong>/,
   "Extra Damage displayed beside Accuracy"
 );
 

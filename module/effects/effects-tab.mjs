@@ -25,7 +25,9 @@
 // caller).
 
 import { buildSw25CanonicalName, sw25RankToRoman } from "./effect-identity.mjs";
-import { SW25_CONDITION_LABELS } from "./conditions.mjs";
+import { SW25_CONDITION_LABELS, SW25_CONDITION_RESTRICTIONS } from "./conditions.mjs";
+import { EFFECT_TARGETS } from "./targets.mjs";
+import { SW25_RULE_ELEMENTS } from "./rule-elements.mjs";
 import { normalizeSw25EffectSystem, SEVERITY_REVIEW, repairSw25Effect } from "./effect-repair.mjs";
 import {
   SW25_EFFECT_SUBTYPE, SW25_DURATION_SCALES, SW25_COMBAT_DURATION_SCALES,
@@ -406,6 +408,74 @@ function describeAnchorLabel(anchor) {
 }
 
 /**
+ * Build the human-readable mechanical summary of one effect from its real
+ * persisted data (`system.changes`, `system.condition`, `system.rules`).
+ *
+ * Pure presentation: unknown targets are shown verbatim, reserved special
+ * destinations are labelled as special and never rendered as an applied
+ * arithmetic value, and a condition contributes its label plus (when the
+ * closed vocabulary declares one) its action consequence.
+ *
+ * @param {{changes?: Array<object>, condition?: string|null, rules?: Array<object>}} [effect]
+ * @returns {{parts: Array<object>, summary: string, consequence: string|null}}
+ */
+export function describeSw25Mechanics({ changes = [], condition = null, rules = [] } = {}) {
+  const parts = [];
+  const summaryParts = [];
+
+  for (const change of Array.isArray(changes) ? changes : []) {
+    const key = typeof change?.key === "string" ? change.key : null;
+    const target = key ? EFFECT_TARGETS[key] : null;
+    const amount = Number(change?.value);
+    const signedValue = Number.isFinite(amount)
+      ? `${(change?.type === "subtract" ? -amount : amount) > 0 ? "+" : ""}${change?.type === "subtract" ? -amount : amount}`
+      : null;
+    if (!target) {
+      const label = key ?? "(missing key)";
+      parts.push({ key, label, signedValue, kind: "unknown", reserved: false });
+      summaryParts.push(signedValue ? `${label} ${signedValue}` : label);
+      continue;
+    }
+    if (target.treatment === "reserved") {
+      const label = `${target.label} (special)`;
+      parts.push({ key, label, signedValue: null, kind: "reserved", reserved: true });
+      summaryParts.push(label);
+      continue;
+    }
+    parts.push({ key, label: target.label, signedValue, kind: "arithmetic", reserved: false });
+    summaryParts.push(signedValue ? `${target.label} ${signedValue}` : target.label);
+  }
+
+  if (typeof condition === "string" && condition.trim() !== "") {
+    const label = SW25_CONDITION_LABELS[condition] ?? condition;
+    parts.push({ key: `condition.${condition}`, label, signedValue: null, kind: "condition", reserved: false });
+    summaryParts.push(`Condition: ${label}`);
+  }
+
+  for (const rule of Array.isArray(rules) ? rules : []) {
+    const key = typeof rule?.key === "string" ? rule.key : null;
+    const label = (key ? SW25_RULE_ELEMENTS[key]?.label : null) ?? key ?? "(missing rule key)";
+    parts.push({ key, label, signedValue: null, kind: "rule", reserved: false });
+    summaryParts.push(label);
+  }
+
+  const restriction = condition ? SW25_CONDITION_RESTRICTIONS[condition] : null;
+  const consequence = restriction?.cannotAct && restriction?.immobile
+    ? "Cannot act and move"
+    : restriction?.cannotAct
+      ? "Cannot act"
+      : restriction?.immobile
+        ? "Immobile"
+        : null;
+
+  return {
+    parts,
+    summary: summaryParts.length > 0 ? summaryParts.join(" · ") : "No mechanical changes",
+    consequence
+  };
+}
+
+/**
  * Full inspection description of one effect document (pure).
  *
  * Used both for the list rows (via `prepareSw25EffectRows`) and the individual
@@ -454,13 +524,25 @@ export function describeSw25Effect(effect, resolve = null, options = {}) {
     : null;
   const conditionLabel = condition ? condition.label : null;
 
+  // Human-readable mechanical summary (Phase 5 visibility): resolved target
+  // labels, signed values, reserved special destinations, condition and rule
+  // elements. The stored `changes` array remains the source of truth.
+  const mechanics = describeSw25Mechanics({
+    changes: system.changes,
+    condition: system.condition,
+    rules: system.rules
+  });
+  const changeParts = mechanics.parts.filter(part => part.kind !== "condition" && part.kind !== "rule");
   const changes = Array.isArray(system.changes)
-    ? system.changes.map(change => ({
+    ? system.changes.map((change, index) => ({
       key: typeof change?.key === "string" ? change.key : null,
       type: typeof change?.type === "string" ? change.type : null,
       value: change?.value ?? null,
       phase: typeof change?.phase === "string" ? change.phase : null,
-      priority: typeof change?.priority === "number" ? change.priority : null
+      priority: typeof change?.priority === "number" ? change.priority : null,
+      label: changeParts[index]?.label ?? null,
+      signedValue: changeParts[index]?.signedValue ?? null,
+      reserved: changeParts[index]?.reserved === true
     }))
     : [];
 
@@ -532,6 +614,10 @@ export function describeSw25Effect(effect, resolve = null, options = {}) {
     temporary: state.temporary,
     transfer: source.transfer === true ? true : (source.transfer === false ? false : null),
     stateLabel: state.label,
+    // Mechanical summary (Phase 5 visibility): what the effect modifies,
+    // in human-readable form, plus the condition's action consequence.
+    changesSummary: mechanics.summary,
+    consequence: mechanics.consequence,
     // Mechanical changes.
     changes,
     // Applied condition (Phase 1, M05), as stored: primary + co-applied ids
@@ -603,6 +689,9 @@ export function prepareSw25EffectRows(effects, resolve = null, options = {}) {
       disabled: description.disabled,
       active: description.active,
       stateLabel: description.stateLabel,
+      changesSummary: description.changesSummary,
+      consequence: description.consequence,
+      changes: description.changes,
       needsReview: description.needsReview,
       futureVersion: description.futureVersion,
       reviewDetails: description.reviewDetails
