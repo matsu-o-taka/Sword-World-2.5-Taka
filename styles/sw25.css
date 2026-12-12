@@ -573,7 +573,13 @@
 .class-casting-summary > h2 { background-image: none; background: rgba(100,95,85,.12); border-bottom: 2px solid #4b4742; }
 .class-casting-summary .panel-body { flex: 1 1 auto; min-height: 0; padding: 7px 10px 6px; display: flex; flex-direction: column; gap: 0; }
 .class-casting-summary .casting-formula { margin-top: auto; font-size: 9px; font-style: italic; color: #6f6455; line-height: 1.35; border-top: 1px solid #e5dcc6; padding-top: 5px; }
-.class-wizard-header { display:grid; grid-template-columns:197px 197px 1fr; gap:12px; align-items:stretch; margin-bottom:12px; }
+/* Unified class-tab header (spec: 2026-12-12-class-tab-resource-headers-design):
+   every class tab gets the same grid skeleton as the wizard reference —
+   resource panel(s) left, class-art placeholder right. */
+.class-page-header { display:grid; gap:12px; align-items:stretch; margin-bottom:12px; }
+.class-page-header--two-panels { grid-template-columns:197px 197px 1fr; }
+.class-page-header--one-panel { grid-template-columns:260px 1fr; }
+.class-page-header--wide,.class-page-header--art-only { grid-template-columns:1fr; }
 .class-art-placeholder { min-height:120px; display:flex; align-items:center; justify-content:center; font-size:10px; color:#8a7c6a; text-align:center; padding:6px; background:rgba(0,0,0,.03); border:1px dashed #a89578; border-radius:2px; box-sizing:border-box; }
 .class-feature-actions { display:flex; justify-content:flex-end; gap:2px; padding:2px !important; }
 .class-feature-actions button { width:28px; height:26px; padding:0; flex-shrink:0; }
@@ -599,15 +605,25 @@
 .sw25-npc-sheet .portrait-column .sheet-appearance-control,
 .sw25-fellow-sheet .portrait-column .sheet-appearance-control { margin:3px auto 1px; }
 .sw25-official-sheet .class-feature-list { max-height:520px; overflow-y:auto; }
-.class-resource-summary,.alchemist-card-summary { grid-column:1 / -1; padding-top:30px; position:relative; }
-.class-resource-summary { min-height:92px; display:flex; align-items:center; justify-content:center; gap:14px; }
-.class-resource-summary h2,.alchemist-card-summary h2 { position:absolute; top:0; left:0; right:0; }
-.class-resource-summary label { display:flex; align-items:center; gap:5px; font-weight:bold; }
-.class-resource-summary input { width:58px; text-align:center; }
-.class-casting-summary .magic-power-roll,.class-resource-summary .resource-mini-button { flex:0 0 auto !important; width:auto !important; min-width:0 !important; min-height:26px; height:28px; padding:2px 8px; }
-.class-resource-summary .resource-increment { flex:0 0 24px !important; width:24px !important; min-width:24px !important; height:24px; min-height:24px; padding:0; border-radius:50%; font-weight:bold; }
+/* Resource panels inside the class-page header mirror the casting panel:
+   title bar, body, formula footer pinned to the bottom. */
+.class-resource-panel { display:flex; flex-direction:column; min-height:0; }
+.class-resource-panel > h2 { background-image:none; background:rgba(100,95,85,.12); border-bottom:2px solid #4b4742; }
+.class-resource-panel .panel-body { flex:1 1 auto; min-height:0; padding:7px 10px 6px; display:flex; flex-direction:column; gap:6px; }
+.class-resource-panel--value .panel-body { align-items:center; justify-content:center; }
+.panel-formula-inline { margin-top:auto; font-size:9px; font-style:italic; color:#6f6455; line-height:1.35; border-top:1px solid #e5dcc6; padding-top:5px; align-self:stretch; text-align:center; }
+/* Fixed-track grid: every row gets the same column x for label/input/−/+,
+   so variable label lengths (Bard rhythms, Geomancer Qi) cannot misalign them. */
+.stepper-row { display:grid; grid-template-columns:1fr 58px 24px 24px; align-items:center; gap:6px; }
+.stepper-label { font-weight:bold; text-align:right; padding-right:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.stepper-row input { width:58px; text-align:center; }
+.resource-step { flex:0 0 24px !important; width:24px !important; min-width:24px !important; height:24px !important; min-height:24px !important; padding:0; border-radius:50%; font-weight:bold; }
+.bulk-actions { display:flex; justify-content:center; gap:6px; margin-top:auto; padding-top:5px; border-top:1px solid #e5dcc6; }
+.class-casting-summary .magic-power-roll,.class-resource-panel .resource-mini-button { flex:0 0 auto !important; width:auto !important; min-width:0 !important; min-height:26px; height:28px; padding:2px 8px; }
+/* (legacy full-width resource-strip rules removed; the generic .resource-step rule above covers the +/- handles) */
 .class-resource-value { min-width:70px; text-align:center; font-size:26px; }
-.alchemist-card-summary { min-height:175px; }
+.class-resource-panel--cards { min-height:175px; }
+.class-resource-panel--cards .panel-body { align-items:center; }
 .material-card-head,.material-card-row { display:grid; grid-template-columns:100px repeat(4,70px); justify-content:center; align-items:center; gap:5px; margin:3px 0; }
 .material-card-head { font-weight:bold; text-align:center; }
 .material-card-row input { width:70px; text-align:center; }
@@ -2185,8 +2201,8 @@ form.sw25-official-sheet .offense-selector > label input {
   text-align:right;
 }
 .class-casting-summary .magic-power-roll,
-.class-resource-summary .resource-mini-button,
-.class-resource-summary .resource-increment {
+.class-resource-panel .resource-mini-button,
+.resource-step {
   display:inline-flex !important;
   align-items:center !important;
   justify-content:center !important;
@@ -2194,8 +2210,8 @@ form.sw25-official-sheet .offense-selector > label input {
   line-height:1 !important;
 }
 .class-casting-summary .magic-power-roll strong { margin-left:4px; }
-.class-resource-summary .resource-mini-button i { margin-right:3px; }
-.class-resource-summary .resource-increment { padding:0 !important; }
+.class-resource-panel .resource-mini-button i { margin-right:3px; }
+.resource-step { padding:0 !important; }
 
 /* v0.10.0 class-specific magic power and work skills */
 .sw25-official-sheet .official-page-two {

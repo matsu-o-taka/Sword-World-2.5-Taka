@@ -14,6 +14,7 @@ import { castSpellAsMajor, castSpellAsMinor, castSpellInCombatPreparation, isCom
 import { findSw25CanonicalSpellMatches, normalizeSpellData, schoolForClassName, SPELL_SCHOOL_ORDER } from "../rules/spell-data.mjs";
 import { characterWeaponAttackFlow, resolveOptionalMonsterAttackTarget } from "../combat/attack-resolution.mjs";
 import { readMonsterActorCombatStyles } from "./monster-sheet-data.mjs";
+import { buildClassTabHeader, adjustClassResourceValue } from "./class-tab-header.mjs";
 import { rollMonsterKnowledge } from "../combat/monster-knowledge.mjs";
 import { prepareSw25EffectsTab } from "../effects/effects-tab.mjs";
 import { sw25EffectLedger, sw25EffectModifier, sw25EffectiveResourceMaximum } from "../effects/effective-values.mjs";
@@ -524,24 +525,18 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
       tab.classLevel = Number(classItem?.system.level ?? 0);
       tab.isWizard = String(classItem?.system?.classType || "").trim().toLowerCase() === "wizard";
       tab.magicPower = tab.classLevel + bonuses.intelligence;
-      tab.isGeomancer = nameKey === "geomancer";
-      tab.isAlchemist = nameKey === "alchemist";
-      tab.isBard = nameKey === "bard";
-      tab.isDarkHunter = nameKey === "dark hunter";
-      tab.isTactician = nameKey === "tactician";
-      tab.mentalPower = tab.classLevel + bonuses.spirit;
-      if (tab.isAlchemist) {
-        const colors = ["red", "green", "blue", "white", "gold"];
-        const ranks = [["b", "B"], ["a", "A"], ["s", "S"], ["ss", "SS"]];
-        tab.materialCardRows = colors.map(color => ({
-          label: color[0].toUpperCase() + color.slice(1),
-          cells: ranks.map(([rankKey, rankLabel]) => ({
-            rankLabel,
-            path: `system.classResources.alchemist.cards.${color}.${rankKey}`,
-            value: Number(system.classResources?.alchemist?.cards?.[color]?.[rankKey] ?? 0)
-          }))
-        }));
-      }
+      // Unified class-tab header (spec: docs/superpowers/specs/2026-12-12-class-tab-resource-headers-design.md):
+      // one descriptor drives the header grid for every class tab — wizard keeps
+      // [casting, mp], Other classes get their own resource panel kind, and
+      // resource-less classes get the art-only header. Presentation only.
+      tab.header = buildClassTabHeader({
+        nameKey,
+        classType: String(classItem?.displayClassType || classItem?.system?.classType || ""),
+        classLevel: tab.classLevel,
+        bonuses,
+        classResources: system.classResources,
+        classId: tab.classId
+      });
     }
     context.wizardClassTabs = context.classTabs.filter(tab => tab.isWizard);
     context.accessoryRows = [
@@ -794,18 +789,20 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
       });
     });
 
-    html.find("[data-action='increase-edge']").on("click", async event => {
+    // Signed-delta stepper for the class-tab resource handles (+/-). Only
+    // system.classResources.* paths are writable here, and the result is
+    // clamped at 0 — Edge/Rhythm/Qi minimums are 0 by rule (Magus Arts
+    // pp. 19, 29-31; CR II p. 106). Presentation-level convenience only; the
+    // automatic gain/spend flows are untouched.
+    html.find("[data-action='adjust-class-resource']").on("click", async event => {
       event.preventDefault();
-      const edge = Number(this.actor.system.classResources?.tactician?.edge ?? 0);
-      await this.actor.update({ "system.classResources.tactician.edge": edge + 1 });
-    });
-
-    html.find("[data-action='increase-rhythm']").on("click", async event => {
-      event.preventDefault();
-      const rhythm = event.currentTarget.dataset.rhythm;
-      if (!["uplifting", "calming", "enchanting"].includes(rhythm)) return;
-      const current = Number(this.actor.system.classResources?.bard?.[rhythm] ?? 0);
-      await this.actor.update({ [`system.classResources.bard.${rhythm}`]: current + 1 });
+      const path = String(event.currentTarget.dataset.path || "");
+      if (!/^system\.classResources\.[a-z]+\.[a-z0-9.]+$/i.test(path)) return;
+      const delta = Number(event.currentTarget.dataset.delta || 0);
+      if (!Number.isFinite(delta) || delta === 0) return;
+      // path already includes the "system." prefix — read from the actor itself.
+      const current = foundry.utils.getProperty(this.actor, path);
+      await this.actor.update({ [path]: adjustClassResourceValue(current, delta) });
     });
 
     html.find("[data-action='reset-qi']").on("click", async event => {
