@@ -6,7 +6,7 @@ This is a fork of [Sword-World-2.5-Foundry](https://github.com/DaedaIus/Sword-Wo
 
 A note from me: I am not a programmer. I am building and maintaining this fork as a hobby, with the help of AI, purely as a fan of Sword World 2.5. I test everything as I go hoping it works, but expect rough edges.
 
-![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.23.0%2B-blue)
+![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.23.1%2B-blue)
 
 ## Features at a glance
 
@@ -20,6 +20,13 @@ A note from me: I am not a programmer. I am building and maintaining this fork a
 - **Skill checks** — reorganized catalogue with per-check class lists and automatic highest-level selection.
 - **Spell drag & drop** — spells dropped on a character go straight to the viewed class page or open a wizard-type picker.
 - **Standard combat maps** — Combat A, Combat B and Coliseum scenes auto-created in a Simplified Combat Battlefields folder.
+
+## v0.23.1 - Unified class-tab resource headers
+
+- **All class tabs share the Conjurer header skeleton** - styled resource panel(s) left + dashed class-art placeholder right, driven by a new `buildClassTabHeader()` descriptor (`module/actor/class-tab-header.mjs`): layouts `two-panels` (wizard tabs, pixel-identical to before), `one-panel`, `wide` (Alchemist material cards), `art-only` (Heritor/Rider).
+- **Panel kind per class** - casting + MP (wizards), MP only (Enhancer, still bound to the shared MP pool via `data-resource-value="mp"`), computed value (Dark Hunter Mental Power), single stepper (Tactician Edge), three steppers (Bard Rhythm, Geomancer Qi with All/Reset), card grid (Alchemist).
+- **Plain circular -/+ handles** in `[label][input] - +` order on a fixed-track grid (`1fr 58px 24px 24px`), so variable-length labels (Bard rhythms, Geomancer Qi) no longer misalign the inputs and buttons across rows; steps clamp at 0 (Edge/Rhythm/Qi minimum 0 by rule).
+- **Presentation only** - no data-model or rule-dynamics changes; the new `class-tab-headers` test suite is wired into `npm run check`, and the headers were verified live in Foundry (world kkk): all class tabs render the unified header, +/- steps are exact and clamp at 0, the Conjurer tab is unchanged.
 
 ## v0.23.0 - Trigger/response engine: reactive defense and over-time effects
 
