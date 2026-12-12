@@ -5,7 +5,7 @@ import { rememberMagicPowerRoll } from "../rules/spell-damage.mjs";
 import { rollDeathCheck } from "../rules/death-check.mjs";
 import { automaticFailureButton, criticalFailureHTML, isCriticalFailure, naturalDiceTotal } from "../rules/critical-failure.mjs";
 import { recoveryPowerTableHTML } from "../rules/recovery-items.mjs";
-import { characterHPMaximum, characterMPMaximum, characterResourceValue, updateCharacterResourceValue } from "../rules/resources.mjs";
+import { characterHPMaximum, characterMPMaximum, characterResourceMaximum, characterResourceValue, updateCharacterResourceValue } from "../rules/resources.mjs";
 import { featureDefenseModifier } from "../rules/feature-defense.mjs";
 import { SKILL_DEFINITION_MAP, SKILL_DEFINITIONS } from "../rules/skill-definitions.mjs";
 import { AUTO_SELECTION, resolveClassAssignment, resolveSkillClass } from "../rules/skill-resolution.mjs";
