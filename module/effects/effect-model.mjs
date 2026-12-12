@@ -549,7 +549,39 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
       // `changes`-based consumer is affected.
       rules: new fields.ArrayField(new fields.ObjectField(), {
         required: false, nullable: false, initial: []
-      })
+      }),
+
+      // ── Action & movement restriction payload (Phase 5 enforcement) ──────
+      // Closed-vocabulary restriction this effect imposes on its affected
+      // actor while active (M06/M07 sources: the phase 5 design spec,
+      // docs/superpowers/specs/2026-12-12-phase5-restrictions-enforcement-design.md).
+      // module/effects/restrictions.mjs owns the facet/mode vocabularies and
+      // the semantic WRITE-path validator (validateSw25RestrictionPayload);
+      // the query service and the enforcement hooks are the following tasks
+      // of the same phase. `facet` keys the restricted activity
+      // (SW25_RESTRICTION_FACETS: spellcast | attack | act | move |
+      // longCheck | feat); `mode` (facet "move" only) is "immobile" (hard
+      // block) or "limited"; `moveLimitMeters` (mode "limited" only) stores
+      // METERS — the unit the books print — and the conversion meters →
+      // grid units happens at enforcement time from the scene grid, never in
+      // the payload. `note` is optional free text for the enforcement
+      // notices. Nullable and absent for ordinary effects; semantic
+      // validation belongs to the restrictions validator at the EffectService
+      // write path. Additive optional field, schema stays v1 (DEC-41).
+      restriction: new fields.SchemaField({
+        facet: new fields.StringField({
+          required: false, nullable: true, blank: false, initial: null
+        }),
+        mode: new fields.StringField({
+          required: false, nullable: true, blank: false, initial: null
+        }),
+        moveLimitMeters: new fields.NumberField({
+          required: false, nullable: true, initial: null, min: 0
+        }),
+        note: new fields.StringField({
+          required: false, nullable: true, blank: false, initial: null
+        })
+      }, { required: false, nullable: true, initial: null })
     };
   }
 }

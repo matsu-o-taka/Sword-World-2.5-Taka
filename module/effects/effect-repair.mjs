@@ -79,7 +79,8 @@ const SCHEMA_V1_KEYS = new Set([
   "trigger",
   "gmOnly",
   "rules",
-  "condition"
+  "condition",
+  "restriction"
 ]);
 
 /**

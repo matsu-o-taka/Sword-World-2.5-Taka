@@ -339,8 +339,9 @@ function cleanField(field, value) {
   // field, schema stays v1) + timeExtensionImmune (Metamagic/Time guard,
   // Phase 3b/CR II p. 128, additive optional boolean, schema stays v1) +
   // trigger (trigger/response payload, Phase 4/M14-M15, additive optional
-  // field, schema stays v1).
-  assert.equal(Object.keys(schema).length, 24, "v1 defines exactly the twenty-four approved field groups");
+  // field, schema stays v1) + restriction (action & movement restriction
+  // payload, Phase 5 enforcement, additive optional field, schema stays v1).
+  assert.equal(Object.keys(schema).length, 25, "v1 defines exactly the twenty-five approved field groups");
   assert.equal(typeof SW25EffectModel.migrateSource, "undefined");
 }
 
