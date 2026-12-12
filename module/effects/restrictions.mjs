@@ -255,6 +255,7 @@ function conditionRestrictionCandidates(actor) {
 function payloadRestrictionSources(actor) {
   const candidates = [];
   const problems = [];
+  // No sw25Effect subtype filter — deliberate, matches the sw25ConditionIds convention; native effects carry no system.restriction.
   for (const effect of actorEffectList(actor)) {
     if (!effect || effect.disabled === true) continue;
     const stored = effect?.system?.restriction;
