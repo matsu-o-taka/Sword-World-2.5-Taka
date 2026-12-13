@@ -85,6 +85,33 @@ function makeActor({ id, name, conditions = [] } = {}) {
   console.log("1-4. asleep/paralyzed block both kinds; prone and berserk block neither");
 }
 
+// ── 4b. Stored {facet:"feat"} payload: blocks the FEAT dispatch only ─────────
+//
+// Spec §1/§3 (fix r1): the `feat` facet is a real enforcement facet — the
+// feat action dispatch validates it. An authored "cannot perform feats"
+// payload must never be silently unenforced.
+
+{
+  delete globalThis.game;
+  const bound = {
+    id: "feat-bound",
+    name: "Feat Bound",
+    type: "character",
+    effects: [{
+      id: "ef-feat-payload",
+      name: "Grip of the Trickster",
+      system: { restriction: { facet: "feat" } }
+    }]
+  };
+  const featBlock = sw25CombatActionBlock(bound, "feat");
+  assert.ok(featBlock, "a stored feat-facet payload blocks the feat dispatch");
+  assert.equal(featBlock.facet, "feat", "the blocking entry is the feat-facet entry");
+  assert.equal(featBlock.reason, "Grip of the Trickster", "the reason is the forbidding effect's name");
+  assert.equal(featBlock.sourceId, "ef-feat-payload", "the sourceId is the carrying effect");
+  assert.equal(sw25CombatActionBlock(bound, "attack"), null, "the feat facet never blocks an attack");
+  console.log("4b. a stored {facet:\"feat\"} payload blocks feats (reason/sourceId from the effect) but never attacks");
+}
+
 // ── 5. Awake actor, no effects: nothing is ever blocked ──────────────────────
 
 {
@@ -200,6 +227,7 @@ function makeActor({ id, name, conditions = [] } = {}) {
   const helperBody = restrictionsSource.slice(helperStart);
   assert.ok(helperBody.includes("restrictions.attack"), "the attack facet blocks both kinds");
   assert.ok(helperBody.includes("restrictions.act"), "the broad act facet blocks both kinds");
+  assert.ok(helperBody.includes("restrictions.feat"), "the feat facet blocks the feat dispatch (fix r1)");
 
   // Turn control is NEVER blocked (user-amended spec): handleAction
   // (side-initiative) carries no action-restriction guard.

@@ -358,12 +358,20 @@ export function sw25RestrictionRepairReport(actor) {
  *     forbidden combat action);
  *   - facet `act` ALSO blocks both kinds (the broad cannotAct case — whoever
  *     cannot act cannot attack or perform feats);
+ *   - facet `feat` blocks the FEAT dispatch ONLY (spec §1/§3: an authored
+ *     "cannot perform feats" payload is consumed where a real path exists
+ *     this phase — the executeFeatAction guard; fix r1);
  *   - facet `spellcast` blocks NEITHER (berserk fights fine — casting is the
  *     cast hook's concern, Task 4);
- *   - `move` / `longCheck` / `feat` payloads never block here (prone blocks
- *     nothing at all: the condition table gives it no restriction entry).
+ *   - `move` / `longCheck` payloads never block here (prone blocks nothing
+ *     at all: the condition table gives it no restriction entry).
  * The `enforceActionRestrictions` gate lives inside the query service: with
  * the setting OFF every facet is null, so nothing is ever blocked.
+ *
+ * When several blocking facets are active at once, the entry reported is the
+ * FIRST in the kind's order above — the more general reason wins, matching
+ * the condition-first evaluation of the query service (an asleep actor with
+ * an additional feat payload reports "Asleep (condition)").
  *
  * An unknown `kind` resolves null (read-path tolerance — a wrong kind never
  * blocks a live table; the two call sites pass the closed literals).
@@ -371,12 +379,14 @@ export function sw25RestrictionRepairReport(actor) {
  * @param {object} actor - Actor document or plain stub exposing `effects`.
  * @param {string} kind - The attempted action kind: "attack" or "feat".
  * @returns {null | {facet: string, reason: string, sourceId: string|null,
- *   mode?: string, moveLimitMeters?: number}} The blocking service entry (the
- *   `attack` facet wins over the broader `act` when both are restricted), or
- *   null. Pure: never mutates the actor; each call returns fresh objects.
+ *   mode?: string, moveLimitMeters?: number}} The blocking service entry —
+ *   for "attack": the `attack` facet, else the broader `act`; for "feat":
+ *   `attack`, else `act`, else the `feat` facet — or null. Pure: never
+ *   mutates the actor; each call returns fresh objects.
  */
 export function sw25CombatActionBlock(actor, kind) {
   if (kind !== "attack" && kind !== "feat") return null;
   const restrictions = sw25ActorRestrictions(actor);
-  return restrictions.attack ?? restrictions.act ?? null;
+  if (kind === "attack") return restrictions.attack ?? restrictions.act ?? null;
+  return restrictions.attack ?? restrictions.act ?? restrictions.feat ?? null;
 }
