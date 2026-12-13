@@ -36,6 +36,7 @@ import { initializePortraitGauges } from "./module/actor/portrait-gauges.mjs";
 import { initializeResourceMaxima } from "./module/actor/resource-maxima.mjs";
 import { initializePowerTableCatalog } from "./module/rules/power-table-catalog.mjs";
 import { initializeTokenVisualOverride } from "./module/effects/token-visual-override.mjs";
+import { registerSw25MovementRestrictions } from "./module/effects/movement-restrictions.mjs";
 
 
 Hooks.once("init", () => {
@@ -200,6 +201,13 @@ Hooks.once("init", () => {
     type: MKRegistryManagerApp,
     restricted: true
   });
+
+  // Phase 5 enforcement (T6): movement restrictions. The preMoveToken gate
+  // (immobile hard block, limited clamp, GM override, re-issue guard option)
+  // is registered exactly once, here at init — before any scene interaction.
+  // The gate reads the enforceActionRestrictions setting (registered above)
+  // lazily inside the query service, so registration carries no dependency.
+  registerSw25MovementRestrictions();
 });
 
 Hooks.on("preCreateActor", actor => {
