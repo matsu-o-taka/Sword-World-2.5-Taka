@@ -227,8 +227,9 @@ async function immobileFollowUp(tokenDoc, actor, move, destination, env) {
 /**
  * Limited follow-up for an over-budget movement. A GM is reported to and
  * offered the override (confirmed → the ORIGINAL destination is re-issued);
- * anyone else is CLAMPED: the truncated endpoint is re-issued with the guard
- * option and the clamp notice is posted with the clamped action text.
+ * anyone else is CLAMPED: the clamp notice posts BEFORE the truncated
+ * endpoint is re-issued with the guard option, so a rejected update can never
+ * silence the block (the notice is the visible half of the clamp).
  * @returns {Promise<void>}
  */
 async function limitedFollowUp(tokenDoc, actor, move, destination, clampedEnd, env) {
@@ -240,12 +241,16 @@ async function limitedFollowUp(tokenDoc, actor, move, destination, clampedEnd, e
     }
     return;
   }
-  if (clampedEnd) {
-    await tokenDoc.update({ x: clampedEnd.x, y: clampedEnd.y }, { sw25RestrictionReissue: true });
-  }
+  // The clamp report precedes the re-issue update: the clamp itself was
+  // already decided by the gate, and if the update throws the detached catch
+  // logs it while the block stays visible (anti-goal: "a block that shows
+  // nothing").
   const meters = Number(move?.moveLimitMeters);
   const action = Number.isFinite(meters) ? `move (clamped to ${meters} m)` : "move (clamped)";
   await sw25ReportRestrictionBlock({ actor, facet: move.facet, reason: move.reason, action }, env);
+  if (clampedEnd) {
+    await tokenDoc.update({ x: clampedEnd.x, y: clampedEnd.y }, { sw25RestrictionReissue: true });
+  }
 }
 
 // ── The gate ─────────────────────────────────────────────────────────────────

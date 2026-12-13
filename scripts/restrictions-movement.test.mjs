@@ -285,6 +285,29 @@ function realMove({ origin = { x: 0, y: 0 }, passed = [], pending = [], destinat
   console.log("10. limited over budget non-GM: rejected, truncated endpoint re-issued with the guard option, clamp notice");
 }
 
+// ── 10b. Clamp notice survives a rejected re-issue update (final-review M2) ──
+//
+// Anti-goal: "a block that shows nothing". If the clamp's re-issue update
+// throws, the detached follow-up logs the error — the clamp notice must have
+// been posted BEFORE the update, so the block stays visible on that path too.
+
+{
+  const { env, calls } = makeEnv({ isGM: false });
+  __setSw25MovementNoticeEnvForTests(env);
+  const token = tokenDoc(limitedActor(4), { x: 0, y: 0 }); // budget 80 px
+  token.update = async () => { throw new Error("update rejected"); };
+
+  const result = sw25PreMoveTokenHandler(token, flatMove([{ x: 100, y: 0 }]), {});
+  assert.equal(result, false, "the over-budget movement is still rejected");
+  await flushFollowUps();
+
+  assert.equal(calls.chat.length, 1, "the clamp notice posts even when the re-issue update rejects");
+  assert.ok(calls.chat[0].content.includes("move (clamped to 4 m)"), "the notice names the clamped action");
+  assert.equal(calls.notify.length, 1, "the warn toast fires too");
+  __resetSw25MovementNoticeEnvForTests();
+  console.log("10b. clamp notice durability: the notice posts even when the re-issue update rejects");
+}
+
 // ── 11. Guard option: always allowed, no service call, no notices ────────────
 
 {

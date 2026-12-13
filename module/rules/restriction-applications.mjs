@@ -63,11 +63,23 @@
 // action-check rider — the curated row here is what supplies its restriction
 // payload.
 //
-// Deliberately absent: every other M06/M07-catalogued spell (Slow, Mind
-// Crush, Shock Bomb, Confusion, Grease, ...) — their printed Effect texts
-// still need per-spell verification against the sources before a row may be
-// authored; the framework (validator, service, enforcement) accepts them the
-// moment a cited row or a GM-authored payload exists.
+// Deliberately absent: every other restriction-carrying M06/M07 binding in
+// the Phase 0 ledger (module/data/spell-mechanics-bindings.json) — exactly
+// the thirteen M07 `kind: "restriction"` rows, in ledger order, the closed
+// candidate checklist for the next curation pass:
+//   Sacred Jail, Wire Anchor, Water Binding, Lightning Bind, Shock Bomb,
+//   Mind Crush, Mother Cloak, Savage Discord, Panic Run, Slow, Nap,
+//   Remote Doll, Anaconda Constrictor.
+// Their printed Effect texts still need per-spell verification against the
+// sources before a row may be authored; the framework (validator, service,
+// enforcement) accepts them the moment a cited row or a GM-authored payload
+// exists. Every other M06/M07-catalogued row carries no restriction payload
+// and stays out of this table's scope by construction: movement
+// modes/speeds/forced movement (flight, levitation, walking, Haste, Slow's
+// speed row, Current, Sink, ...), and M06 scope notes (e.g. Confusion's
+// ">1-min checks canceled, Targeting suppressed", Grease's wheeled
+// limited-move note, Berserk's spellcasting scope — enforced through the
+// condition table instead).
 
 import { canonicalSpellName } from "./spell-data.mjs";
 

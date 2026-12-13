@@ -16,6 +16,7 @@
 
 import { featActionId } from "./feat-action-registry.mjs";
 import { activateWordbreak } from "./wordbreak.mjs";
+import { resolveSw25BaseActor } from "./actor-identity.mjs";
 import { sw25CombatActionBlock } from "../effects/restrictions.mjs";
 import { sw25MaybeOverrideForGM, sw25ReportRestrictionBlock } from "../effects/restriction-notices.mjs";
 
@@ -38,7 +39,8 @@ export const SW25_FEAT_ACTION_EXECUTORS = Object.freeze({
  * @param {object} input
  * @param {object} [input.item] - The feat Item (used to resolve the action id).
  * @param {string} [input.actionId] - Explicit action id (overrides the Item).
- * @param {object} [input.actor] - Owning Actor.
+ * @param {object} [input.actor] - Owning Actor (a synthetic token view is
+ *   canonicalized to its BASE Actor before the guard and the executor run).
  * @param {Iterable<object>} [input.targets] - Selected canvas targets.
  * @param {object} [options]
  * @param {Record<string, Function>} [options.executors] - Executor map (tests).
@@ -49,6 +51,16 @@ export const SW25_FEAT_ACTION_EXECUTORS = Object.freeze({
  *   `restriction`).
  */
 export async function executeFeatAction({ item, actionId, ...context } = {}, { executors = SW25_FEAT_ACTION_EXECUTORS } = {}) {
+  // Actor canonicalization (the attack flows' pattern, attack-resolution.mjs):
+  // a sheet opened from an unlinked token passes a SYNTHETIC actor view, and a
+  // synthetic view never owns ledger/effect reads. resolveSw25BaseActor once
+  // at the top — the guard, the report and the executor context all act on
+  // the BASE Actor the effect system owns. World actors pass through
+  // unchanged; an unresolvable base keeps the synthetic view (the documented
+  // fallback of actor-identity.mjs).
+  const actor = resolveSw25BaseActor(context.actor);
+  context.actor = actor;
+
   // Phase 5 enforcement (spec §6): the restriction guard runs FIRST — before
   // the action-id resolution and the dispatch. Only the ACTIVE dispatch is
   // gated here (passive feat computation never reaches this module). The
@@ -59,11 +71,11 @@ export async function executeFeatAction({ item, actionId, ...context } = {}, { e
   // (the helper posts its own public note), anything else is refused. No
   // bypass flag exists here — the guard sits once and nothing downstream
   // re-checks.
-  const restriction = sw25CombatActionBlock(context.actor, "feat");
+  const restriction = sw25CombatActionBlock(actor, "feat");
   if (restriction) {
     const action = `perform feat ${item?.name ?? "feat"}`;
-    await sw25ReportRestrictionBlock({ actor: context.actor, facet: restriction.facet, reason: restriction.reason, action });
-    const override = await sw25MaybeOverrideForGM({ actor: context.actor, facet: restriction.facet, reason: restriction.reason, action });
+    await sw25ReportRestrictionBlock({ actor, facet: restriction.facet, reason: restriction.reason, action });
+    const override = await sw25MaybeOverrideForGM({ actor, facet: restriction.facet, reason: restriction.reason, action });
     if (!override) return { ok: false, code: "action-restricted", restriction };
   }
 

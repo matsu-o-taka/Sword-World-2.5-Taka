@@ -248,4 +248,46 @@ const blockEntry = { actor: actorBalor, facet: "spellcast", reason: "Asleep (con
   assert.equal(lonely.chat.length, 0, "no recipients, no public fallback");
 }
 
+// ── 10. A failed chat leg never arms the throttle (final-review M3) ──────────
+//
+// The timestamp must not stay armed when the chat creation throws: otherwise
+// every retry within 5000 ms is suppressed and the whispered card is lost for
+// the window (the toast still fires). A FAILED leg leaves the key unarmed so
+// the next attempt re-emits; a successful emit arms it exactly as before.
+
+{
+  const calls = { notify: [], attempts: 0, chat: [] };
+  let failNextChat = true;
+  const env = {
+    notify: message => calls.notify.push(message),
+    createChatMessage: async data => {
+      calls.attempts += 1;
+      if (failNextChat) throw new Error("chat service down");
+      calls.chat.push(data);
+      return { id: `msg-${calls.chat.length}` };
+    },
+    now: () => 1000,
+    userId: "user-player",
+    users: [{ id: "user-gm", isGM: true }, { id: "user-player", isGM: false }]
+  };
+  const entry = { ...blockEntry, actor: { id: "actor-10", name: "Balor" } };
+
+  // First attempt: the chat leg throws — the notice did not post.
+  const failed = await sw25ReportRestrictionBlock(entry, env);
+  assert.deepEqual(failed, { posted: false, throttled: false }, "a failed chat leg resolves posted: false, throttled: false");
+  assert.equal(calls.notify.length, 1, "the toast fired anyway");
+  assert.equal(calls.attempts, 1, "the chat leg was attempted once");
+
+  // The immediate retry must NOT be suppressed by the failed attempt.
+  failNextChat = false;
+  const retry = await sw25ReportRestrictionBlock(entry, env);
+  assert.deepEqual(retry, { posted: true, throttled: false }, "the retry after a failed chat leg re-emits (the throttle never armed)");
+  assert.equal(calls.chat.length, 1, "the retry posted the whispered card");
+
+  // Semantics otherwise identical: the SUCCESSFUL emit arms the window.
+  const third = await sw25ReportRestrictionBlock(entry, env);
+  assert.deepEqual(third, { posted: false, throttled: true }, "an immediate repeat after a successful emit is throttled");
+  assert.equal(calls.attempts, 2, "the throttled call never reaches the chat leg");
+}
+
 console.log("restriction-notices.test.mjs: OK — restriction notice pair, 5000 ms throttle edges and GM override helper assertions passed.");

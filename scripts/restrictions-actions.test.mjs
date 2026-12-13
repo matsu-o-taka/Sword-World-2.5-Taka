@@ -19,16 +19,19 @@
 //     sits once at flow entry and nothing downstream re-checks.
 //
 // Scope: sw25CombatActionBlock with fake actors (the restrictions-cast.test.mjs
-// fake-actor style, conditions as sw25Effect stubs with `system.condition`)
-// plus source scans of the three guarded bodies (the ui-integration.test.mjs
-// convention — the notice flow needs a live client and is exercised in-world).
-// Cast enforcement is restrictions-cast.test.mjs (Task 4); movement is Task 6.
-// handleAction (side-initiative) is turn control only and is pinned UNTOUCHED.
+// fake-actor style, conditions as sw25Effect stubs with `system.condition`),
+// the executeFeatAction guard's actor canonicalization (final-review M1:
+// behavioral, with an injected executor map — the notice flow itself needs a
+// live client and is exercised in-world), plus source scans of the three
+// guarded bodies (the ui-integration.test.mjs convention). Cast enforcement is
+// restrictions-cast.test.mjs (Task 4); movement is Task 6. handleAction
+// (side-initiative) is turn control only and is pinned UNTOUCHED.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const { sw25CombatActionBlock } = await import("../module/effects/restrictions.mjs");
+const { executeFeatAction } = await import("../module/rules/feat-actions.mjs");
 
 // ── Fixtures (the restrictions-cast.test.mjs fake-actor style) ───────────────
 
@@ -110,6 +113,85 @@ function makeActor({ id, name, conditions = [] } = {}) {
   assert.equal(featBlock.sourceId, "ef-feat-payload", "the sourceId is the carrying effect");
   assert.equal(sw25CombatActionBlock(bound, "attack"), null, "the feat facet never blocks an attack");
   console.log("4b. a stored {facet:\"feat\"} payload blocks feats (reason/sourceId from the effect) but never attacks");
+}
+
+// ── 4c. The feat guard consults the BASE actor (final-review M1) ─────────────
+//
+// The attack flows canonicalize with resolveSw25BaseActor ONCE at the top
+// (attack-resolution.mjs — "an unlinked token's synthetic view never owns
+// ledger/effect reads"); executeFeatAction must match: guard, report and
+// executor context all act on the BASE Actor the effect system owns, never
+// the raw sheet actor.
+
+{
+  delete globalThis.game;
+  // The BASE world Actor owns the restriction payload (the sw25Effect system
+  // keeps every system effect on the persistent base Actor).
+  const base = {
+    id: "feat-base",
+    name: "Feat Base",
+    type: "character",
+    effects: [{
+      id: "ef-feat-base",
+      name: "Grip of the Trickster",
+      system: { restriction: { facet: "feat" } }
+    }]
+  };
+  // A synthetic token view of `base` (isToken: true, no effects of its own).
+  const synthetic = {
+    isToken: true,
+    id: "feat-base",
+    name: "Feat Synthetic",
+    type: "character",
+    token: { actorId: "feat-base" },
+    effects: []
+  };
+  globalThis.game = {
+    actors: { get: id => (id === "feat-base" ? base : null) },
+    settings: { get: () => true }
+  };
+  let executorCalls = 0;
+
+  // Guard: the restriction lives ONLY on the base actor, so the dispatch from
+  // the synthetic view must still be blocked.
+  const blocked = await executeFeatAction(
+    { item: { name: "Wordbreak" }, actionId: "wordbreak", actor: synthetic },
+    { executors: { wordbreak: async () => { executorCalls += 1; return { ok: true }; } } }
+  );
+  assert.equal(blocked.code, "action-restricted", "the feat guard blocks on the BASE actor's payload");
+  assert.equal(blocked.restriction.sourceId, "ef-feat-base", "the blocking entry comes from the base actor's effect");
+  assert.equal(executorCalls, 0, "a blocked dispatch never reaches the executor");
+
+  // Executor context: with the base actor unrestricted, the dispatch reaches
+  // the executor carrying the BASE actor — never the synthetic view.
+  const unrestrictedBase = {
+    id: "feat-base-free",
+    name: "Feat Base Free",
+    type: "character",
+    effects: []
+  };
+  const syntheticFree = {
+    isToken: true,
+    id: "feat-base-free",
+    name: "Feat Synthetic Free",
+    type: "character",
+    token: { actorId: "feat-base-free" },
+    effects: []
+  };
+  globalThis.game = {
+    actors: { get: id => (id === "feat-base-free" ? unrestrictedBase : null) },
+    settings: { get: () => true }
+  };
+  let receivedContext = null;
+  const dispatched = await executeFeatAction(
+    { item: { name: "Wordbreak" }, actionId: "wordbreak", actor: syntheticFree },
+    { executors: { wordbreak: async context => { receivedContext = context; return { ok: true }; } } }
+  );
+  assert.equal(dispatched.ok, true, "an unrestricted base actor dispatches normally");
+  assert.strictEqual(receivedContext.actor, unrestrictedBase, "the executor acts on the BASE actor, not the synthetic view");
+
+  delete globalThis.game;
+  console.log("4c. the feat guard and the executor consult the BASE actor (resolveSw25BaseActor), never the raw sheet actor");
 }
 
 // ── 5. Awake actor, no effects: nothing is ever blocked ──────────────────────
@@ -219,6 +301,12 @@ function makeActor({ id, name, conditions = [] } = {}) {
     assert.ok(body.includes(actionText), `${label} names the action "${actionText.replace(/\$\{.*$/, "<name>")}"`);
     assert.ok(body.includes(blockedShape), `${label} returns the blocked shape (${blockedShape})`);
   }
+
+  // Final-review M1: the feat guard canonicalizes like the attack flows —
+  // resolveSw25BaseActor once at the top, never the raw sheet actor.
+  const featBody = cases[2].body;
+  assert.ok(featBody.includes("resolveSw25BaseActor("), "executeFeatAction canonicalizes the actor before the guard");
+  assert.ok(!/sw25CombatActionBlock\(\s*context\.actor/.test(featBody), "the feat guard never reads the raw sheet actor");
 
   // The service exports the helper and maps BOTH blocking facets.
   const restrictionsSource = await read("module/effects/restrictions.mjs");

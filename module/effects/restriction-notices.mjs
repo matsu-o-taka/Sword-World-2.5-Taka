@@ -43,7 +43,9 @@
 // emitted at most once per 5000 ms; the first always emits. Throttling only
 // suppresses notice duplication — the BLOCK itself always applies and is the
 // enforcement hook's decision, never this module's. The window is half-open:
-// a repeat at exactly +5000 ms is already outside it.
+// a repeat at exactly +5000 ms is already outside it. A FAILED chat leg
+// clears the arm it set, so the next attempt re-emits (a transient chat
+// failure never loses the whisper for the window).
 
 const SW25_SYSTEM_ID = "sw25-taka";
 
@@ -164,8 +166,10 @@ function pruneThrottleLog(now) {
  * attempted action and the reason, with all interpolated text HTML-escaped.
  *
  * Identical notices (same actor id + facet + action + reason) are throttled
- * to once per 5000 ms (the first always emits). The BLOCK itself always
- * applies and stays the caller's decision — this function only announces.
+ * to once per 5000 ms (the first always emits). A thrown chat creation clears
+ * the throttle arm so the next identical attempt re-emits. The BLOCK itself
+ * always applies and stays the caller's decision — this function only
+ * announces.
  *
  * @param {object} [entry] - The blocked attempt, plain data.
  * @param {object} [entry.actor] - Actor document or stub (`id`, `name`).
@@ -220,6 +224,11 @@ export async function sw25ReportRestrictionBlock({ actor, facet, reason, action 
       flags: { [SW25_SYSTEM_ID]: { restrictionBlock: true } }
     });
   } catch (error) {
+    // The chat leg failed: clear the arm this call set so the NEXT identical
+    // attempt re-emits instead of being suppressed for the window — a thrown
+    // chat creation must never lose the whisper for 5000 ms (the toast still
+    // fired; only the arm is rolled back).
+    sw25NoticeThrottleLog.delete(key);
     console.error("[SW25 Restriction Notices] could not post the block notice chat message", error);
   }
   return { posted: created != null, throttled: false };

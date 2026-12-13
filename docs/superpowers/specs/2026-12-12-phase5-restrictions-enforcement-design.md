@@ -126,8 +126,12 @@ condition layer uses. "Fail loudly" applies to authoring/validation only
 Like Phase 1's condition work: the M06/M07 spells that impose restrictions
 get curated, cited cast wiring that produces effects with structured
 `system.restriction` payloads. Bind Operation gains its missing M07
-limited-move binding. Free-text `scope`/`kind` in the existing M06/M07
-bindings is superseded by the structured payload where a spell is wired.
+limited-move binding. *(Superseded 2026-12-13: the shipped, accepted curated
+row is `move` `immobile` — CR II p. 137 + CR I p. 125; no meter budget is
+printed, so a `limited` binding was never authored. See
+`module/rules/restriction-applications.mjs`.)* Free-text `scope`/`kind` in
+the existing M06/M07 bindings is superseded by the structured payload where
+a spell is wired.
 The effect-configurator payload editor remains Phase 12 (master plan L225);
 hand-authored GM effects are valid and validated on write.
 

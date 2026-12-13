@@ -24,7 +24,14 @@ export class GameRulesApp extends foundry.appv1.api.FormApplication {
       title: TITLE,
       template: "systems/sw25-taka/templates/apps/game-rules.hbs",
       width: 480,
-      height: 240,
+      // "auto" sizes the window to the template's real content height (two
+      // fieldsets + footer ≈ 350 px): the second fieldset would clip under a
+      // fixed 240 px, and future game-rule toggles (the header's stated
+      // extension point) must never clip either. Verified v14 behavior: the
+      // legacy Application.setPosition unsets the fixed height for
+      // options.height === "auto" (shipped client source foundry.mjs
+      // ~L43683), letting the window size to its content.
+      height: "auto",
       resizable: true,
       closeOnSubmit: false
     });
