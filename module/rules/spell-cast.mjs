@@ -106,6 +106,8 @@ import {
 import { effectModifierParts, enabledModifiersTotal, normalizeModifier, signedValue, sw25EffectSourcesSuffix, visibleBreakdownParts } from "./roll-modifiers.mjs";
 import { resolveMonsterRollMode } from "../combat/attack-resolution.mjs";
 import { resolveSw25BaseActor, sw25ActorFromToken } from "./actor-identity.mjs";
+import { sw25ActorRestrictions } from "../effects/restrictions.mjs";
+import { sw25MaybeOverrideForGM, sw25ReportRestrictionBlock } from "../effects/restriction-notices.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 
@@ -1646,15 +1648,28 @@ export function resolveCastingClass(actor, spell) {
  * Validate a cast BEFORE any cost is paid (CR1 p. 159: an invalid cast never
  * reaches the Mana Point expenditure). Checks the casting class, the
  * per-spell target conditions and the prerequisite Magic Power roll of
- * special-damage spells.
+ * special-damage spells — and, as the LAST step after every ordinary check,
+ * the Phase 5 action restrictions: an active `spellcast` facet (the
+ * cannot-act conditions, berserk's cannotCastSpells, or a stored effect
+ * payload) blocks the cast BEFORE any cost, roll, resistance dialog or cast
+ * dialog, carrying the query service's entry as `restriction` on the blocked
+ * result so the async entry points can report the block and offer the GM
+ * override without re-querying. Prone has no spellcast facet, so it never
+ * blocks a cast. `bypassRestriction: true` skips ONLY this restriction gate
+ * (the re-entry path after a confirmed GM override); every ordinary rule
+ * still applies.
  * @param {object} input
  * @param {Actor} input.actor - Casting actor.
  * @param {object} input.spell - Spell Item document.
+ * @param {boolean} [input.bypassRestriction=false] - Skip the restriction
+ *   gate (entry points' GM-override re-entry; not a player-facing option).
  * @returns {{blocked: false, castingClass: Item, cost: number, doubleStompTargets: Actor[],
  *   regenerationTarget: Actor|null, needsPreviousMagicPower: boolean}}
  *   |{{blocked: true, reason: string}}
+ *   |{{blocked: true, reason: string, restriction: {facet: string, reason: string,
+ *   sourceId: string|null, mode?: string, moveLimitMeters?: number}}}
  */
-export function prepareSpellCast({ actor, spell } = {}) {
+export function prepareSpellCast({ actor, spell, bypassRestriction = false } = {}) {
   if (!actor || !spell) return { blocked: true, reason: "No actor or spell was given." };
   const castingClass = resolveCastingClass(actor, spell);
   if (!castingClass) return { blocked: true, reason: `${spell.name} is not assigned to a casting class.` };
@@ -1694,6 +1709,26 @@ export function prepareSpellCast({ actor, spell } = {}) {
   const cost = Math.max(0, Number(spell.system.mpCost ?? 0));
   const currentMP = characterResourceValue(actor, "mp");
   if (currentMP < cost) return { blocked: true, reason: `${actor.name} does not have enough MP to cast ${spell.name}.` };
+
+  // Phase 5 enforcement: the restriction gate is the LAST check — an
+  // ordinarily invalid cast keeps its specific reason, and a restriction
+  // block happens before any cost, roll or dialog (no MP is ever spent on
+  // one). The reason text comes from the query service (condition label +
+  // " (condition)", or the forbidding effect's name); the entry itself
+  // travels on the result for the entry points' notice + GM-override flow.
+  // The setting gate lives inside the service: with
+  // `enforceActionRestrictions` OFF every facet is null and no cast is ever
+  // restriction-blocked.
+  if (!bypassRestriction) {
+    const restriction = sw25ActorRestrictions(actor).spellcast;
+    if (restriction) {
+      return {
+        blocked: true,
+        reason: `${actor.name} cannot cast ${spell.name} — blocked by ${restriction.reason}.`,
+        restriction
+      };
+    }
+  }
 
   return {
     blocked: false,
@@ -2020,7 +2055,21 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
   // A sheet opened from an unlinked token passes the synthetic actor view;
   // the cast (MP, casterUUID, combat anchor) always runs on the base Actor.
   const actor = resolveSw25BaseActor(rawActor);
-  const prepared = prepareSpellCast({ actor, spell });
+  let prepared = prepareSpellCast({ actor, spell });
+  // Phase 5 enforcement (spec §6): a restriction block is reported FIRST
+  // (toast + whisper), then a GM is offered the one-click override. A
+  // confirmed override re-validates with bypassRestriction and continues the
+  // cast as if not blocked (the public override note is posted by the
+  // helper); anything else returns blocked quietly — the notice already went
+  // out, and no MP, roll or dialog was ever reached. The report fires exactly
+  // once per enforcement event, before the dialog.
+  if (prepared.blocked && prepared.restriction) {
+    const action = `cast ${spell.name}`;
+    await sw25ReportRestrictionBlock({ actor, facet: prepared.restriction.facet, reason: prepared.restriction.reason, action });
+    const override = await sw25MaybeOverrideForGM({ actor, facet: prepared.restriction.facet, reason: prepared.restriction.reason, action });
+    if (!override) return { cast: false, mpSpent: 0 };
+    prepared = prepareSpellCast({ actor, spell, bypassRestriction: true });
+  }
   if (prepared.blocked) { warn(prepared.reason); return { cast: false, mpSpent: 0 }; }
 
   // Combat Preparation restrictions
@@ -2158,7 +2207,22 @@ export async function castSpellAsMinor({ actor, spell, applyCost = true, dialogs
     warn(`${spell.name} cannot be cast with a Minor Action (no ⏩ marker).`);
     return { cast: false, mpSpent: 0 };
   }
-  return castSpellWithoutCheck({ actor, spell, applyCost, dialogs, modality: "minor" });
+  // Phase 5 enforcement (spec §6): the same guarded pattern as the Major
+  // flow, ahead of the shared no-check body. On a confirmed override the body
+  // re-validates with bypassRestriction (one report, one dialog per
+  // enforcement event); ordinary non-restriction blocks keep warn()ing inside
+  // the shared body.
+  const baseActor = resolveSw25BaseActor(actor);
+  const prepared = prepareSpellCast({ actor: baseActor, spell });
+  let bypassRestriction = false;
+  if (prepared.blocked && prepared.restriction) {
+    const action = `cast ${spell.name}`;
+    await sw25ReportRestrictionBlock({ actor: baseActor, facet: prepared.restriction.facet, reason: prepared.restriction.reason, action });
+    const override = await sw25MaybeOverrideForGM({ actor: baseActor, facet: prepared.restriction.facet, reason: prepared.restriction.reason, action });
+    if (!override) return { cast: false, mpSpent: 0 };
+    bypassRestriction = true;
+  }
+  return castSpellWithoutCheck({ actor, spell, applyCost, dialogs, modality: "minor", bypassRestriction });
 }
 
 /**
@@ -2182,7 +2246,19 @@ export async function castSpellInCombatPreparation({ actor, spell, applyCost = t
     warn(`${spell.name} has already been cast during this Combat Preparation.`);
     return { cast: false, mpSpent: 0 };
   }
-  const result = await castSpellWithoutCheck({ actor, spell, applyCost, dialogs, modality: "preparation" });
+  // Phase 5 enforcement (spec §6): the same guarded pattern as the Major and
+  // Minor flows, ahead of the shared no-check body (see castSpellAsMinor).
+  const baseActor = resolveSw25BaseActor(actor);
+  const prepared = prepareSpellCast({ actor: baseActor, spell });
+  let bypassRestriction = false;
+  if (prepared.blocked && prepared.restriction) {
+    const action = `cast ${spell.name}`;
+    await sw25ReportRestrictionBlock({ actor: baseActor, facet: prepared.restriction.facet, reason: prepared.restriction.reason, action });
+    const override = await sw25MaybeOverrideForGM({ actor: baseActor, facet: prepared.restriction.facet, reason: prepared.restriction.reason, action });
+    if (!override) return { cast: false, mpSpent: 0 };
+    bypassRestriction = true;
+  }
+  const result = await castSpellWithoutCheck({ actor, spell, applyCost, dialogs, modality: "preparation", bypassRestriction });
   if (result.cast) await recordCombatPreparationCast(actor, spell);
   return result;
 }
@@ -2190,11 +2266,15 @@ export async function castSpellInCombatPreparation({ actor, spell, applyCost = t
 // Shared body of the two no-check modalities. They stay separate entry
 // points with distinct rules and distinct cards; only the mechanical core
 // (validate → pay → SV 0 → resistances → effects → consequences) is shared.
-async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialogs, modality }) {
+// `bypassRestriction` is the entry points' GM-override re-entry: their guard
+// has already reported the block and obtained the override, so the shared
+// re-validation must not re-block on the restriction (the notice is posted
+// exactly once, upstream).
+async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialogs, modality, bypassRestriction = false }) {
   // Same canonicalization as castSpellAsMajor: the base Actor is the caster of
   // record for the Minor (⏩) and Combat Preparation (△) modalities too.
   const actor = resolveSw25BaseActor(rawActor);
-  const prepared = prepareSpellCast({ actor, spell });
+  const prepared = prepareSpellCast({ actor, spell, bypassRestriction });
   if (prepared.blocked) { warn(prepared.reason); return { cast: false, mpSpent: 0 }; }
   // The single-target declaration precedes the MP cost (declaration-before-
   // cost convention), so a cancelled pick returns mpSpent: 0 — unlike the
