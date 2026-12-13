@@ -52,6 +52,7 @@
 import { normalizeSw25EffectSystem } from "./effect-repair.mjs";
 import { buildSw25CanonicalName } from "./effect-identity.mjs";
 import { normalizeSw25ConditionList, normalizeSw25ConditionValue } from "./conditions.mjs";
+import { validateSw25RestrictionPayload } from "./restrictions.mjs";
 import {
   SW25_EFFECT_SUBTYPE,
   SW25_DURATION_SCALES,
@@ -946,6 +947,23 @@ export async function applySw25Effect(actor, application, { notify = false, deci
   if (triggerProblem) {
     return { ok: false, code: triggerProblem, error: TRIGGER_ERRORS[triggerProblem] };
   }
+  // Restriction payload (Phase 5, M06/M07): the same fail-loudly contract as
+  // the trigger above — an authored invalid restriction rejects the
+  // application instead of persisting an effect that would neither restrict
+  // (the read path skips malformed payloads) nor repair cleanly. Absent/null
+  // means "no restriction" and stamps the schema initial.
+  let restriction = null;
+  if (payload.restriction !== undefined && payload.restriction !== null) {
+    const restrictionValidation = validateSw25RestrictionPayload(payload.restriction);
+    if (!restrictionValidation.ok) {
+      return {
+        ok: false,
+        code: restrictionValidation.code,
+        error: `restriction, when present, must be a valid restriction payload (module/effects/restrictions.mjs); it was rejected: ${restrictionValidation.code}.`
+      };
+    }
+    restriction = restrictionValidation.payload;
+  }
   // Native isolation first (D1/D6/D11 is the more fundamental contract),
   // then the DEC-23 counter bookkeeping of the counted `rounds` scale.
   const nativeDurationProblem = nativeDurationRejection(payload.duration);
@@ -1105,6 +1123,11 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     // Trigger/response payload (Phase 4, M14/M15): the canonical eight-key
     // shape or null (an absent trigger is never invented).
     trigger: normalizeTriggerField(payload.trigger),
+    // Restriction payload (Phase 5, M06/M07): the validated echo or null (an
+    // absent restriction is never invented). The enforcement hooks (cast,
+    // attack/feat, movement) read it through the query service
+    // (module/effects/restrictions.mjs).
+    restriction,
     // Presentation visibility (gmOnly): an effect the system's own interfaces
     // show only to GM users. Nothing mechanical derives from it (the duration
     // engine and effective values read documents directly); see the schema

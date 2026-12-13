@@ -247,6 +247,12 @@ const OPERATION_FIELDS = new Map([
     // event/kind vocabularies at the source. Without it the transport would
     // silently downgrade every reactive/over-time effect to an inert one.
     "trigger",
+    // Phase 5 (M06/M07): the restriction payload rides the application like
+    // the trigger; EffectService validates the closed facet/mode vocabularies
+    // at the source. Without it the transport would silently downgrade every
+    // curated restriction spell (Bind Operation, Distraction) to an effect
+    // that restricts nothing.
+    "restriction",
     // Resistance boundary (DEC-R): the cast flow resolves every resistance;
     // only the boolean outcome crosses to the effect engine, which never
     // interprets resistance types, difficulties or rolls (the field is

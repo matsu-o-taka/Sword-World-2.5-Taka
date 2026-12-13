@@ -244,6 +244,31 @@ function conditionRestrictionCandidates(actor) {
 }
 
 /**
+ * Foundry v14.370 materializes every missing SchemaField subfield with its
+ * declared initial when the document model is built (SchemaField._cleanType
+ * cleans each contained field; DataField.clean fills `undefined` with the
+ * field's initial — `null` here): a payload stored as the validator's two-key
+ * echo (e.g. `{ facet, mode }`) reads back as `{ facet, mode, moveLimitMeters:
+ * null, note: null }`. On the READ path those nulls are ABSENT data (the
+ * schema initial), never authored values — the write path keeps rejecting
+ * authored nulls (fail loudly at write, tolerant at read). Stripping them
+ * before validation lets a stored echo revalidate exactly as it was authored,
+ * while genuine violations (a numeric limit on the immobile mode, an unknown
+ * facet, a limited mode without a usable budget) keep failing.
+ * @param {unknown} stored
+ * @returns {unknown}
+ */
+function readStoredRestrictionPayload(stored) {
+  if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return stored;
+  const read = {};
+  for (const [key, value] of Object.entries(stored)) {
+    if (value === null) continue;
+    read[key] = value;
+  }
+  return read;
+}
+
+/**
  * Payload-derived candidates plus the repair report entries for skipped
  * malformed payloads. Absent (`undefined`/`null`) payloads are the ordinary
  * "no restriction" case and are skipped silently; a present but invalid
@@ -260,7 +285,7 @@ function payloadRestrictionSources(actor) {
     if (!effect || effect.disabled === true) continue;
     const stored = effect?.system?.restriction;
     if (stored === undefined || stored === null) continue;
-    const validation = validateSw25RestrictionPayload(stored);
+    const validation = validateSw25RestrictionPayload(readStoredRestrictionPayload(stored));
     if (!validation.ok) {
       problems.push({
         sourceId: effect?.id ?? null,

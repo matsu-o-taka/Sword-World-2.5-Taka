@@ -92,6 +92,7 @@ import {
 import { SW25_EFFECT_SCOPES } from "../effects/effect-model.mjs";
 import { resolveSw25EffectTargetKey } from "../effects/targets.mjs";
 import { sw25ConditionApplicationsForSpell } from "./condition-applications.mjs";
+import { sw25SpellRestrictionFor } from "./restriction-applications.mjs";
 import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger } from "./spell-riders.mjs";
 import { transferHpButton } from "./spell-healing.mjs";
 import { canonicalSpellName, getSpellDurationData, getSpellResistance, spellDamageNature as spellDataNature } from "./spell-data.mjs";
@@ -1152,6 +1153,9 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
   // Phase 4 (M14/M15): the spell's rule-validated trigger payload, read ONCE
   // per application (null when the spell drives no trigger response).
   const spellTrigger = sw25SpellTrigger(spell?.name);
+  // Phase 5 (M06/M07): the spell's curated restriction payload, read ONCE per
+  // application (null when the spell drives no restriction).
+  const spellRestriction = sw25SpellRestrictionFor(spell?.name);
   const identity = getInstantXSpellIdentity(spell);
   if (!identity.family) {
     console.warn(`sw25-taka: the persistent component of "${spell.name}" was NOT created: the spell has no usable identity name (DEC-1).`);
@@ -1267,6 +1271,15 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
     conditions: Array.isArray(context.conditions)
       ? [...context.conditions]
       : sw25ConditionApplicationsForSpell(spell?.name),
+    // Phase 5 (M06/M07): the spell's curated restriction payload rides the
+    // SAME persistent effect (Bind Operation's move block, Distraction's
+    // spellcast block) — same castId, same duration, so Dispel/Wordbreak
+    // remove the restriction together with the spell. The payload is the
+    // table's validated-shape echo (the citation stays curated provenance,
+    // never payload data); the EffectService re-validates the closed
+    // vocabulary at the write, and the enforcement hooks (Tasks 4-6) read
+    // the stored payload through the query service.
+    restriction: spellRestriction,
     // EffectService boundary (DEC-R): the ONLY resistance information the
     // effect engine ever receives. The cast flow has already resolved every
     // resistance; a resisted target never gets here. The service accepts the
@@ -1512,6 +1525,11 @@ export function hasCastPersistentComponent(spell) {
   // damage-time kinds execute in the damage pipeline, the timed kinds in the
   // duration engine; both key on the effect's system.trigger).
   if (sw25SpellTrigger(spell?.name)) return true;
+  // Phase 5 (M06/M07): a curated restriction binding owns a persistent
+  // component too — the restriction payload rides the cast's sw25Effect (the
+  // enforcement hooks of Tasks 4-6 read it from there). Bind Operation (CR II
+  // p. 137) and Distraction (CR II p. 178) are the verified entries.
+  if (sw25SpellRestrictionFor(spell?.name)) return true;
   // An explicit registry entry gates the route, including the empty-array
   // reminder form (spellEffectChangesFor alone cannot tell them apart).
   const entry = SPELL_EFFECT_CHANGES.get(canonicalSpellKey(spell?.name));
