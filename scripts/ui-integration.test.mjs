@@ -263,8 +263,12 @@ assert.ok(
     "defender evasion dialog seed appends the locked row (skill.all + combat.evasion)"
   );
   assert.ok(
-    attackResolution.includes('sw25EffectModifier(monsterActor, "skill.all") + sw25EffectModifier(monsterActor, "combat.accuracy")'),
-    "monsterWeaponAttackFlow folds skill.all + combat.accuracy from the monster ledger"
+    attackResolution.includes('effectModifierParts(monsterActor, ["skill.all", "combat.accuracy"])'),
+    "monsterWeaponAttackFlow folds skill.all + combat.accuracy from the monster ledger (shared effectModifierParts builder, which also carries the prone Condition row)"
+  );
+  assert.ok(
+    !attackResolution.includes("sw25EffectModifier(monsterActor"),
+      "the raw sw25EffectModifier sums are gone — the assembly goes through the shared builder only"
   );
 }
 

@@ -35,7 +35,6 @@ import { automaticFailureButton, criticalFailureHTML, isCriticalFailure, isNatur
 import { assembleRollFormula, breakdownRowsHtml, effectModifierParts, enabledModifiersTotal, normalizeModifier, openRollModifiersDialog, signedValue } from "../rules/roll-modifiers.mjs";
 import { openTargetSelectionDialog } from "../rules/target-selection.mjs";
 import { characterEvasionParts, staticAccuracy } from "./evasion-challenge.mjs";
-import { sw25EffectModifier } from "../effects/effective-values.mjs";
 import { setSw25ActedThisTurn } from "../effects/trigger-runtime.mjs";
 import { resolveSw25BaseActor, sw25ActorFromToken } from "../rules/actor-identity.mjs";
 import { sw25CombatActionBlock } from "../effects/restrictions.mjs";
@@ -551,8 +550,14 @@ export async function monsterWeaponAttackFlow({
   // DEC-28: Accuracy is a Skill Check (CR I pp. 102/116), so the monster
   // ledger's skill.all (e.g. Freeze's -4, CR III p. 166) + combat.accuracy
   // join the attack in BOTH modes — the modifier is not a die, so fixed mode
-  // folds it into the fixed total instead of rolling.
-  const effectMod = sw25EffectModifier(monsterActor, "skill.all") + sw25EffectModifier(monsterActor, "combat.accuracy");
+  // folds it into the fixed total instead of rolling. The parts come from the
+  // shared `effectModifierParts` builder — the same call the character path's
+  // Accuracy seeding uses — so the prone −2 "Condition" row (CR I p. 97)
+  // applies to the monster's own attack too; the previous raw
+  // sw25EffectModifier sums bypassed it and a prone attacker rolled at full
+  // Accuracy (Phase 5 T8, spec §7).
+  const effectParts = effectModifierParts(monsterActor, ["skill.all", "combat.accuracy"]);
+  const effectMod = effectParts.reduce((sum, part) => sum + part.value, 0);
   const attackModifier = attackBase + effectMod;
   let attackNatural = null;
   let attackTotal;
@@ -627,7 +632,7 @@ export async function monsterWeaponAttackFlow({
     attackStatLabel: "Accuracy",
     attackOrigin,
     attackNatural,
-    attackParts: [{ label: "Base Accuracy", value: attackBase }],
+    attackParts: [{ label: "Base Accuracy", value: attackBase }, ...effectParts],
     attackTotal,
     attackCriticalFailure,
     defenderName: targetActor?.name,
