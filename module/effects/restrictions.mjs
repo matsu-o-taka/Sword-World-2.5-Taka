@@ -347,3 +347,36 @@ export function sw25RestrictionRepairReport(actor) {
   if (!sw25ActionRestrictionsEnabled()) return [];
   return payloadRestrictionSources(actor).problems;
 }
+
+// ── Attack & feat decision helper (Phase 5 enforcement, Task 5) ──────────────
+
+/**
+ * The single blocking entry for an ATTACK or FEAT attempt, or null when the
+ * action may proceed. Thin decision layer over `sw25ActorRestrictions` for
+ * the weapon-attack flows and the feat dispatch (Task 5): the mapping is
+ *   - facet `attack` blocks BOTH kinds (a forbidden weapon attack is also a
+ *     forbidden combat action);
+ *   - facet `act` ALSO blocks both kinds (the broad cannotAct case — whoever
+ *     cannot act cannot attack or perform feats);
+ *   - facet `spellcast` blocks NEITHER (berserk fights fine — casting is the
+ *     cast hook's concern, Task 4);
+ *   - `move` / `longCheck` / `feat` payloads never block here (prone blocks
+ *     nothing at all: the condition table gives it no restriction entry).
+ * The `enforceActionRestrictions` gate lives inside the query service: with
+ * the setting OFF every facet is null, so nothing is ever blocked.
+ *
+ * An unknown `kind` resolves null (read-path tolerance — a wrong kind never
+ * blocks a live table; the two call sites pass the closed literals).
+ *
+ * @param {object} actor - Actor document or plain stub exposing `effects`.
+ * @param {string} kind - The attempted action kind: "attack" or "feat".
+ * @returns {null | {facet: string, reason: string, sourceId: string|null,
+ *   mode?: string, moveLimitMeters?: number}} The blocking service entry (the
+ *   `attack` facet wins over the broader `act` when both are restricted), or
+ *   null. Pure: never mutates the actor; each call returns fresh objects.
+ */
+export function sw25CombatActionBlock(actor, kind) {
+  if (kind !== "attack" && kind !== "feat") return null;
+  const restrictions = sw25ActorRestrictions(actor);
+  return restrictions.attack ?? restrictions.act ?? null;
+}

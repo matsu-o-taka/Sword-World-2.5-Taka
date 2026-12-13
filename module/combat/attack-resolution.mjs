@@ -38,6 +38,8 @@ import { characterEvasionParts, staticAccuracy } from "./evasion-challenge.mjs";
 import { sw25EffectModifier } from "../effects/effective-values.mjs";
 import { setSw25ActedThisTurn } from "../effects/trigger-runtime.mjs";
 import { resolveSw25BaseActor, sw25ActorFromToken } from "../rules/actor-identity.mjs";
+import { sw25CombatActionBlock } from "../effects/restrictions.mjs";
+import { sw25MaybeOverrideForGM, sw25ReportRestrictionBlock } from "../effects/restriction-notices.mjs";
 
 // Per-monster toggle reader. Missing property means fixed mode (no rolls).
 export function getMonsterActiveCombatRolls(monster) {
@@ -353,7 +355,11 @@ const breakdownParts = modifiers => modifiers
  *                                        override; default is the monster's
  *                                        activeCombatRolls toggle.
  * @param {Function} [flow.promptModifiers] Injectable dialog (tests).
- * @returns {Promise<object>} status + resolution details.
+ * @returns {Promise<object>} status + resolution details. `status` is
+ *   "restricted" when an active restriction blocked the attacker and no GM
+ *   override was confirmed — the block (toast + whisper) was already
+ *   reported and the service entry travels as `restriction`; no dialog,
+ *   roll or damage ever ran.
  */
 export async function characterWeaponAttackFlow({
   actor: rawActor, weapon, attackingClass, accuracyParts, targetMonster: rawTargetMonster,
@@ -362,6 +368,24 @@ export async function characterWeaponAttackFlow({
   // Sheets opened from unlinked tokens pass synthetic actor views; both the
   // attacker and the defending monster canonicalize to their base Actors.
   const actor = resolveSw25BaseActor(rawActor);
+
+  // Phase 5 enforcement (spec §6): the restriction guard runs FIRST — before
+  // any section-selection dialog, modifier dialog, roll or damage. The facet
+  // mapping (`attack` and the broad `act` both block; berserk — spellcast-
+  // only — and prone never do) lives in the service, the setting gate inside
+  // the query. A block is reported (toast + whisper) and a GM is offered the
+  // one-click override: a confirmed override falls through and continues the
+  // flow normally (the helper posts its own public note), anything else
+  // returns early. No bypass flag exists here — the guard sits once at flow
+  // entry and nothing downstream re-checks.
+  const restriction = sw25CombatActionBlock(actor, "attack");
+  if (restriction) {
+    const action = `attack with ${weapon?.name ?? "weapon"}`;
+    await sw25ReportRestrictionBlock({ actor, facet: restriction.facet, reason: restriction.reason, action });
+    const override = await sw25MaybeOverrideForGM({ actor, facet: restriction.facet, reason: restriction.reason, action });
+    if (!override) return { status: "restricted", restriction };
+  }
+
   const targetMonster = resolveSw25BaseActor(rawTargetMonster);
   if (targetMonster && targetMonster.type !== "monster") return { status: "invalid-target" };
 
@@ -495,7 +519,9 @@ const isGunLikeWeapon = weapon => /^(gun|artificer)/i.test(String(weapon?.system
  *                                       override; default is the monster's
  *                                       activeCombatRolls toggle.
  * @param {Function} [flow.promptModifiers] Injectable dialog (tests).
- * @returns {Promise<object>} status + resolution details.
+ * @returns {Promise<object>} status + resolution details. `status` is
+ *   "restricted" when an active restriction blocked the monster and no GM
+ *   override was confirmed (the service entry travels as `restriction`).
  */
 export async function monsterWeaponAttackFlow({
   monsterActor: rawMonsterActor, style, targetActor: rawTargetActor, resolutionMode, promptModifiers = openRollModifiersDialog
@@ -503,6 +529,19 @@ export async function monsterWeaponAttackFlow({
   // Same canonicalization as the character flow: an unlinked token's synthetic
   // view never owns ledger/effect reads.
   const monsterActor = resolveSw25BaseActor(rawMonsterActor);
+
+  // Phase 5 enforcement (spec §6): the same guard as the character flow,
+  // FIRST — before the Accuracy parsing, the defense dialog or any roll. The
+  // monster's "weapon" is its combat-style row name. See the character flow
+  // comment for the full report → GM-override → continue contract.
+  const restriction = sw25CombatActionBlock(monsterActor, "attack");
+  if (restriction) {
+    const action = `attack with ${style?.style || "weapon"}`;
+    await sw25ReportRestrictionBlock({ actor: monsterActor, facet: restriction.facet, reason: restriction.reason, action });
+    const override = await sw25MaybeOverrideForGM({ actor: monsterActor, facet: restriction.facet, reason: restriction.reason, action });
+    if (!override) return { status: "restricted", restriction };
+  }
+
   const targetActor = resolveSw25BaseActor(rawTargetActor);
   const attackBase = parseBaseValue(style?.accuracy);
   if (attackBase === null) return { status: "no-attack" };

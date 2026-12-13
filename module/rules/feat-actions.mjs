@@ -8,9 +8,16 @@
 // row's contextual button. Unknown feats never reach this module (they render
 // no button), and an unregistered id returns a typed refusal instead of
 // guessing.
+//
+// Phase 5 enforcement: the dispatch is preceded by the action-restriction
+// guard (sw25CombatActionBlock, module/effects/restrictions.mjs) — an active
+// `attack`/`act` restriction blocks the attempt (report + GM override) before
+// any executor runs. Passive feat computation is never gated.
 
 import { featActionId } from "./feat-action-registry.mjs";
 import { activateWordbreak } from "./wordbreak.mjs";
+import { sw25CombatActionBlock } from "../effects/restrictions.mjs";
+import { sw25MaybeOverrideForGM, sw25ReportRestrictionBlock } from "../effects/restriction-notices.mjs";
 
 /**
  * Production executors, keyed by action id.
@@ -35,9 +42,31 @@ export const SW25_FEAT_ACTION_EXECUTORS = Object.freeze({
  * @param {Iterable<object>} [input.targets] - Selected canvas targets.
  * @param {object} [options]
  * @param {Record<string, Function>} [options.executors] - Executor map (tests).
- * @returns {Promise<object>} The executor result, or a typed refusal.
+ * @returns {Promise<object>} The executor result, or a typed refusal:
+ *   `unsupported-feat-action` for an unregistered id, or `action-restricted`
+ *   when an active restriction blocks the actor and no GM override was
+ *   confirmed (the block was already reported; the service entry travels as
+ *   `restriction`).
  */
 export async function executeFeatAction({ item, actionId, ...context } = {}, { executors = SW25_FEAT_ACTION_EXECUTORS } = {}) {
+  // Phase 5 enforcement (spec §6): the restriction guard runs FIRST — before
+  // the action-id resolution and the dispatch. Only the ACTIVE dispatch is
+  // gated here (passive feat computation never reaches this module). The
+  // facet mapping (`attack` and the broad `act` both block; berserk fights
+  // fine) lives in the service, the setting gate inside the query. A block
+  // is reported (toast + whisper) and a GM is offered the one-click
+  // override: a confirmed override falls through and dispatches normally
+  // (the helper posts its own public note), anything else is refused. No
+  // bypass flag exists here — the guard sits once and nothing downstream
+  // re-checks.
+  const restriction = sw25CombatActionBlock(context.actor, "feat");
+  if (restriction) {
+    const action = `perform feat ${item?.name ?? "feat"}`;
+    await sw25ReportRestrictionBlock({ actor: context.actor, facet: restriction.facet, reason: restriction.reason, action });
+    const override = await sw25MaybeOverrideForGM({ actor: context.actor, facet: restriction.facet, reason: restriction.reason, action });
+    if (!override) return { ok: false, code: "action-restricted", restriction };
+  }
+
   const resolved = actionId ?? featActionId(item);
   const executor = resolved ? executors[resolved] : null;
   if (typeof executor !== "function") {
