@@ -6,7 +6,7 @@ This is a fork of [Sword-World-2.5-Foundry](https://github.com/DaedaIus/Sword-Wo
 
 A note from me: I am not a programmer. I am building and maintaining this fork as a hobby, with the help of AI, purely as a fan of Sword World 2.5. I test everything as I go hoping it works, but expect rough edges.
 
-![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.23.2%2B-blue)
+![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.24.0%2B-blue)
 
 ## Features at a glance
 
@@ -20,6 +20,17 @@ A note from me: I am not a programmer. I am building and maintaining this fork a
 - **Skill checks** — reorganized catalogue with per-check class lists and automatic highest-level selection.
 - **Spell drag & drop** — spells dropped on a character go straight to the viewed class page or open a wizard-type picker.
 - **Standard combat maps** — Combat A, Combat B and Coliseum scenes auto-created in a Simplified Combat Battlefields folder.
+
+## v0.24.0 - Action and movement restriction enforcement (Phase 5)
+
+- **Mechanical enforcement of M06/M07 restrictions** — the "restrictions stay GM-adjudicated" descoping from v0.23.2 is superseded: restricting conditions and curated spell restrictions now block the actions they name, always with a visible notice (warn toast + chat whisper, throttled to one per 5 s per actor+facet+action+reason), and the GM keeps a one-click override ("Proceed anyway (GM)?") that logs a public chat note. The system never auto-passes a restricted actor's turn and never blocks turn controls — side initiative is untouched.
+- **Restriction payloads on effects** — new optional `system.restriction` (`{ facet, mode, moveLimitMeters?, note? }`) with a closed facet vocabulary (`spellcast`, `attack`, `act`, `move`, `longCheck`, `feat`), a write-path validator (fail-loudly on authored invalid payloads), read-path tolerance (malformed stored payloads are skipped + repair-reported, never enforced), and transport through the effect apply/relay pipeline. Curated spell applications ship: **Bind Operation** (movement blocked — CR II p. 137 + CR I p. 125) and **Distraction** (cannot cast) as persistent components riding the cast's `sw25Effect`.
+- **Cast restrictions** — `prepareSpellCast` returns a restricted shape that names the facet and reason; all three entry points (Major, Minor, Combat Preparation, including the item-sheet path) report + offer the GM override and never reach MP, roll or dialog on a declined override. Berserk blocks casting (`cannotCastSpells`, CR I p. 149).
+- **Attack and feat restrictions** — both weapon-attack flows and `executeFeatAction` consult `sw25CombatActionBlock` (attack/act/feat facets) before any Accuracy parsing, defense dialog or roll; asleep blocks attacks and feats, berserk leaves them free.
+- **Movement restrictions** — a `preMoveToken` gate (verified against the shipped v14 client source, called synchronously): `immobile` hard-blocks every movement; `limited` clamps the path to the `moveLimitMeters` budget converted through the scene grid (boundary inclusive; ungridded scenes allow rather than guess). GM attempts route to the override dialog; non-GM over-budget moves are clamped to the budget with a notice. Unrestricted actors' movement is untouched.
+- **Prone now penalizes the monster's own Accuracy** — the monster attack assembly consumes the shared `effectModifierParts` builder, so a prone attacker's −2 "Condition" row (CR I p. 97) applies in active mode *and* folds into the fixed total (DEC-28: the modifier is not a die). Condition-free monsters roll exactly as before.
+- **GM setting** — `Enforce action restrictions` in the Game Rules submenu (default ON); OFF nulls every facet so no layer can fire, ON restores enforcement live.
+- **Automated coverage** — 8 new suites (`restrictions-schema`, `restrictions-service`, `restriction-notices`, `restrictions-cast`, `restrictions-actions`, `restrictions-movement`, `restriction-applications`, `restrictions-monster-accuracy`, ~86 test files in `scripts/`); full `npm run check` passes. Verified live in Foundry (world kkk): asleep blocked cast + movement with notices and a GM override (declined = no MP spent; confirmed = token moves + public note), a hand-authored 2 m bind clamped a 6 m move to exactly 2 m, berserk blocked casting while leaving attacks free, a prone Drake Baron's attack card showed `Total +17, Condition: -2 (Prone)` (was +19), and the setting kill-switch held. Report: `reports/sw25-taka/2026-12-12-phase5-enforcement.md`.
 
 ## v0.23.2 - Effect visibility and effective stats on the sheet
 
