@@ -109,6 +109,7 @@ import { resolveMonsterRollMode } from "../combat/attack-resolution.mjs";
 import { resolveSw25BaseActor, sw25ActorFromToken } from "./actor-identity.mjs";
 import { sw25ActorRestrictions } from "../effects/restrictions.mjs";
 import { sw25MaybeOverrideForGM, sw25ReportRestrictionBlock } from "../effects/restriction-notices.mjs";
+import { sw25BarrierCastForSpell, sw25DispatchBarrierCast } from "../zones/barrier-cast-applications.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 
@@ -1590,6 +1591,32 @@ export async function resolveCastImmediateComponents({ spell, targetResults }) {
  *   non-Instant/X spells or an invalid SV.
  */
 export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {}, castingClass = null }) {
+  // Phase 6 (Task 6): barrier-driving casts (Stone/Ice/Fire Wall, Blast the
+  // Wall, Light) route through the caster-anchored zone machinery BEFORE the
+  // target-bound flow. Wall spells target a point/area (CR II pp. 166/169/
+  // 172), so the resolved cast targets are never theirs to consume — without
+  // this early branch, castSpellTargetList would route a no-selection cast of
+  // an unresistable wall spell onto the CASTER and the persistent flow below
+  // would mis-apply Instant/X machinery on them. The dispatch reports through
+  // its own notices (zone resolution, boundary dialog, effect + wall) and the
+  // cast card carries no immediate components: `undefined`, exactly the shape
+  // every non-Instant/X persistent spell returns (postCastCard's default).
+  const barrierCast = sw25BarrierCastForSpell(spell?.name);
+  if (barrierCast) {
+    // The caster's active token (TokenDocument form) anchors the zone
+    // suggestion; its scene is the wall's scene (the zone-ui tokenSceneOf
+    // convention). No token on the viewed scene -> the dispatch's
+    // no-caster-zone notice, never a guessed scene.
+    const casterToken = caster?.getActiveTokens?.(false, true)?.[0] ?? null;
+    await sw25DispatchBarrierCast(barrierCast, {
+      actor: caster ?? null,
+      scene: casterToken?.scene ?? casterToken?.parent ?? null,
+      casterToken,
+      successValue,
+      successValueSource
+    });
+    return undefined;
+  }
   if (!hasCastPersistentComponent(spell)) return;
   if (typeof successValue !== "number" || !Number.isInteger(successValue) || successValue < 0) return;
   const immediateComponents = await resolveCastImmediateComponents({ spell, targetResults });
