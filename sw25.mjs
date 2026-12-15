@@ -37,6 +37,7 @@ import { initializeResourceMaxima } from "./module/actor/resource-maxima.mjs";
 import { initializePowerTableCatalog } from "./module/rules/power-table-catalog.mjs";
 import { initializeTokenVisualOverride } from "./module/effects/token-visual-override.mjs";
 import { registerSw25MovementRestrictions } from "./module/effects/movement-restrictions.mjs";
+import { sw25ZoneContextMenuEntry, sw25RegisterZoneApi } from "./module/zones/zone-ui.mjs";
 
 
 Hooks.once("init", () => {
@@ -208,6 +209,11 @@ Hooks.once("init", () => {
   // The gate reads the enforceActionRestrictions setting (registered above)
   // lazily inside the query service, so registration carries no dependency.
   registerSw25MovementRestrictions();
+
+  // Phase 6 zones (T3): the game.sw25.zones namespace — the GM apply tool's
+  // sw25ApplyZoneTemplate plus the scene-level query surface for macros and
+  // the spell machinery (membership is template-gated; see zone-ui.mjs).
+  sw25RegisterZoneApi();
 });
 
 Hooks.on("preCreateActor", actor => {
@@ -302,6 +308,19 @@ Hooks.on("renderActorDirectory", (_application, html) => {
     SW25Importer.openMonsterImport();
   });
   actions.append(button);
+});
+
+// Phase 6 zones (T3): GM-only "Apply SW25 zones" entry in the scene
+// directory's context menu. v14 (ApplicationV2 directories): the hook is
+// getSceneContextOptions, fired as (sceneDirectory, menuItems) when a Scene
+// entry menu is built (DocumentDirectory._createContextMenus); the entry
+// resolves the clicked scene from the directory element at click time.
+// Registered on ready per the plan; the entry itself is GM-gated through its
+// visible condition.
+Hooks.once("ready", () => {
+  Hooks.on("getSceneContextOptions", (_sceneDirectory, menuItems) => {
+    menuItems.push(sw25ZoneContextMenuEntry());
+  });
 });
 
 Hooks.on("renderChatMessageHTML", (message, html) => {
