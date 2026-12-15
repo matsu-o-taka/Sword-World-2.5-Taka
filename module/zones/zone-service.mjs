@@ -20,8 +20,11 @@
 //   (x = width / y = height) resolve to null like any point outside the
 //   partition; consumers look up token centers, which sit strictly inside.
 // - Fallback (unknown template): three equal bands along the scene's LONG
-//   axis in canonical zone order - every point still resolves, so queries on
-//   an uncalibrated scene degrade to "the nearest third", never nothing.
+//   axis in canonical zone order - produced ONLY when a caller explicitly
+//   passes a null template (the apply tool, an explicit GM action). Implicit
+//   queries never resolve against it: the query layer (zone-ui.mjs) returns
+//   null/empty for an uncalibrated scene and posts one throttled notice
+//   instead - membership is never guessed against the wrong map.
 
 import { SW25_ZONE_IDS } from "./zone-templates.mjs";
 
