@@ -1254,6 +1254,66 @@ function findSw25Effect(actor, effectId) {
 }
 
 /**
+ * Delete the scene documents linked to a removed effect (Phase 6 zones/
+ * barriers): barrier walls and environment regions the effect created
+ * (`system.linked.walls` / `system.linked.regions`, full document UUIDs) die
+ * with their owner. Every stored UUID is resolved with the env-injectable
+ * `fromUuid` resolver (default `foundry.utils.fromUuidSync`, official v14
+ * API) and each resolved document is deleted; every miss — a document
+ * already deleted by hand, an unresolvable UUID, a failed deletion — is
+ * COLLECTED, never thrown and never silently skipped: the result reports
+ * both arrays. A missing/absent `linked` field is a strict no-op that never
+ * consults the resolver.
+ *
+ * Called from `removeSw25Effect` AFTER the effect document deletion
+ * succeeded (the DEC-36 single authorized delete choke point: manual GM
+ * removal, the combat-end purge and duration expiry all flow through it).
+ * Exported for the Phase 6 zone flows and their tests.
+ *
+ * @param {object} effect - The removed effect document; its in-memory
+ *   `system.linked` value is the cleanup contract.
+ * @param {object} [env]
+ * @param {Function} [env.fromUuid] - UUID resolver override (tests);
+ *   default `foundry.utils.fromUuidSync`.
+ * @returns {Promise<{deleted: string[], missing: string[]}>} `deleted`: the
+ *   UUIDs whose document resolved and was deleted; `missing`: the UUIDs that
+ *   did not resolve or whose deletion failed.
+ */
+export async function sw25DeleteLinkedDocuments(effect, env = {}) {
+  const result = { deleted: [], missing: [] };
+  const linked = effect?.system?.linked;
+  if (!linked || typeof linked !== "object") return result;
+  const uuids = [];
+  for (const key of ["walls", "regions"]) {
+    const list = linked[key];
+    if (Array.isArray(list)) uuids.push(...list);
+  }
+  if (uuids.length === 0) return result;
+  const resolve = typeof env?.fromUuid === "function"
+    ? env.fromUuid
+    : (typeof foundry?.utils?.fromUuidSync === "function" ? foundry.utils.fromUuidSync : null);
+  for (const uuid of uuids) {
+    let document = null;
+    try {
+      document = resolve ? (await resolve(uuid)) ?? null : null;
+    } catch {
+      document = null;
+    }
+    if (!document || typeof document.delete !== "function") {
+      result.missing.push(uuid);
+      continue;
+    }
+    try {
+      await document.delete();
+      result.deleted.push(uuid);
+    } catch {
+      result.missing.push(uuid);
+    }
+  }
+  return result;
+}
+
+/**
  * `remove`: delete one persistent `sw25Effect` from the actor (GM authority).
  * Only the system's own subtype is managed; native effects of other subtypes
  * are outside the service's scope.
@@ -1281,6 +1341,13 @@ export async function removeSw25Effect(actor, effectId, { notify = false } = {})
     if (!deleted && findSw25Effect(actor, effectId)) {
       return { ok: false, code: "write-failed", error: "The effect deletion was cancelled before it was persisted." };
     }
+    // Phase 6 (zones/barriers): the scene documents this effect owns (barrier
+    // walls, environment regions) die with it. Runs ONLY after the effect
+    // deletion succeeded — a cancelled or failed removal must not destroy the
+    // linked documents. The cleanup never throws and reports its deleted/
+    // missing arrays on its own return value; a missing document here means
+    // it was already deleted by hand (benign by contract).
+    await sw25DeleteLinkedDocuments(effect);
     if (notify) ui?.notifications?.info?.("Effect removed.");
     return { ok: true, code: "removed", effectId };
   } catch (error) {

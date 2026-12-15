@@ -581,6 +581,32 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
         note: new fields.StringField({
           required: false, nullable: true, blank: false, initial: null
         })
+      }, { required: false, nullable: true, initial: null }),
+
+      // ── Linked scene documents (Phase 6 zones/barriers) ──────────────────
+      // Full document UUIDs of the scene-embedded documents THIS effect owns
+      // (barrier walls, environment regions — created by the Phase 6 Tasks
+      // 5/8/9 flows). The stored values are FULL document UUIDs (e.g.
+      // "Scene.x.Wall.abc"), never bare ids, so the cleanup resolves them
+      // without scene context (foundry.utils.fromUuidSync, official v14 API).
+      // When the effect is removed, its linked documents die with it: the
+      // deletion runs at the single authorized delete choke point
+      // (removeSw25Effect; DEC-36 — manual GM removal, the combat-end purge
+      // and duration expiry all flow through it) through
+      // sw25DeleteLinkedDocuments (effect-service.mjs), which deletes every
+      // resolved document and REPORTS every miss (deleted/missing arrays) —
+      // never silently skipped, never thrown for an already-deleted document.
+      // Nullable and absent for ordinary effects; additive optional field,
+      // schema stays v1 (DEC-41).
+      linked: new fields.SchemaField({
+        // Wall document UUIDs the effect created and owns.
+        walls: new fields.ArrayField(new fields.StringField(), {
+          required: false, nullable: true, initial: null
+        }),
+        // Region document UUIDs the effect created and owns.
+        regions: new fields.ArrayField(new fields.StringField(), {
+          required: false, nullable: true, initial: null
+        })
       }, { required: false, nullable: true, initial: null })
     };
   }

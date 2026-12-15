@@ -340,8 +340,10 @@ function cleanField(field, value) {
   // Phase 3b/CR II p. 128, additive optional boolean, schema stays v1) +
   // trigger (trigger/response payload, Phase 4/M14-M15, additive optional
   // field, schema stays v1) + restriction (action & movement restriction
-  // payload, Phase 5 enforcement, additive optional field, schema stays v1).
-  assert.equal(Object.keys(schema).length, 25, "v1 defines exactly the twenty-five approved field groups");
+  // payload, Phase 5 enforcement, additive optional field, schema stays v1) +
+  // linked (linked scene documents, Phase 6 zones/barriers, additive optional
+  // field, schema stays v1).
+  assert.equal(Object.keys(schema).length, 26, "v1 defines exactly the twenty-six approved field groups");
   assert.equal(typeof SW25EffectModel.migrateSource, "undefined");
 }
 

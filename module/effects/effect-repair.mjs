@@ -80,7 +80,8 @@ const SCHEMA_V1_KEYS = new Set([
   "gmOnly",
   "rules",
   "condition",
-  "restriction"
+  "restriction",
+  "linked"
 ]);
 
 /**
