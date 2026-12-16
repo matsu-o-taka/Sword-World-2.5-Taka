@@ -14,8 +14,10 @@
 //     then calls sw25CreateBarrierWall with the chosen boundary and notices the
 //     wall's durability ("Defense 15 / HP 90", CR III p. 125).
 //   - Dialog cancelled -> no effect, no wall, one notice.
-//   - kind "light" remains a documented no-op stub (wired in Task 9); the
-//     kind "blast" row dispatches for real since Task 8 (pinned in depth by
+//   - kind "light" dispatches for real since Task 9 (the caster's zone resolves
+//     first: unresolvable -> one notice, nothing created; the deep light
+//     behavior is pinned by scripts/zones-light.test.mjs); the kind "blast"
+//     row dispatches for real since Task 8 (pinned in depth by
 //     scripts/zones-blast.test.mjs - here only the shallow shape).
 //
 // The suite runs in plain node: the scene/effect/actor are mocks, the zone query
@@ -365,22 +367,28 @@ const iceWallEntry = () => sw25BarrierCastForSpell("Ice Wall");
   console.log("6. Unresolvable caster zone: one notice, no dialog, no effect, no wall");
 }
 
-// ── 7. light stays a documented no-op stub (Task 9); blast dispatches (T8) ───
+// ── 7. light dispatches since Task 9 (shallow: unresolvable zone) and the ────
+//    blast row dispatches (T8).
 
 {
   const { scene, calls } = makeScene();
   const actor = makeActor();
   const { env, notices, boundaryCalls, applyCalls } = makeEnv({ casterZone: "frontline", anchor: null, actor });
 
-  // Light (kind "light"): the documented no-op stub until Task 9 wires it.
+  // Light (kind "light"): dispatches for real since Task 9. The bare mock
+  // token carries no resolvable center (and this suite's zone surface has no
+  // zoneOfPoint), so the caster's zone cannot be resolved: one notice, and
+  // NOTHING is created - not even the owning effect (the deep light behavior
+  // - 3 lit areas, union region, ambient light, manual 3-hour expiry - is
+  // pinned by scripts/zones-light.test.mjs).
   const light = await sw25DispatchBarrierCast(
     sw25BarrierCastForSpell("Light"),
     { actor, scene, casterToken: { id: "token-caster" }, successValue: 10, successValueSource: "check" },
     env
   );
   assert.equal(light.ok, false);
-  assert.equal(light.pending, true, "Light stays pending until Task 9 wires the body");
   assert.equal(light.kind, "light");
+  assert.equal(light.reason, "no-caster-zone");
 
   // Blast the Wall (kind "blast"): dispatches for real since Task 8. The bare
   // mock token carries no resolvable center, so nothing qualifies and the wall
@@ -394,11 +402,11 @@ const iceWallEntry = () => sw25BarrierCastForSpell("Ice Wall");
   assert.equal(blast.ok, true);
   assert.equal(blast.kind, "blast");
   assert.deepEqual(blast.destroyed, []);
-  assert.equal(notices.length, 1, "exactly one notice: the blast's unresolvable-zone notice");
+  assert.equal(notices.length, 2, "one notice per dispatch: the light's unresolvable-caster-zone + the blast's unresolvable-point");
   assert.equal(boundaryCalls.length, 0);
-  assert.equal(applyCalls.length, 0);
+  assert.equal(applyCalls.length, 0, "neither dispatch applied an effect on this bare mock");
   assert.equal(calls.create.length, 0);
-  console.log("7. light stays a typed pending stub; the blast row dispatches (no point on the mock token -> one notice, no writes)");
+  console.log("7. light dispatches (unresolvable zone -> one notice, nothing created); the blast row dispatches (no point on the mock token -> one notice, no writes)");
 }
 
 // ── 8. Caller bugs and headless defaults ─────────────────────────────────────
@@ -426,4 +434,4 @@ const iceWallEntry = () => sw25BarrierCastForSpell("Ice Wall");
   console.log("8. Unknown kind -> rejection naming it; no env in plain node -> headless no-op resolution");
 }
 
-console.log("zones-barrier-cast.test.mjs: OK - barrier cast wiring (table + lookups, boundary dialog, effect application, wall link, cancellation, out-of-combat fallback, light stub + blast dispatch, headless defaults) assertions passed.");
+console.log("zones-barrier-cast.test.mjs: OK - barrier cast wiring (table + lookups, boundary dialog, effect application, wall link, cancellation, out-of-combat fallback, light + blast dispatches, headless defaults) assertions passed.");

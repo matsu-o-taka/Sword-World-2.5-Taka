@@ -30,10 +30,17 @@
 //     center to sw25BlastBarriers, which resolves the point's zone through
 //     the zone query surface, deletes the qualifying walls, cleans the
 //     surviving effects' system.linked.walls and notices the outcome itself.
-//   - "light": the table row pre-declares the Task 9 (Light) dispatch kind;
-//     until then the dispatch is a DOCUMENTED NO-OP that resolves a typed
-//     pending result — no notice, no write, no throw (the cast's own card
-//     and costs are unaffected while the task lands).
+//   - "light" (Task 9, Light — CR I p. 219, 3 hours): the caster's position
+//     is the light's center point; the target zone (through the zone query
+//     surface) plus its adjacent zones — two to three areas — are lit by ONE
+//     flagged rectangle Region over their union + a native AmbientLight at
+//     the caster (sw25ApplyLightEnvironment). The owning sw25Effect rides the
+//     SAME established apply path as the barrier kind, with the authored
+//     duration on the MANUAL hours scale (the duration engine never ticks it:
+//     expiry = the GM removes the effect, whose linked cleanup then deletes
+//     the region + light). The zone resolves FIRST — an unresolvable caster
+//     zone creates nothing (an owning effect without its environment would be
+//     a phantom manual effect the GM would have to remove by hand).
 //
 // Duration truth (spec): an 18-round barrier effect ticks only in combat. In
 // combat the application carries the caster's combat anchor (D4/T5.0-R D5
@@ -55,6 +62,7 @@
 import { requestSw25EffectOperation } from "../effects/effect-relay.mjs";
 import { sw25BlastBarriers, sw25CreateBarrierWall } from "../effects/barrier-walls.mjs";
 import { resolveSw25CasterAnchor } from "../rules/spell-effects.mjs";
+import { sw25ApplyLightEnvironment } from "./environment-light.mjs";
 import { SW25_ZONE_IDS, SW25_ZONE_LABELS } from "./zone-templates.mjs";
 
 /**
@@ -285,6 +293,39 @@ function barrierApplication(entry, spellLabel, { actor, successValue, successVal
 }
 
 /**
+ * The application payload for the Light cast's owning effect (the
+ * EffectService `apply` shape). Identity: family = the table's display key
+ * ("Light", rank 0); cancellation eligibility is magical (DEC-7) with the
+ * cast SV and its provenance transmitted by the cast flow (DEC-6).
+ *
+ * EXPIRY (the GM-removal path): the authored 3 hours (CR I p. 219) ride the
+ * MANUAL hours scale — the duration engine never ticks manual scales, so
+ * there are no round counters and NO combat anchor (D4: manual scales never
+ * require one). The effect ends when the GM removes it, and the removal's
+ * linked cleanup (sw25DeleteLinkedDocuments) then deletes the region + light.
+ * @param {object} entry A kind "light" table entry (durationHours).
+ * @param {string} spellLabel The display label (the family).
+ * @param {{actor: object, successValue: number, successValueSource?: string}}
+ *   resolved The resolved cast data.
+ * @returns {object} The application payload.
+ */
+function lightApplication(entry, spellLabel, { actor, successValue, successValueSource }) {
+  const hours = entry.durationHours;
+  return {
+    family: spellLabel,
+    rank: 0,
+    cast: { successValue },
+    ...(successValueSource ? { successValueSource } : {}),
+    casterUUID: actor?.uuid ?? null,
+    isMagical: true,
+    // Manual hours scale (CR I p. 219: 3 hours): no ticking clock, no anchor.
+    durationScale: "hours",
+    initialDuration: hours,
+    remainingDuration: hours
+  };
+}
+
+/**
  * Dispatch one barrier cast (the createCastEffects branch's consumption
  * point). Caster-anchored: the machinery keys on the CASTING spell and the
  * caster's position, never on the cast's target results (wall spells target a
@@ -306,8 +347,20 @@ function barrierApplication(entry, spellLabel, { actor, successValue, successVal
  * wall in reach) is noticed by the wall service and reported through
  * `destroyed: []` on an ok result.
  *
- * kind "light": documented no-op stub until Task 9 wires its body — a typed
- * pending result, no notices, no writes.
+ * kind "light" (Task 9, Light — CR I p. 219, 3 hours): the caster's position
+ * is the light's center point. The caster's zone resolves FIRST through the
+ * query surface — when it cannot (uncalibrated scene, unresolvable point)
+ * NOTHING is created (not even the owning effect: a manual-scale effect
+ * without its environment would be a phantom the GM would have to remove by
+ * hand) and one notice is posted. Otherwise the owning sw25Effect is applied
+ * through the SAME established apply path as the barrier kind, carrying the
+ * authored 3 hours on the MANUAL hours scale (the duration engine never ticks
+ * it: expiry = the GM removes the effect, whose linked cleanup then deletes
+ * the region + light), and sw25ApplyLightEnvironment raises the flagged
+ * region over the lit zones + the ambient light for real. A null environment
+ * (unreachable after the zone pre-check, kept for malformed writes) was
+ * already noticed by the environment service; the effect remains as the
+ * cast's duration marker.
  *
  * @param {object} entry A SW25_BARRIER_CAST table entry.
  * @param {object} context The cast context: `{ actor, scene, casterToken }`
@@ -330,9 +383,9 @@ function barrierApplication(entry, spellLabel, { actor, successValue, successVal
  *     (default: the wall service's game actors scan).
  *   - `dialog`: the DialogV2-compatible class for the default boundary dialog.
  * @returns {Promise<{ok: boolean, kind: string, effectId?: string|null,
- *   wall?: object|null, reason?: string, pending?: boolean,
- *   destroyed?: string[], noticeSent?: boolean}>} The dispatch result;
- *   `pending: true` marks a stub kind.
+ *   wall?: object|null, reason?: string, destroyed?: string[],
+ *   noticeSent?: boolean, region?: object|null, light?: object|null,
+ *   areas?: string[]}>} The dispatch result.
  * @throws {Error} When `entry` is not a table-shaped entry (unknown kind —
  *   a caller bug, mirroring sw25CreateBarrierWall's unknown-spell throw).
  */
@@ -340,12 +393,10 @@ export async function sw25DispatchBarrierCast(entry, context = {}, env = {}) {
   if (!entry || typeof entry !== "object" || typeof entry.kind !== "string") {
     throw new TypeError("sw25DispatchBarrierCast: a SW25_BARRIER_CAST table entry is required.");
   }
-  // Task 9: Light (kind "light") consumes its dispatch kind here. Until that
-  // task lands, the row stays a documented no-op: the cast resolves without
-  // zone machinery, no notice, no write, no throw (the spell's ordinary cast
-  // card already posted). Blast the Wall (kind "blast") dispatches below.
+  // Task 9: Light (kind "light") consumes its dispatch kind here. Blast the
+  // Wall (kind "blast") dispatches below.
   if (entry.kind === "light") {
-    return { ok: false, kind: entry.kind, pending: true };
+    return dispatchLight(entry, context, env);
   }
   if (entry.kind === "blast") {
     return dispatchBlast(context, env);
@@ -378,6 +429,95 @@ async function dispatchBlast(context, env) {
   const point = tokenCenterOf(casterToken);
   const result = await sw25BlastBarriers(scene, { point, env });
   return { ok: true, kind: "blast", destroyed: result.destroyed, noticeSent: result.noticeSent };
+}
+
+/**
+ * The lit-areas list for notices: the zone display names in the stored
+ * (vocabulary) order.
+ * @param {string[]} areas The lit zone ids.
+ * @returns {string} e.g. "Enemy Rearguard, Frontline, Allied Rearguard".
+ */
+function areaListLabel(areas) {
+  return areas.map((id) => SW25_ZONE_LABELS[id] ?? id).join(", ");
+}
+
+/**
+ * The kind "light" flow (see sw25DispatchBarrierCast): the caster's position
+ * is the light's center point, the caster's zone (through the same query
+ * surface the blast uses) the target area. The zone resolves FIRST - an
+ * unresolvable caster zone creates nothing (one notice). The owning effect
+ * rides the established apply path on the MANUAL hours scale (expiry = GM
+ * removal), then the environment service raises the region + light for real,
+ * forwarding the env untouched (it notices its own no-op paths, like the
+ * blast's wall service).
+ * @param {object} entry A kind "light" table entry (durationHours).
+ * @param {object} context The cast context.
+ * @param {object} env Injectable environment.
+ * @returns {Promise<{ok: boolean, kind: string, effectId?: string|null,
+ *   reason?: string, region?: object|null, light?: object|null,
+ *   areas?: string[]}>} The dispatch result.
+ */
+async function dispatchLight(entry, context, env) {
+  const notice = typeof env.notice === "function" ? env.notice : defaultNotice;
+  const spellLabel = spellLabelOf(entry);
+  const actor = context.actor ?? null;
+  const casterToken = context.casterToken ?? null;
+
+  // (1) The light scene + point: the caster token's own scene (the zone-ui
+  // tokenSceneOf convention, the blast dispatch fallback) and the caster's
+  // position (the spell centers its 10 m radius on the caster, CR I p. 219).
+  const scene = casterToken?.scene ?? casterToken?.parent ?? context.scene ?? null;
+  const point = tokenCenterOf(casterToken);
+
+  // (2) The target zone through the query surface (the blast delegation
+  // shape): uncalibrated scene / unresolvable point -> one notice, NOTHING
+  // created (an owning effect without its environment would be a phantom
+  // manual-scale effect the GM would have to remove by hand).
+  const zones = zonesSurfaceOf(env);
+  const targetZone = zones && typeof zones.zoneOfPoint === "function" && point
+    ? zones.zoneOfPoint(scene, point.x, point.y, { notice })
+    : null;
+  if (!targetZone) {
+    notice(`Sword World 2.5 barriers: ${spellLabel} — the caster's zone could not be resolved on this scene; no light was created.`);
+    return { ok: false, kind: "light", reason: "no-caster-zone" };
+  }
+
+  // (3) The cast SV is mandatory application data (DEC-6), exactly like the
+  // barrier kind: the flow transmits it; a missing one is never fabricated.
+  const successValue = context.successValue;
+  if (typeof successValue !== "number" || !Number.isInteger(successValue) || successValue < 0) {
+    notice(`Sword World 2.5 barriers: ${spellLabel} — the cast transmitted no usable Success Value; no light was created.`);
+    return { ok: false, kind: "light", reason: "no-success-value" };
+  }
+
+  // (4) The owning effect through the ESTABLISHED EffectService apply path:
+  // the authored 3 hours on the MANUAL hours scale (no ticking clock, no
+  // combat anchor - D4; expiry = GM removal).
+  const application = lightApplication(entry, spellLabel, { actor, successValue, successValueSource: context.successValueSource });
+  const applyEffect = typeof env.applyEffect === "function" ? env.applyEffect : defaultApplyEffect;
+  const applied = await applyEffect({ actor, application });
+  if (!applied?.ok) {
+    notice(`Sword World 2.5 barriers: ${spellLabel} — the owning effect was not applied (${applied?.code ?? "unknown"}); no light was created.`);
+    return { ok: false, kind: "light", reason: applied?.code ?? "apply-failed" };
+  }
+  const effect = appliedEffectOf(actor, applied);
+  if (!effect) {
+    notice(`Sword World 2.5 barriers: ${spellLabel} — the applied effect could not be resolved; no light was created.`);
+    return { ok: false, kind: "light", reason: "effect-not-found" };
+  }
+
+  // (5) The area environment: the flagged region over the lit zones + the
+  // ambient light (withLight stays a parameter - the spec's cast-dialog
+  // checkbox arrives with the GM polish). A null region (unreachable after
+  // the pre-check, kept for malformed writes) was already noticed by the
+  // environment service; the effect remains as the cast's duration marker.
+  const environment = await sw25ApplyLightEnvironment(scene, { point, effectId: effect.id, effect, withLight: true, env });
+  if (!environment.region) {
+    return { ok: false, kind: "light", effectId: effect.id ?? null, region: null, light: null };
+  }
+  // The completion notice surfaces the lit areas and the manual duration.
+  notice(`Sword World 2.5 barriers: ${spellLabel} — ${areaListLabel(environment.areas)} are lit for ${entry.durationHours} hours (the light ends when the owning effect is removed).`);
+  return { ok: true, kind: "light", effectId: effect.id ?? null, region: environment.region, light: environment.light, areas: environment.areas };
 }
 
 /**
