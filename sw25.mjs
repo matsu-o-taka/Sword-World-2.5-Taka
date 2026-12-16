@@ -37,6 +37,7 @@ import { initializeResourceMaxima } from "./module/actor/resource-maxima.mjs";
 import { initializePowerTableCatalog } from "./module/rules/power-table-catalog.mjs";
 import { initializeTokenVisualOverride } from "./module/effects/token-visual-override.mjs";
 import { registerSw25MovementRestrictions } from "./module/effects/movement-restrictions.mjs";
+import { sw25RegisterBarrierCrossing } from "./module/zones/barrier-crossing.mjs";
 import { sw25ZoneContextMenuEntry, sw25RegisterZoneApi } from "./module/zones/zone-ui.mjs";
 
 
@@ -202,6 +203,15 @@ Hooks.once("init", () => {
     type: MKRegistryManagerApp,
     restricted: true
   });
+
+  // Phase 6 zones (T7): the Fire Wall crossing detector. It MUST register
+  // immediately BEFORE registerSw25MovementRestrictions() below: Hooks.call
+  // stops at the first listener returning `false`, so if the Phase 5 gate ran
+  // first, its rejection (immobile block, clamp) would swallow the crossing
+  // detector for the very movements that cross a wall. The detector itself
+  // never blocks (CR II p. 172: Fire Wall never prevents passage) - the
+  // handler is synchronous and always returns undefined.
+  sw25RegisterBarrierCrossing();
 
   // Phase 5 enforcement (T6): movement restrictions. The preMoveToken gate
   // (immobile hard block, limited clamp, GM override, re-issue guard option)
