@@ -603,7 +603,7 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
         walls: new fields.ArrayField(new fields.StringField(), {
           required: false, nullable: true, initial: null
         }),
-        // Region document UUIDs the effect created and owns.
+        // Region and AmbientLight document UUIDs the effect created and owns.
         regions: new fields.ArrayField(new fields.StringField(), {
           required: false, nullable: true, initial: null
         })
