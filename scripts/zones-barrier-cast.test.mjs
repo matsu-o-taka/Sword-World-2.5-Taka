@@ -14,7 +14,9 @@
 //     then calls sw25CreateBarrierWall with the chosen boundary and notices the
 //     wall's durability ("Defense 15 / HP 90", CR III p. 125).
 //   - Dialog cancelled -> no effect, no wall, one notice.
-//   - kind "blast" / "light" rows are documented no-op stubs (wired in Tasks 8/9).
+//   - kind "light" remains a documented no-op stub (wired in Task 9); the
+//     kind "blast" row dispatches for real since Task 8 (pinned in depth by
+//     scripts/zones-blast.test.mjs - here only the shallow shape).
 //
 // The suite runs in plain node: the scene/effect/actor are mocks, the zone query
 // surface, the boundary dialog, the effect application and the anchor resolution
@@ -363,28 +365,40 @@ const iceWallEntry = () => sw25BarrierCastForSpell("Ice Wall");
   console.log("6. Unresolvable caster zone: one notice, no dialog, no effect, no wall");
 }
 
-// ── 7. blast/light rows are documented no-op stubs (Tasks 8/9) ────────────────
+// ── 7. light stays a documented no-op stub (Task 9); blast dispatches (T8) ───
 
 {
   const { scene, calls } = makeScene();
   const actor = makeActor();
   const { env, notices, boundaryCalls, applyCalls } = makeEnv({ casterZone: "frontline", anchor: null, actor });
 
-  for (const name of ["Blast the Wall", "Light"]) {
-    const result = await sw25DispatchBarrierCast(
-      sw25BarrierCastForSpell(name),
-      { actor, scene, casterToken: { id: "token-caster" }, successValue: 10, successValueSource: "check" },
-      env
-    );
-    assert.equal(result.ok, false);
-    assert.equal(result.pending, true, `${name} stays pending until its task wires the body`);
-    assert.equal(result.kind, sw25BarrierCastForSpell(name).kind);
-  }
-  assert.equal(notices.length, 0, "no user-facing noise from the stubs");
+  // Light (kind "light"): the documented no-op stub until Task 9 wires it.
+  const light = await sw25DispatchBarrierCast(
+    sw25BarrierCastForSpell("Light"),
+    { actor, scene, casterToken: { id: "token-caster" }, successValue: 10, successValueSource: "check" },
+    env
+  );
+  assert.equal(light.ok, false);
+  assert.equal(light.pending, true, "Light stays pending until Task 9 wires the body");
+  assert.equal(light.kind, "light");
+
+  // Blast the Wall (kind "blast"): dispatches for real since Task 8. The bare
+  // mock token carries no resolvable center, so nothing qualifies and the wall
+  // service notices exactly once (the deep blast behavior - selection, link
+  // cleaning, enumeration - is pinned by scripts/zones-blast.test.mjs).
+  const blast = await sw25DispatchBarrierCast(
+    sw25BarrierCastForSpell("Blast the Wall"),
+    { actor, scene, casterToken: { id: "token-caster" }, successValue: 10, successValueSource: "check" },
+    env
+  );
+  assert.equal(blast.ok, true);
+  assert.equal(blast.kind, "blast");
+  assert.deepEqual(blast.destroyed, []);
+  assert.equal(notices.length, 1, "exactly one notice: the blast's unresolvable-zone notice");
   assert.equal(boundaryCalls.length, 0);
   assert.equal(applyCalls.length, 0);
   assert.equal(calls.create.length, 0);
-  console.log("7. blast/light stubs: typed pending result, no notices, no dialog, no writes");
+  console.log("7. light stays a typed pending stub; the blast row dispatches (no point on the mock token -> one notice, no writes)");
 }
 
 // ── 8. Caller bugs and headless defaults ─────────────────────────────────────
@@ -412,4 +426,4 @@ const iceWallEntry = () => sw25BarrierCastForSpell("Ice Wall");
   console.log("8. Unknown kind -> rejection naming it; no env in plain node -> headless no-op resolution");
 }
 
-console.log("zones-barrier-cast.test.mjs: OK - barrier cast wiring (table + lookups, boundary dialog, effect application, wall link, cancellation, out-of-combat fallback, stubs, headless defaults) assertions passed.");
+console.log("zones-barrier-cast.test.mjs: OK - barrier cast wiring (table + lookups, boundary dialog, effect application, wall link, cancellation, out-of-combat fallback, light stub + blast dispatch, headless defaults) assertions passed.");

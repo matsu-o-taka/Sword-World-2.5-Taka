@@ -24,11 +24,16 @@
 //     raises the wall on the chosen boundary, linking its FULL UUID into
 //     effect.system.linked.walls. The completion notice surfaces the wall's
 //     durability ("Defense 15 / HP 90", CR III p. 125).
-//   - "blast" / "light": the table rows pre-declare the Task 8 (Blast the
-//     Wall) and Task 9 (Light) dispatch kinds. Their bodies are wired in
-//     those tasks; until then the dispatch is a DOCUMENTED NO-OP that
-//     resolves a typed pending result — no notice, no write, no throw (the
-//     cast's own card and costs are unaffected while the tasks land).
+//   - "blast" (Task 8, Blast the Wall — CR II p. 156): the caster's position
+//     is the blast point (zone membership is the reach test - a magic wall is
+//     at most 50 cm thick) and the dispatch hands the caster token's scene +
+//     center to sw25BlastBarriers, which resolves the point's zone through
+//     the zone query surface, deletes the qualifying walls, cleans the
+//     surviving effects' system.linked.walls and notices the outcome itself.
+//   - "light": the table row pre-declares the Task 9 (Light) dispatch kind;
+//     until then the dispatch is a DOCUMENTED NO-OP that resolves a typed
+//     pending result — no notice, no write, no throw (the cast's own card
+//     and costs are unaffected while the task lands).
 //
 // Duration truth (spec): an 18-round barrier effect ticks only in combat. In
 // combat the application carries the caster's combat anchor (D4/T5.0-R D5
@@ -48,7 +53,7 @@
 // module runs headless and never touches a Foundry global at import time.
 
 import { requestSw25EffectOperation } from "../effects/effect-relay.mjs";
-import { sw25CreateBarrierWall } from "../effects/barrier-walls.mjs";
+import { sw25BlastBarriers, sw25CreateBarrierWall } from "../effects/barrier-walls.mjs";
 import { resolveSw25CasterAnchor } from "../rules/spell-effects.mjs";
 import { SW25_ZONE_IDS, SW25_ZONE_LABELS } from "./zone-templates.mjs";
 
@@ -126,6 +131,23 @@ function zonesSurfaceOf(env = {}) {
   if (env.zones) return env.zones;
   if (typeof game === "undefined") return null;
   return game?.sw25?.zones ?? null;
+}
+
+/**
+ * The scene-px center of a token (mirrored from zone-ui.mjs: the private
+ * reader there is not exported and this task's file list must not touch it).
+ * The v14 TokenDocument resolves it through getCenterPoint(); the canvas
+ * placeable exposes `center` directly.
+ * @param {object|null} token A TokenDocument (or canvas placeable).
+ * @returns {{x: number, y: number}|null} The center in scene px, or null.
+ */
+function tokenCenterOf(token) {
+  if (typeof token?.getCenterPoint === "function") {
+    const point = token.getCenterPoint();
+    return point ? { x: point.x, y: point.y } : null;
+  }
+  const center = token?.center;
+  return center ? { x: center.x, y: center.y } : null;
 }
 
 /**
@@ -274,8 +296,18 @@ function barrierApplication(entry, spellLabel, { actor, successValue, successVal
  * wall's durability. Every failure path notices exactly once and resolves a
  * typed result; nothing throws for data conditions.
  *
- * kind "blast"/"light": documented no-op stubs until Tasks 8/9 wire their
- * bodies — a typed pending result, no notices, no writes.
+ * kind "blast" (Task 8, Blast the Wall): the caster token's scene + center
+ * point go straight to sw25BlastBarriers (the blast point is the caster's
+ * position - zone membership is the reach test, CR II p. 156); the wall
+ * service resolves the zone through the query surface, deletes the
+ * qualifying walls, cleans the surviving effects' links and notices the
+ * outcome itself, so the dispatch adds no notice of its own. The dispatch
+ * itself has no failure path - every data condition (unresolvable zone, no
+ * wall in reach) is noticed by the wall service and reported through
+ * `destroyed: []` on an ok result.
+ *
+ * kind "light": documented no-op stub until Task 9 wires its body — a typed
+ * pending result, no notices, no writes.
  *
  * @param {object} entry A SW25_BARRIER_CAST table entry.
  * @param {object} context The cast context: `{ actor, scene, casterToken }`
@@ -294,10 +326,13 @@ function barrierApplication(entry, spellLabel, { actor, successValue, successVal
  *     (default: the established effect-relay apply operation).
  *   - `resolveAnchor(casterUuid)`: the combat anchor resolver (default:
  *     resolveSw25CasterAnchor).
+ *   - `findEffect(effectId)`: the barrier-effect lookup seam for the blast
+ *     (default: the wall service's game actors scan).
  *   - `dialog`: the DialogV2-compatible class for the default boundary dialog.
  * @returns {Promise<{ok: boolean, kind: string, effectId?: string|null,
- *   wall?: object|null, reason?: string, pending?: boolean}>} The dispatch
- *   result; `pending: true` marks a stub kind.
+ *   wall?: object|null, reason?: string, pending?: boolean,
+ *   destroyed?: string[], noticeSent?: boolean}>} The dispatch result;
+ *   `pending: true` marks a stub kind.
  * @throws {Error} When `entry` is not a table-shaped entry (unknown kind —
  *   a caller bug, mirroring sw25CreateBarrierWall's unknown-spell throw).
  */
@@ -305,17 +340,44 @@ export async function sw25DispatchBarrierCast(entry, context = {}, env = {}) {
   if (!entry || typeof entry !== "object" || typeof entry.kind !== "string") {
     throw new TypeError("sw25DispatchBarrierCast: a SW25_BARRIER_CAST table entry is required.");
   }
-  // Tasks 8/9: Blast the Wall (kind "blast") and Light (kind "light") consume
-  // their dispatch kinds here. Until those tasks land, the rows stay
-  // documented no-ops: the cast resolves without zone machinery, no notice,
-  // no write, no throw (the spell's ordinary cast card already posted).
-  if (entry.kind === "blast" || entry.kind === "light") {
+  // Task 9: Light (kind "light") consumes its dispatch kind here. Until that
+  // task lands, the row stays a documented no-op: the cast resolves without
+  // zone machinery, no notice, no write, no throw (the spell's ordinary cast
+  // card already posted). Blast the Wall (kind "blast") dispatches below.
+  if (entry.kind === "light") {
     return { ok: false, kind: entry.kind, pending: true };
+  }
+  if (entry.kind === "blast") {
+    return dispatchBlast(context, env);
   }
   if (entry.kind !== "barrier") {
     throw new Error(`sw25DispatchBarrierCast: unknown barrier-cast kind ${JSON.stringify(entry.kind)} - expected one of: barrier, blast, light.`);
   }
   return dispatchBarrier(entry, context, env);
+}
+
+/**
+ * The kind "blast" flow (see sw25DispatchBarrierCast): the caster token's
+ * scene is the wall scene, the caster's position the blast point, and the env
+ * is forwarded untouched - the wall service resolves the zone through the same
+ * query surface and notices the outcome itself.
+ * @param {object} context The cast context.
+ * @param {object} env Injectable environment.
+ * @returns {Promise<{ok: boolean, kind: string, destroyed: string[],
+ *   noticeSent: boolean}>} The dispatch result.
+ */
+async function dispatchBlast(context, env) {
+  const casterToken = context.casterToken ?? null;
+  // The blast scene: the caster token's own (the zone-ui tokenSceneOf
+  // convention), falling back to the context scene for mocked tokens without
+  // a back-reference.
+  const scene = casterToken?.scene ?? casterToken?.parent ?? context.scene ?? null;
+  // The blast point is the caster's position (the spell's reach test is zone
+  // membership, CR II p. 156), read through the same reader the zone query
+  // surface uses for token lookups.
+  const point = tokenCenterOf(casterToken);
+  const result = await sw25BlastBarriers(scene, { point, env });
+  return { ok: true, kind: "blast", destroyed: result.destroyed, noticeSent: result.noticeSent };
 }
 
 /**
