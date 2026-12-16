@@ -169,6 +169,22 @@ Hooks.once("init", () => {
     restricted: true
   });
 
+  // Game Rules: Enforce Zone Notices (Phase 6 zones, Task 10)
+  //
+  // Read by module/zones/zone-notices.mjs (sw25ZoneNoticesSettingEnabled):
+  // when enabled, cast resolution posts soft zone advisories — spell range
+  // and line of fire against the scene's three areas. Advisories only,
+  // NEVER a block. Same submenu-only pattern as the Phase 5 toggle above.
+  game.settings.register("sw25-taka", "enforceZoneNotices", {
+    name: "Enforce Zone Notices",
+    hint: "When enabled, cast resolution posts soft zone advisories — spell range and line of fire against the scene's areas (advisories only; nothing is ever blocked).",
+    scope: "world",
+    config: false,
+    type: Boolean,
+    default: true,
+    restricted: true
+  });
+
   // Game Rules submenu: dedicated section in Configure Settings →
   // Sword World 2.5 → "Game Rules". Foundry V14 does not group settings
   // under arbitrary headings, so a registerMenu submenu is the supported way

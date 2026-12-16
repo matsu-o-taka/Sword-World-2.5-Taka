@@ -110,6 +110,7 @@ import { resolveSw25BaseActor, sw25ActorFromToken } from "./actor-identity.mjs";
 import { sw25ActorRestrictions } from "../effects/restrictions.mjs";
 import { sw25MaybeOverrideForGM, sw25ReportRestrictionBlock } from "../effects/restriction-notices.mjs";
 import { sw25BarrierCastForSpell, sw25DispatchBarrierCast } from "../zones/barrier-cast-applications.mjs";
+import { sw25ZoneCastNotice } from "../zones/zone-notices.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 
@@ -1608,6 +1609,15 @@ export async function createCastEffects({ spell, caster, targetResults, successV
     // convention). No token on the viewed scene -> the dispatch's
     // no-caster-zone notice, never a guessed scene.
     const casterToken = caster?.getActiveTokens?.(false, true)?.[0] ?? null;
+    // Phase 6 (Task 10): the zone cast notice — soft range + line-of-fire
+    // advisories at cast resolution, from this same caster-anchored site.
+    // NEVER a block: the returned decisions are advisory data and the cast
+    // flow below is untouched (emission is setting-gated, default ON). Barrier
+    // casts have no cast target (wall spells target a point/area, CR II), so
+    // for this exemplar wiring the notice resolves permissive and stays
+    // silent — the spec's data pass extends the reach table to target-bearing
+    // spells.
+    await sw25ZoneCastNotice({ spell, casterToken, targetToken: null });
     await sw25DispatchBarrierCast(barrierCast, {
       actor: caster ?? null,
       scene: casterToken?.scene ?? casterToken?.parent ?? null,
