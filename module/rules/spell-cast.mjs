@@ -1592,6 +1592,13 @@ export async function resolveCastImmediateComponents({ spell, targetResults }) {
  *   non-Instant/X spells or an invalid SV.
  */
 export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {}, castingClass = null }) {
+  // The caster's active token (TokenDocument form), resolved ONCE for both
+  // consumers (Task 12G hoist — no duplicated drift): the barrier dispatch's
+  // zone suggestion below, and the zone cast notice's caster position in the
+  // target-bearing path further down. No token on the viewed scene -> the
+  // dispatch's no-caster-zone notice and a permissive advisory, never a
+  // guessed scene (the zone-ui tokenSceneOf convention).
+  const casterToken = caster?.getActiveTokens?.(false, true)?.[0] ?? null;
   // Phase 6 (Task 6): barrier-driving casts (Stone/Ice/Fire Wall, Blast the
   // Wall, Light) route through the caster-anchored zone machinery BEFORE the
   // target-bound flow. Wall spells target a point/area (CR II pp. 166/169/
@@ -1604,20 +1611,11 @@ export async function createCastEffects({ spell, caster, targetResults, successV
   // every non-Instant/X persistent spell returns (postCastCard's default).
   const barrierCast = sw25BarrierCastForSpell(spell?.name);
   if (barrierCast) {
-    // The caster's active token (TokenDocument form) anchors the zone
-    // suggestion; its scene is the wall's scene (the zone-ui tokenSceneOf
-    // convention). No token on the viewed scene -> the dispatch's
-    // no-caster-zone notice, never a guessed scene.
-    const casterToken = caster?.getActiveTokens?.(false, true)?.[0] ?? null;
-    // Phase 6 (Task 10): the zone cast notice — soft range + line-of-fire
-    // advisories at cast resolution, from this same caster-anchored site.
-    // NEVER a block: the returned decisions are advisory data and the cast
-    // flow below is untouched (emission is setting-gated, default ON). Barrier
-    // casts have no cast target (wall spells target a point/area, CR II), so
-    // for this exemplar wiring the notice resolves permissive and stays
-    // silent — the spec's data pass extends the reach table to target-bearing
-    // spells.
-    await sw25ZoneCastNotice({ spell, casterToken, targetToken: null });
+    // Phase 6 (Task 12G): the zone cast notice does NOT run here. The Task 10
+    // exemplar call passed `targetToken: null`, and barrier casts have no cast
+    // target at all (wall spells target a point/area, CR II pp. 166/169/172),
+    // so it could only ever resolve permissive and stay silent — dead weight.
+    // The target-bearing casts below carry the advisory wiring.
     await sw25DispatchBarrierCast(barrierCast, {
       actor: caster ?? null,
       scene: casterToken?.scene ?? casterToken?.parent ?? null,
@@ -1629,6 +1627,31 @@ export async function createCastEffects({ spell, caster, targetResults, successV
   }
   if (!hasCastPersistentComponent(spell)) return;
   if (typeof successValue !== "number" || !Number.isInteger(successValue) || successValue < 0) return;
+  // Phase 6 (Task 10/12G): the zone cast notice — soft range + line-of-fire
+  // advisories at cast resolution, once per DISTINCT resolved target of this
+  // cast (the resolveCastImmediateComponents targetKey convention:
+  // `uuid ?? id ?? target`). `resolveCastTargets` puts Actor documents in
+  // `.target`, so each resolves to its active token the same way the caster
+  // does above. A self-targeted cast resolves onto the caster (range 0, same
+  // zone, no separate zone pair) and stays naturally silent; unresolvable
+  // geometry (no token, uncalibrated scene) resolves permissive without a
+  // notice. THE SCOPE LIMIT, MADE CODE: the returned decisions are advisory
+  // data ({ rangeOk, lineOfFireBlocked }) and the cast flow below NEVER gates
+  // on them — notices only, NEVER a block; the application proceeds whatever
+  // the advisory said.
+  const noticedTargets = new Set();
+  for (const result of targetResults ?? []) {
+    const target = result?.target;
+    if (!target) continue;
+    const targetKey = target.uuid ?? target.id ?? target;
+    if (noticedTargets.has(targetKey)) continue;
+    noticedTargets.add(targetKey);
+    await sw25ZoneCastNotice({
+      spell,
+      casterToken,
+      targetToken: target.getActiveTokens?.(false, true)?.[0] ?? null
+    });
+  }
   const immediateComponents = await resolveCastImmediateComponents({ spell, targetResults });
   const damageType = spellDamageNature(spell);
   // ONE identity for the whole casting: all the representations created below

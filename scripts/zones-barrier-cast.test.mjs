@@ -1,4 +1,5 @@
-// Sword World 2.5 - barrier cast wiring suite (Phase 6 zones/barriers, Task 6).
+// Sword World 2.5 - barrier cast wiring suite (Phase 6 zones/barriers, Task 6
+// + the Task 12G final-review notice wiring).
 //
 // Pins module/zones/barrier-cast-applications.mjs, the name-keyed cast table +
 // the caster-anchored dispatch that the createCastEffects branch (spell-cast.mjs)
@@ -19,6 +20,11 @@
 //     behavior is pinned by scripts/zones-light.test.mjs); the kind "blast"
 //     row dispatches for real since Task 8 (pinned in depth by
 //     scripts/zones-blast.test.mjs - here only the shallow shape).
+// Task 12G (final-review I-1): the zone cast notice no longer runs in the
+// barrier branch (a barrier cast has no cast target, so that call could only
+// resolve permissive — dead weight); the target-bearing cast path of
+// createCastEffects carries the advisory wiring instead, pinned behaviorally
+// in sections 10-13 through the REAL notice chain.
 //
 // The suite runs in plain node: the scene/effect/actor are mocks, the zone query
 // surface, the boundary dialog, the effect application and the anchor resolution
@@ -27,6 +33,7 @@
 // so the wall assertions exercise the Task 5 service for real.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { SW25_ZONE_IDS } from "../module/zones/zone-templates.mjs";
 
 const { SW25_BARRIER_CAST, sw25BarrierCastForSpell, sw25DispatchBarrierCast } = await import(
@@ -434,4 +441,316 @@ const iceWallEntry = () => sw25BarrierCastForSpell("Ice Wall");
   console.log("8. Unknown kind -> rejection naming it; no env in plain node -> headless no-op resolution");
 }
 
-console.log("zones-barrier-cast.test.mjs: OK - barrier cast wiring (table + lookups, boundary dialog, effect application, wall link, cancellation, out-of-combat fallback, light + blast dispatches, headless defaults) assertions passed.");
+// ── 9. Phase 6 (Task 12G, final-review I-1): the notice wiring site ──────────
+//
+// The barrier branch of createCastEffects no longer calls sw25ZoneCastNotice.
+// A barrier cast has NO cast target (wall spells target a point/area, CR II
+// pp. 166/169/172), so the Task 10 exemplar call could only ever resolve
+// permissive (targetToken: null) and stay silent — dead weight the final
+// review called out (I-1: the notice machinery shipped unreachable in
+// production). The advisory wiring lives in the TARGET-BEARING path instead
+// (pinned behaviorally by the sections below). Source pin, the
+// restrictions-cast.test.mjs convention: the placement is a call-site
+// decision no mock can observe.
+
+{
+  const castSource = readFileSync(new URL("../module/rules/spell-cast.mjs", import.meta.url), "utf8");
+  const branchStart = castSource.indexOf("const barrierCast = sw25BarrierCastForSpell");
+  const guard = castSource.indexOf("if (!hasCastPersistentComponent(spell)) return;", branchStart);
+  assert.ok(branchStart >= 0 && guard > branchStart, "the barrier branch of createCastEffects exists");
+  const branch = castSource.slice(branchStart, guard);
+  assert.ok(
+    !branch.includes("sw25ZoneCastNotice"),
+    "the barrier branch never calls the zone cast notice — its targetToken: null call could only ever resolve permissive and stay silent (dead weight, I-1)"
+  );
+  console.log("9. the barrier branch of createCastEffects no longer calls the zone cast notice (the target-bearing path owns the wiring)");
+}
+
+// ── 10-13. Phase 6 (Task 12G): the advisory wiring, behaviorally ─────────────
+//
+// The Task 12G I-1 fix: sw25ZoneCastNotice is wired into the TARGET-BEARING
+// cast path of createCastEffects — after the persistent-component + SV
+// guards, before any application, once per DISTINCT resolved target. The
+// notices are observed through the REAL chain (sw25ZoneCastNotice ->
+// sw25ReportRestrictionBlock) with the Phase 5 default env: the toast lands
+// in the ui.notifications.warn recorder, the whisper card in the
+// ChatMessage.create recorder (the spell-cast-timed-riders stub set lets the
+// whole cast flow run headless; the coliseum calibration yields the zone
+// centers).
+
+// The stubs go in BEFORE the spell-cast import (its suite convention: the
+// mock environment exists before any module of the graph loads).
+const noticeToasts = [];
+const noticeChats = [];
+globalThis.ui = {
+  notifications: {
+    warn: (message) => noticeToasts.push(String(message)),
+    info() {},
+    error() {}
+  }
+};
+globalThis.ChatMessage = {
+  getSpeaker: ({ actor } = {}) => ({ actor }),
+  async create(data) { noticeChats.push(data); return { id: `msg-${noticeChats.length}`, ...data }; }
+};
+globalThis.Hooks = { on() {} };
+globalThis.foundry = {
+  applications: { api: { DialogV2: class MockDialogV2 { static async wait() { return null; } } } },
+  data: { ActiveEffectTypeDataModel: class ActiveEffectTypeDataModelStub {} },
+  utils: {
+    escapeHTML: (value) => String(value ?? ""),
+    randomID: () => `r${Math.random().toString(36).slice(2, 12)}`
+  }
+};
+const wiringSpells = new Map();
+globalThis.fromUuid = async (uuid) => wiringSpells.get(uuid) ?? wiringActors.find((actor) => actor.uuid === uuid) ?? null;
+const wiringActors = [];
+globalThis.game = {
+  get user() { return { isGM: true, id: "gm-user", get targets() { return []; } }; },
+  actors: wiringActors,
+  items: { get: (uuid) => wiringSpells.get(uuid) ?? null },
+  users: { get activeGM() { return { id: "gm-user" }; } },
+  socket: { async emit() {}, on() {} },
+  // Every registered actor is a combatant of the active encounter, so the
+  // timed probes resolve their D4 caster-turn anchors IN combat (the
+  // realistic cast) and the suite output stays free of the out-of-combat
+  // fallback warnings.
+  get combat() {
+    return {
+      id: "combat-wiring",
+      round: 1,
+      combatants: wiringActors.map((actor) => ({ id: `cmbt-${actor.id}`, actorUuid: actor.uuid, tokenId: `tkn-${actor.id}`, actor }))
+    };
+  },
+  combats: { get: () => null }
+};
+
+const { createCastEffects, registerSw25SpellEffectChanges } = await import("../module/rules/spell-cast.mjs");
+
+// A probe spell: a registry entry (the timed-riders convention) gates the
+// persistent path so the cast reaches the advisory wiring. `range.areas` is
+// the established structured reach (parseSpellRange); `area` the established
+// propagation (parseSpellPropagation).
+const wiringSpellFor = (id, name, extra = {}) => {
+  const spell = { type: "spell", id, name, system: { className: "Sorcerer", duration: "10 seconds (1 round)", ...extra } };
+  spell.uuid = `Actor.${id}.Item.${id}`;
+  wiringSpells.set(spell.uuid, spell);
+  return spell;
+};
+for (const probe of ["Zone Probe", "Zone Probe Shot", "Zone Probe Self", "Zone Probe Twin", "Zone Probe Pair"]) {
+  registerSw25SpellEffectChanges(probe, [{ key: "combat.evasion", type: "add", value: -2 }]);
+}
+
+class NoticeCastActor {
+  constructor(id, name) {
+    this.id = id;
+    this.uuid = `Actor.${id}`;
+    this.name = name;
+    this.type = "character";
+    this.isOwner = true;
+    this.effects = [];
+    this.flags = {};
+    this.system = { type: "character" };
+    this.mockTokens = [];
+  }
+  // The v14 Actor#getActiveTokens(linked, document) shape: the cast flow and
+  // the notice resolve every actor to its active token (document form).
+  getActiveTokens() { return this.mockTokens; }
+  async createEmbeddedDocuments(type, dataArray) {
+    const created = [];
+    for (const data of dataArray) {
+      const effect = { ...data, id: `ef-${created.length}-${this.id}` };
+      effect.delete = async () => {
+        this.effects = this.effects.filter((e) => e !== effect);
+        return effect;
+      };
+      this.effects.push(effect);
+      created.push(effect);
+    }
+    return created;
+  }
+  async deleteEmbeddedDocuments(type, ids) {
+    const removed = this.effects.filter((e) => ids.includes(e.id));
+    this.effects = this.effects.filter((e) => !removed.includes(e));
+    return removed;
+  }
+  async update(changes) { Object.assign(this, changes); return this; }
+}
+
+// The calibrated coliseum scene (1:1, the zones-notices suite's band centers)
+// plus a token of an actor standing in one zone of it.
+const WIRING_ZONE_CENTERS = {
+  "enemy-rearguard": { x: 397, y: 133 },
+  frontline: { x: 397, y: 557 },
+  "allied-rearguard": { x: 397, y: 985 }
+};
+const wiringScene = (walls = []) => ({
+  id: "scene-notice-wiring",
+  name: "Notice Wiring Scene",
+  width: 794,
+  height: 1123,
+  background: { src: "systems/sw25-taka/assets/maps/coliseum-map.webp" },
+  walls
+});
+const wiringWall = (boundary) => ({
+  id: `wall-${boundary.join("-")}`,
+  flags: { "sw25-taka": { barrier: { spell: "ice-wall", effectId: "ef-wall", boundary, defense: 15, hp: 90 } } },
+  move: 20,
+  sight: 0,
+  sound: 0,
+  light: 0
+});
+const wiringToken = (zone, actor, scene) => ({
+  id: `token-${actor.id}`,
+  name: actor.name,
+  actor,
+  center: { ...WIRING_ZONE_CENTERS[zone] },
+  scene
+});
+
+// ── 10. Target-bearing cast: ONE range advisory for the resolved target ──────
+
+{
+  const scene = wiringScene();
+  const caster = new NoticeCastActor("wiring-caster", "Lola");
+  const target = new NoticeCastActor("wiring-target", "Goblin");
+  wiringActors.push(caster, target);
+  caster.mockTokens = [wiringToken("allied-rearguard", caster, scene)];
+  target.mockTokens = [wiringToken("enemy-rearguard", target, scene)];
+  const spell = wiringSpellFor("zone-probe", "Zone Probe", { range: { areas: 1, distance: 10 } });
+
+  const result = await createCastEffects({
+    spell,
+    caster,
+    targetResults: [{ target, resisted: false }],
+    successValue: 12,
+    successValueSource: "check"
+  });
+
+  // The advisory READ the target's zone (allied-rearguard -> enemy-rearguard
+  // is 2 areas; the spell reaches 1): the notice was invoked WITH the resolved
+  // target token — a null target (the old barrier-branch shape) could only
+  // ever resolve permissive and stay silent.
+  assert.equal(noticeToasts.length, 1, "exactly one range advisory toast for the target-bearing cast");
+  assert.ok(noticeToasts[0].includes("Range"), `the advisory is the range one: ${noticeToasts[0]}`);
+  assert.ok(noticeToasts[0].includes("2 areas"), "the advisory names the zone distance (the target's zone resolved)");
+  assert.ok(noticeToasts[0].includes("Zone Probe"), "the advisory names the spell");
+  assert.equal(noticeChats.length, 1, "the whisper card rode the same advisory");
+  assert.ok(noticeChats[0].content.includes("Lola"), "the card names the caster");
+  // NEVER A BLOCK: the advisory triggered and the cast STILL applied its
+  // persistent component — the flow never gated on the advisory decisions.
+  assert.equal(result, undefined, "the timed cast returns undefined exactly as before");
+  assert.equal(target.effects.length, 1, "the persistent component was applied despite the triggering advisory");
+  console.log("10. target-bearing cast (reach 1 across the frontline): one Range advisory naming the spell; the effect still applied (advisory, never a block)");
+}
+
+// ── 11. Shot spell across a standing barrier: the line-of-fire advisory ──────
+
+{
+  const scene = wiringScene([wiringWall(["enemy-rearguard", "frontline"])]);
+  const caster = new NoticeCastActor("lof-caster", "Bomber");
+  const target = new NoticeCastActor("lof-target", "Shooter");
+  wiringActors.push(caster, target);
+  caster.mockTokens = [wiringToken("frontline", caster, scene)];
+  target.mockTokens = [wiringToken("enemy-rearguard", target, scene)];
+  const spell = wiringSpellFor("zone-probe-shot", "Zone Probe Shot", { range: { areas: 2, distance: 20 }, area: "shot" });
+
+  noticeToasts.length = 0;
+  noticeChats.length = 0;
+  await createCastEffects({
+    spell,
+    caster,
+    targetResults: [{ target, resisted: false }],
+    successValue: 12,
+    successValueSource: "check"
+  });
+
+  assert.equal(noticeToasts.length, 1, "exactly one line-of-fire advisory (the spec's headline goal: a Shot spell across a barrier)");
+  assert.ok(noticeToasts[0].includes("Line of fire"), `the advisory is the line-of-fire one: ${noticeToasts[0]}`);
+  assert.ok(noticeToasts[0].includes("Ice Wall"), "it names the standing barrier");
+  assert.ok(
+    noticeChats[0].content.includes("Frontline") && noticeChats[0].content.includes("Enemy Rearguard"),
+    "the card names both zones — the TARGET token resolved its zone"
+  );
+  assert.equal(target.effects.length, 1, "the Shot spell's persistent component still applied");
+  console.log("11. Shot spell across a standing barrier: one Line-of-fire advisory naming Ice Wall + both zones; effect applied");
+}
+
+// ── 12. Self-targeted cast: naturally silent ─────────────────────────────────
+
+{
+  const scene = wiringScene([wiringWall(["enemy-rearguard", "frontline"])]);
+  const caster = new NoticeCastActor("self-caster", "Solo");
+  wiringActors.push(caster);
+  caster.mockTokens = [wiringToken("allied-rearguard", caster, scene)];
+  const spell = wiringSpellFor("zone-probe-self", "Zone Probe Self", { range: { areas: 1, distance: 10 } });
+
+  noticeToasts.length = 0;
+  noticeChats.length = 0;
+  await createCastEffects({
+    spell,
+    caster,
+    // A no-selection self-buff resolves onto the CASTER (castSpellTargetList).
+    targetResults: [{ target: caster, resisted: false }],
+    successValue: 12,
+    successValueSource: "check"
+  });
+
+  assert.equal(noticeToasts.length, 0, "a self-targeted cast is naturally silent (same zone, range 0)");
+  assert.equal(noticeChats.length, 0, "no whisper either");
+  assert.equal(caster.effects.length, 1, "the self-buff applied");
+  console.log("12. self-targeted cast resolves onto the caster: naturally silent, effect applied");
+}
+
+// ── 13. Dedup by the established targetKey convention ────────────────────────
+
+{
+  const scene = wiringScene();
+  const caster = new NoticeCastActor("twin-caster", "Twin");
+  const target = new NoticeCastActor("twin-target", "Dup");
+  wiringActors.push(caster, target);
+  caster.mockTokens = [wiringToken("allied-rearguard", caster, scene)];
+  target.mockTokens = [wiringToken("enemy-rearguard", target, scene)];
+  const spell = wiringSpellFor("zone-probe-twin", "Zone Probe Twin", { range: { areas: 1, distance: 10 } });
+
+  noticeToasts.length = 0;
+  noticeChats.length = 0;
+  await createCastEffects({
+    spell,
+    caster,
+    targetResults: [{ target, resisted: false }, { target, resisted: true }],
+    successValue: 12,
+    successValueSource: "check"
+  });
+  assert.equal(noticeToasts.length, 1, "the same target twice in one cast advises exactly once (targetKey dedup)");
+
+  // Distinct targets advise once EACH (a reach-0 probe exceeds both
+  // distances, and the differing distances give the two advisories distinct
+  // reasons, so both are observable past the Phase 5 identical-notice
+  // throttle).
+  const scene2 = wiringScene();
+  const caster2 = new NoticeCastActor("pair-caster", "Pair");
+  const nearTarget = new NoticeCastActor("pair-near", "Near");
+  const farTarget = new NoticeCastActor("pair-far", "Far");
+  wiringActors.push(caster2, nearTarget, farTarget);
+  caster2.mockTokens = [wiringToken("allied-rearguard", caster2, scene2)];
+  nearTarget.mockTokens = [wiringToken("frontline", nearTarget, scene2)];
+  farTarget.mockTokens = [wiringToken("enemy-rearguard", farTarget, scene2)];
+  const spell2 = wiringSpellFor("zone-probe-pair", "Zone Probe Pair", { range: { areas: 0, distance: 0 } });
+
+  noticeToasts.length = 0;
+  noticeChats.length = 0;
+  await createCastEffects({
+    spell: spell2,
+    caster: caster2,
+    targetResults: [{ target: nearTarget, resisted: false }, { target: farTarget, resisted: false }],
+    successValue: 12,
+    successValueSource: "check"
+  });
+  assert.equal(noticeToasts.length, 2, "one advisory per DISTINCT target");
+  assert.ok(noticeToasts.some(m => m.includes("1 area")), "the near target's distance was advised");
+  assert.ok(noticeToasts.some(m => m.includes("2 areas")), "the far target's distance was advised");
+  console.log("13. dedup by the targetKey convention: same target twice -> one advisory; distinct targets -> one each");
+}
+
+console.log("zones-barrier-cast.test.mjs: OK - barrier cast wiring (table + lookups, boundary dialog, effect application, wall link, cancellation, out-of-combat fallback, light + blast dispatches, headless defaults, Task 12G notice wiring site + target-bearing advisory pins) assertions passed.");

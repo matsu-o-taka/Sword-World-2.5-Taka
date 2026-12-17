@@ -35,6 +35,14 @@
 //     (both zones ARE the boundary pair) and covers an across-board caster
 //     behind a nearer wall. A malformed boundary flag never qualifies; a zone
 //     never separates from itself.
+//     Task 12G h4 ruling (kept Shot/Line-only): the "breakthrough" propagation
+//     (貫通) gets NO line-of-fire check — CR III p. 114 defines Area:
+//     Breakthrough as the CASTER pushing forward in a straight line (the
+//     caster's own movement, not a projected propagation the wall's line of
+//     fire could block), and the CR II wall texts name exactly what cannot
+//     pass through — creatures, objects, "Area: Shot" and "Area: Line" spells
+//     (pp. 166/169), Fire Wall passage being Willpower-gated movement
+//     (p. 172) — with no exception granting any propagation a wall crossing.
 //
 // Emission: through sw25ReportRestrictionBlock (the Phase 5 notice helper —
 // warn toast to the acting user + chat card whispered to them and the GMs,
