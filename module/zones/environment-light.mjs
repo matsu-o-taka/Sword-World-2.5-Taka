@@ -184,12 +184,14 @@ export async function sw25ApplyLightEnvironment(scene, { point, effectId, effect
     return emptyResult();
   }
 
-  // (3) ONE region covering the union rect (the verified v14 rectangle
-  // shape: scene px, top-left x/y - the Task 2 zone-apply payload shape).
+  // (3) ONE region covering the union rect (the v14 `shapes` array schema -
+  // ONE rectangle BaseShapeData in scene px, top-left x/y; the live-verified
+  // Task 12F F1 fix: the singular `shape` key this draft used is not the v14
+  // region schema and yields a geometry-less `shapes: []` region).
   const createdRegions = await scene.createEmbeddedDocuments("Region", [
     {
       name: "Light (SW25)",
-      shape: { type: "rectangle", x: union.x, y: union.y, width: union.width, height: union.height },
+      shapes: [{ type: "rectangle", x: union.x, y: union.y, width: union.width, height: union.height }],
       flags: { [FLAG_SCOPE]: { environment: { kind: "light", areas, effectId } } }
     }
   ]);

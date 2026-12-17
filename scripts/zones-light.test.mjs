@@ -7,8 +7,9 @@
 //     adjacent zones, in the fixed zone vocabulary order - a frontline target
 //     lights 3 areas, a rearguard 2 (the rearguards never touch).
 //   - ONE flagged rectangle Region covering the UNION rect of those zones
-//     (the verified v14 shape: scene px, top-left x/y - the Task 2 payload
-//     shape), named "Light (SW25)", flagged
+//     (the v14 `shapes` array schema - one rectangle BaseShapeData in scene
+//     px, top-left x/y, the Task 2 payload shape; Task 12F F1), named "Light
+//     (SW25)", flagged
 //     flags["sw25-taka"].environment = { kind: "light", areas, effectId }.
 //   - An optional native AmbientLight at the casting point (withLight, default
 //     true): CR I p. 219's 10 m radius - derived from the scene grid when it
@@ -127,11 +128,12 @@ function makeEnv({ zone = "frontline" } = {}) {
   assert.deepEqual(result.areas, ["enemy-rearguard", "frontline", "allied-rearguard"]);
 
   // ONE Region create call: the union rect of the three bands is the whole
-  // scene (coliseum bands tile it) - the verified v14 rectangle shape.
+  // scene (coliseum bands tile it) - the v14 `shapes` array schema (one
+  // rectangle BaseShapeData in scene px, top-left x/y; Task 12F F1).
   assert.equal(calls.create.length, 2, "one Region + one AmbientLight create call");
   assert.equal(calls.create[0].embeddedName, "Region");
   assert.equal(calls.create[0].payloads.length, 1);
-  assert.deepEqual(calls.create[0].payloads[0].shape, { type: "rectangle", x: 0, y: 0, width: 794, height: 1123 });
+  assert.deepEqual(calls.create[0].payloads[0].shapes, [{ type: "rectangle", x: 0, y: 0, width: 794, height: 1123 }]);
 
   // The native AmbientLight at the casting point: gridless scene, so the
   // radius is half the union rect's larger extent (1123 / 2 = 561.5) - bright
@@ -168,7 +170,7 @@ function makeEnv({ zone = "frontline" } = {}) {
   // The union rect of the two bands: y 0 -> 848 (enemy + frontline).
   assert.equal(calls.create[0].embeddedName, "Region");
   assert.equal(calls.create[0].payloads[0].name, "Light (SW25)");
-  assert.deepEqual(calls.create[0].payloads[0].shape, { type: "rectangle", x: 0, y: 0, width: 794, height: 848 });
+  assert.deepEqual(calls.create[0].payloads[0].shapes, [{ type: "rectangle", x: 0, y: 0, width: 794, height: 848 }]);
 
   // The environment flag payload (Task 4/M11 shape): kind, areas, owner.
   assert.deepEqual(calls.create[0].payloads[0].flags["sw25-taka"].environment, {

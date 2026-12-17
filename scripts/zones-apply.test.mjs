@@ -77,10 +77,12 @@ function regionDoc(id, { zoneId, template } = {}) {
 }
 
 // Expected create payloads for a rect set (flag template key passed through).
+// The v14 region schema is `shapes` (an array of BaseShapeData) - the Task 12
+// F1 live finding: the singular `shape` key yields a geometry-less region.
 const toPayloads = (rects, templateKey) =>
   rects.map((zone) => ({
     name: SW25_ZONE_LABELS[zone.id],
-    shape: { type: "rectangle", x: zone.x, y: zone.y, width: zone.width, height: zone.height },
+    shapes: [{ type: "rectangle", x: zone.x, y: zone.y, width: zone.width, height: zone.height }],
     flags: { "sw25-taka": { zone: { id: zone.id, template: templateKey } } }
   }));
 
@@ -99,17 +101,17 @@ const toPayloads = (rects, templateKey) =>
   assert.deepEqual(calls.create[0].payloads, [
     {
       name: "Enemy Rearguard",
-      shape: { type: "rectangle", x: 0, y: 0, width: 794, height: 267 },
+      shapes: [{ type: "rectangle", x: 0, y: 0, width: 794, height: 267 }],
       flags: { "sw25-taka": { zone: { id: "enemy-rearguard", template: "coliseum-map.webp" } } }
     },
     {
       name: "Frontline",
-      shape: { type: "rectangle", x: 0, y: 267, width: 794, height: 581 },
+      shapes: [{ type: "rectangle", x: 0, y: 267, width: 794, height: 581 }],
       flags: { "sw25-taka": { zone: { id: "frontline", template: "coliseum-map.webp" } } }
     },
     {
       name: "Allied Rearguard",
-      shape: { type: "rectangle", x: 0, y: 848, width: 794, height: 275 },
+      shapes: [{ type: "rectangle", x: 0, y: 848, width: 794, height: 275 }],
       flags: { "sw25-taka": { zone: { id: "allied-rearguard", template: "coliseum-map.webp" } } }
     }
   ]);

@@ -44,10 +44,12 @@ function templateKeyOf(template) {
 }
 
 /**
- * Build one createEmbeddedDocuments payload for a zone rectangle: a v14
- * rectangle shape in scene px (top-left x/y), the zone's display name, and
- * the system flag recording which zone id and which template key produced it
- * (null template = the fallback partition).
+ * Build one createEmbeddedDocuments payload for a zone rectangle: the v14
+ * `shapes` array schema (ONE rectangle BaseShapeData in scene px, top-left
+ * x/y - the live-verified v14 region schema; the singular `shape` key the
+ * drafts used yields a geometry-less region, Task 12F F1), the zone's display
+ * name, and the system flag recording which zone id and which template key
+ * produced it (null template = the fallback partition).
  *
  * @param {{id: string, x: number, y: number, width: number, height: number}} zone
  *   A zone rect as produced by sw25ZoneRects.
@@ -57,7 +59,7 @@ function templateKeyOf(template) {
 function zoneRegionPayload(zone, templateKey) {
   return {
     name: SW25_ZONE_LABELS[zone.id],
-    shape: { type: "rectangle", x: zone.x, y: zone.y, width: zone.width, height: zone.height },
+    shapes: [{ type: "rectangle", x: zone.x, y: zone.y, width: zone.width, height: zone.height }],
     flags: { [FLAG_SCOPE]: { zone: { id: zone.id, template: templateKey } } }
   };
 }
