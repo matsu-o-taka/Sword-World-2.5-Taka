@@ -116,6 +116,11 @@ export function sw25ZoneOfPoint(rects, x, y) {
  * frontline touches each rearguard, the rearguards never touch each other and
  * no zone touches itself. Unknown ids are not adjacent (false).
  *
+ * T1 m2 adjacency duality: this is the GLOBAL adjacency vocabulary (indices
+ * in the canonical SW25_ZONE_IDS order); the template-order derivation is
+ * `sw25BoundarySegment` below (indices in a template's own `zones` order) —
+ * see the SW25_ZONE_IDS note in zone-templates.mjs for why they agree.
+ *
  * @param {string} a A zone id from SW25_ZONE_IDS.
  * @param {string} b Another zone id.
  * @returns {boolean}
@@ -149,6 +154,11 @@ export function sw25ZoneRange(a, b) {
  * spans the full perpendicular extent of the scene. Null when the two zones
  * are not adjacent in the template (non-neighboring bands, same zone, or
  * unknown ids), or the template/scene is missing.
+ *
+ * T1 m2 adjacency duality: this derives adjacency from the TEMPLATE's own
+ * `zones` order; the global graph is `sw25ZonesAdjacent` above — the two
+ * agree because every template order is the canonical order, possibly
+ * reversed (see the SW25_ZONE_IDS note in zone-templates.mjs).
  *
  * @param {{axis: "x"|"y", zones: string[], boundaries: number[]}|null} template A zone template.
  * @param {string} zoneA First zone id.

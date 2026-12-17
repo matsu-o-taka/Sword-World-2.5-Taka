@@ -391,6 +391,62 @@ const mockActors = [];
   console.log("  integration: removing an effect without linked data performs no cleanup");
 }
 
+{
+  // Task 12G (M-1): the cleanup result is no longer discarded by
+  // removeSw25Effect — a failed wall cleanup (a linked UUID that no longer
+  // resolves: already deleted by hand, the benign missing case) warns,
+  // naming the effect and the missing UUIDs; a FULL success stays silent.
+  const actor = new MockActor("warn-caster");
+  mockActors.push(actor);
+  const liveWall = makeLinkedDocument("Scene.abc.Wall.warn-live");
+  const goneWall = "Scene.abc.Wall.warn-gone"; // deliberately never resolvable
+  linkedDocuments.set(liveWall.uuid, liveWall);
+
+  const recordedWarns = [];
+  const originalWarn = console.warn;
+  console.warn = (...parts) => recordedWarns.push(parts.map(String).join(" "));
+  try {
+    const effect = new MockLinkedEffect(actor, "warn-effect", {
+      family: "Blade Barrier",
+      linked: { walls: [liveWall.uuid, goneWall], regions: [] }
+    });
+    actor.effects.push(effect);
+
+    const result = await removeSw25Effect(actor, "warn-effect");
+    assert.equal(result.ok, true, "the removal itself still succeeds");
+    assert.equal(result.code, "removed");
+    assert.equal(liveWall.deleteCalls, 1, "the surviving linked wall is still deleted");
+    assert.equal(recordedWarns.length, 1, `exactly one warning for the missing linked document: ${JSON.stringify(recordedWarns)}`);
+    assert.ok(recordedWarns[0].includes("Blade Barrier"), `the warning names the effect: ${recordedWarns[0]}`);
+    assert.ok(recordedWarns[0].includes(goneWall), "the warning names the missing UUID");
+    assert.ok(!recordedWarns[0].includes(liveWall.uuid), "the deleted UUID is not reported as missing");
+  } finally {
+    console.warn = originalWarn;
+  }
+
+  // Full success stays silent: a cleanup whose every UUID resolves emits
+  // no warning at all.
+  const cleanWall = makeLinkedDocument("Scene.abc.Wall.warn-clean");
+  linkedDocuments.set(cleanWall.uuid, cleanWall);
+  const silentWarns = [];
+  console.warn = (...parts) => silentWarns.push(parts.map(String).join(" "));
+  try {
+    const cleanEffect = new MockLinkedEffect(actor, "clean-effect", {
+      family: "Protection",
+      linked: { walls: [cleanWall.uuid], regions: [] }
+    });
+    actor.effects.push(cleanEffect);
+
+    const cleanResult = await removeSw25Effect(actor, "clean-effect");
+    assert.equal(cleanResult.ok, true);
+    assert.equal(cleanWall.deleteCalls, 1, "the linked wall was deleted");
+    assert.equal(silentWarns.length, 0, `a full success stays silent: ${JSON.stringify(silentWarns)}`);
+  } finally {
+    console.warn = originalWarn;
+  }
+  console.log("  Task 12G (M-1): a missing linked document warns (effect + UUID named); a full success stays silent");
+}
+
 // ── 5. sw25WriteSw25EffectLinked: the service-owned linked write path (12F) ──
 //
 // Task 12F (F2 live finding): the Phase 6 services' `system.linked`

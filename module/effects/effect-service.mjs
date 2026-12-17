@@ -287,10 +287,11 @@ export function isSw25EffectServiceWriteActive() {
  * @param {(data: object) => Promise<unknown>} [env.write] - The document write
  *   executor (default: `data => effect.update(data)`); the seam keeps this API
  *   headless-testable like every other env seam.
- * @returns {Promise<{linked: object|null, updated: boolean}>} The effective
- *   `system.linked` after the call (the written value on success, the current
- *   one when nothing was written, null for a non-sw25Effect document) and
- *   whether a write happened.
+ * @returns {Promise<{linked: object|null, updated: boolean}>} The `system.linked`
+ *   value the call resolved to — the REQUESTED `nextLinked` on success (no
+ *   read-back of the document is performed), the current one when nothing was
+ *   written, null for a non-sw25Effect document — and whether a write
+ *   happened.
  */
 export async function sw25WriteSw25EffectLinked(effect, mutator, env = {}) {
   if (!effect || effect.type !== SW25_EFFECT_SUBTYPE) {
@@ -1398,8 +1399,19 @@ export async function removeSw25Effect(actor, effectId, { notify = false } = {})
     // deletion succeeded — a cancelled or failed removal must not destroy the
     // linked documents. The cleanup never throws and reports its deleted/
     // missing arrays on its own return value; a missing document here means
-    // it was already deleted by hand (benign by contract).
-    await sw25DeleteLinkedDocuments(effect);
+    // it was already deleted by hand (benign by contract). Task 12G (M-1):
+    // the report is no longer discarded — a failed cleanup (a UUID that no
+    // longer resolves) is surfaced with a warning naming the effect and the
+    // missing UUIDs, so an orphaned scene document cannot be silent; a full
+    // success stays silent.
+    const linkedCleanup = await sw25DeleteLinkedDocuments(effect);
+    if (linkedCleanup?.missing?.length) {
+      console.warn(
+        `sw25-taka: the linked documents of effect "${effect.name ?? effectId}" on actor ` +
+        `"${actor.name ?? actor.id ?? "?"}" were already gone and could not be deleted: ` +
+        `${linkedCleanup.missing.join(", ")}`
+      );
+    }
     if (notify) ui?.notifications?.info?.("Effect removed.");
     return { ok: true, code: "removed", effectId };
   } catch (error) {

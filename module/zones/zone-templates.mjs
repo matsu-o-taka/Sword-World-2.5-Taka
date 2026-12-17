@@ -27,6 +27,13 @@
 /**
  * The fixed Simplified-Combat zone vocabulary, in canonical order along the
  * battlefield (enemy rearguard -> frontline -> allied rearguard).
+ *
+ * Adjacency duality (T1 m2): THIS canonical order is the global adjacency
+ * vocabulary (`sw25ZonesAdjacent`, zone-service.mjs); each template's `zones`
+ * order derives adjacency by index too (`sw25BoundarySegment`) — the two
+ * agree because every template order is the canonical order, possibly
+ * reversed.
+ *
  * @type {string[]}
  */
 export const SW25_ZONE_IDS = ["enemy-rearguard", "frontline", "allied-rearguard"];
