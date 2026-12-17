@@ -225,4 +225,49 @@ const toPayloads = (rects, templateKey) =>
   console.log("6. No env in plain node -> the lazy isGM default resolves false: rejection without touching Foundry");
 }
 
+// ── 7. The default notice (no env) is the lazy ui warn (Task 12F F3) ─────────
+
+{
+  // The bare macro API (game.sw25.zones.applyTemplate) is exposed env-less:
+  // its DEFAULT notice must warn through globalThis.ui.notifications.warn
+  // (the established lazy pattern, cf. the DEC-36 guard's own notice) and
+  // stay silent headless (no ui global).
+  const warns = [];
+  globalThis.game = { user: { isGM: true } };
+  globalThis.ui = { notifications: { warn: (message) => warns.push(message) } };
+  try {
+    const { scene, calls } = makeScene({
+      src: "systems/sw25-taka/assets/maps/foreign-dungeon.png",
+      width: 1709,
+      height: 1200
+    });
+    const result = await sw25ApplyZoneTemplate(scene);
+    assert.equal(result.fallback, true);
+    assert.equal(calls.create.length, 1);
+    assert.equal(warns.length, 1, "the default notice warned through the lazy ui global");
+    assert.ok(/fallback/i.test(warns[0]), `the fallback notice reached ui.notifications.warn: ${warns[0]}`);
+  } finally {
+    delete globalThis.game;
+    delete globalThis.ui;
+  }
+
+  // Headless (no ui global at all): the same env-less call stays a silent
+  // no-op notice - it resolves without a ReferenceError (the GM gate rides a
+  // bare game global; ui stays undefined).
+  globalThis.game = { user: { isGM: true } };
+  try {
+    const bare = makeScene({
+      src: "systems/sw25-taka/assets/maps/foreign-dungeon.png",
+      width: 1709,
+      height: 1200
+    });
+    const bareResult = await sw25ApplyZoneTemplate(bare.scene);
+    assert.equal(bareResult.fallback, true);
+    assert.equal(bare.calls.create.length, 1);
+  } finally {
+    delete globalThis.game;
+  }
+  console.log("7. No env -> the default notice warns through the lazy ui global; headless (no ui) stays a silent no-op");
+}
+
 console.log("zones-apply.test.mjs: OK - region application (coliseum payloads, replace semantics, unknown/stale fallback, GM gate, injectable defaults) assertions passed.");

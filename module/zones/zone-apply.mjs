@@ -31,6 +31,19 @@ import { sw25ZoneRects } from "./zone-service.mjs";
 const FLAG_SCOPE = "sw25-taka";
 
 /**
+ * Warn toast, default env field. Headless-safe: without the Foundry `ui`
+ * global this is a no-op (the Node suite always injects notice instead) -
+ * the established lazy pattern, cf. the DEC-36 write guard's own notice in
+ * effect-service.mjs.
+ * @param {string} message The user-facing notice.
+ */
+function defaultNotice(message) {
+  if (globalThis.ui?.notifications?.warn) {
+    globalThis.ui.notifications.warn(message);
+  }
+}
+
+/**
  * The template table key a resolved template object came from (the basename
  * the calibration is stored under, e.g. "coliseum-map.webp"), via identity
  * lookup against SW25_ZONE_TEMPLATES - the matching rule itself stays in
@@ -81,9 +94,11 @@ function zoneRegionPayload(zone, templateKey) {
  * @param {{isGM?: boolean, notice?: (message: string) => void, throttleKey?: string}} [env]
  *   Injectable environment with synchronous-injectable defaults: `isGM`
  *   gates the call (default: a lazy `game.user.isGM` read), `notice`
- *   receives the user-facing notices (default: no-op), `throttleKey` is
- *   caller-scoped passthrough for the caller's notice infrastructure (this
- *   module does not consume it).
+ *   receives the user-facing notices (default: a lazy
+ *   `ui.notifications.warn`, headless no-op - the bare macro API
+ *   `game.sw25.zones.applyTemplate` is exposed env-less and still notices,
+ *   Task 12F F3), `throttleKey` is caller-scoped passthrough for the
+ *   caller's notice infrastructure (this module does not consume it).
  * @returns {Promise<{created: string[], removed: string[], fallback: boolean}>}
  *   The created region ids, the deleted (stale) region ids, and whether the
  *   fallback partition was applied.
@@ -91,7 +106,7 @@ function zoneRegionPayload(zone, templateKey) {
  */
 export async function sw25ApplyZoneTemplate(scene, env = {}) {
   const isGM = env.isGM ?? globalThis.game?.user?.isGM ?? false;
-  const notice = typeof env.notice === "function" ? env.notice : () => {};
+  const notice = typeof env.notice === "function" ? env.notice : defaultNotice;
 
   if (!isGM) {
     notice("Sword World 2.5 zones: only the GM may apply the zone template to a scene.");
