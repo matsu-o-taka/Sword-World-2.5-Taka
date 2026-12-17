@@ -34,6 +34,7 @@
 import assert from "node:assert/strict";
 
 const { sw25ApplyLightEnvironment } = await import("../module/zones/environment-light.mjs");
+const { isSw25EffectServiceWriteActive } = await import("../module/effects/effect-service.mjs");
 const { sw25BarrierCastForSpell, sw25DispatchBarrierCast } = await import(
   "../module/zones/barrier-cast-applications.mjs"
 );
@@ -67,11 +68,14 @@ function makeScene({ src = "systems/sw25-taka/assets/maps/coliseum-map.webp", wi
 
 // A fake sw25Effect: system.linked carries the Task 4 shape ({ walls, regions
 // }, FULL document UUIDs); `update` records its data and applies one-level
-// dotted keys the way a document would.
+// dotted keys the way a document would. It also records whether each update
+// ran inside the EffectService write window (isSw25EffectServiceWriteActive)
+// - the Task 12F service-owned write path.
 function makeEffect(id, walls = [], regions = []) {
-  const calls = { update: [] };
+  const calls = { update: [], inServiceWindow: [] };
   const effect = { id, type: "sw25Effect", system: { linked: { walls: [...walls], regions: [...regions] } } };
   effect.update = async (data) => {
+    calls.inServiceWindow.push(isSw25EffectServiceWriteActive());
     calls.update.push(data);
     for (const [key, value] of Object.entries(data)) {
       const parts = key.split(".");
@@ -284,7 +288,7 @@ function makeEnv({ zone = "frontline" } = {}) {
     const id = `effect-${applyCalls.length}`;
     const system = structuredClone(application);
     system.linked = system.linked ?? null;
-    const created = { id, uuid: `Actor.actor-caster.ActiveEffect.${id}`, system };
+    const created = { id, uuid: `Actor.actor-caster.ActiveEffect.${id}`, type: "sw25Effect", system };
     created.update = async (data) => {
       for (const [key, value] of Object.entries(data)) {
         const parts = key.split(".");
@@ -397,6 +401,56 @@ function makeEnv({ zone = "frontline" } = {}) {
   assert.equal(result.kind, "light");
   assert.equal(result.reason, "no-caster-zone");
   console.log("8. Dispatch uncalibrated scene: nothing created (not even the effect), one notice");
+}
+
+// ── 9. The linked write is a service-owned DEC-36 write (Task 12F) ───────────
+
+{
+  // Default seam identity: the region+light linked write runs inside the
+  // EffectService authorization window (a direct write is cancelled live by
+  // the DEC-36 write guard - the Task 12 F2 live finding).
+  const { scene } = makeScene();
+  const { effect, calls: effectCalls } = makeEffect("effect-9");
+  const { env } = makeEnv({ zone: "frontline" });
+
+  const result = await sw25ApplyLightEnvironment(scene, { point: { x: 397, y: 557 }, effectId: "effect-9", effect, env });
+
+  assert.ok(result.region && result.light, "region and light were created");
+  assert.equal(effectCalls.update.length, 1);
+  assert.deepEqual(effectCalls.inServiceWindow, [true],
+    "the linked write ran inside the EffectService window (default seam = the service API)");
+  assert.equal(result.region.uuid, "Scene.scene-light.Region.region-new-1");
+  assert.equal(result.light.uuid, "Scene.scene-light.AmbientLight.ambientlight-new-2");
+  console.log("9. Default linked write is the service-owned DEC-36 path (window open during the write, closed after)");
+}
+
+{
+  // The env.linkedWrite seam: both created UUIDs flow through the injected
+  // seam (region + light pushed into regions by the mutator).
+  const { scene } = makeScene();
+  const { effect } = makeEffect("effect-10");
+  const routed = [];
+  const { env } = makeEnv({ zone: "frontline" });
+  env.linkedWrite = async (effectDoc, mutator) => {
+    const next = mutator(effectDoc.system?.linked ?? null);
+    routed.push(next);
+    if (next !== undefined) effectDoc.system.linked = next;
+    return { linked: next ?? null, updated: next !== undefined };
+  };
+
+  const result = await sw25ApplyLightEnvironment(scene, { point: { x: 397, y: 557 }, effectId: "effect-10", effect, env });
+
+  // The whole-object convention (Task 5 d1): the sibling walls list rides
+  // along in the mutator's next value.
+  assert.deepEqual(routed, [{
+    walls: [],
+    regions: [
+      "Scene.scene-light.Region.region-new-1",
+      "Scene.scene-light.AmbientLight.ambientlight-new-2"
+    ]
+  }], "both UUIDs flowed through the injected seam");
+  assert.deepEqual(effect.system.linked.regions, routed[0].regions);
+  console.log("10. env.linkedWrite seam: the linked write routes through the injected seam with both UUIDs");
 }
 
 console.log("zones-light.test.mjs: OK - Light area environment (3/2 lit areas in vocabulary order, union region with the environment flag, optional grid-derived ambient light, both UUIDs linked, manual 3-hour dispatch expiry, uncalibrated no-ops) assertions passed.");

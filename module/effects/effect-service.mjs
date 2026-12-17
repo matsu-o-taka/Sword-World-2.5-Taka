@@ -21,7 +21,13 @@
 //     service, INCLUDING manual GM edits through document APIs or the sheet:
 //     GM authority decides WHO may execute an operation, not WHETHER a write
 //     may bypass the service. The T1.3 repair layer delegates its document
-//     write to `performSw25EffectRepairWrite` for the same reason.
+//     write to `performSw25EffectRepairWrite` for the same reason. Phase 6
+//     adds the same narrow exception for the linked-scene-document
+//     bookkeeping: `sw25WriteSw25EffectLinked` is the only authorized writer
+//     of an effect's `system.linked` (system-owned bookkeeping of the scene
+//     documents an effect OWNS — walls/regions/light —, not user data
+//     mutation; the mutator receives the current value and returns the next
+//     one, so writers cannot smuggle arbitrary fields through it).
 //   - Reads NEVER pass through the GM: `listSw25Effects` / `getSw25Effect`
 //     work on any client without the relay (DEC-36; T2.5).
 //
@@ -252,6 +258,52 @@ async function runAuthorizedServiceWrite(executor) {
  */
 export function isSw25EffectServiceWriteActive() {
   return serviceWriteDepth > 0;
+}
+
+/**
+ * The Phase 6 linked-bookkeeping write path (Task 12F, DEC-36): the ONE
+ * authorized way to update an sw25Effect's `system.linked` scene-document
+ * links (the wall/region/light UUIDs the effect OWNS — written by the barrier
+ * and light services of the zones layer). The write executes through the same
+ * module-private authorization window as apply/remove/toggle/refresh, so the
+ * write guard accepts it while every OTHER direct write of the field stays
+ * rejected (the Task 12 F2 live finding: a direct `effect.update` of the
+ * linked bookkeeping is silently cancelled outside the window).
+ *
+ * The mutator pattern keeps the path narrow: the caller receives the CURRENT
+ * `system.linked` (the model initial is null) and returns the NEXT value to
+ * write — the write always carries exactly `{ "system.linked": nextLinked }`,
+ * so a writer cannot smuggle arbitrary other fields through this path.
+ * Returning `undefined` means "nothing to write" (e.g. a stale link the
+ * effect never listed): no write, the current value reported, `updated` false.
+ *
+ * @param {object} effect - The owning sw25Effect document (or a mock exposing
+ *   type + system.linked + update).
+ * @param {(currentLinked: object|null) => object|undefined} mutator - Computes
+ *   the next `system.linked` from the current one. A throw is the caller's bug
+ *   and propagates (throw-before-mutation taxonomy), leaving the document
+ *   untouched and the authorization window closed.
+ * @param {object} [env] Injectable environment.
+ * @param {(data: object) => Promise<unknown>} [env.write] - The document write
+ *   executor (default: `data => effect.update(data)`); the seam keeps this API
+ *   headless-testable like every other env seam.
+ * @returns {Promise<{linked: object|null, updated: boolean}>} The effective
+ *   `system.linked` after the call (the written value on success, the current
+ *   one when nothing was written, null for a non-sw25Effect document) and
+ *   whether a write happened.
+ */
+export async function sw25WriteSw25EffectLinked(effect, mutator, env = {}) {
+  if (!effect || effect.type !== SW25_EFFECT_SUBTYPE) {
+    return { linked: null, updated: false };
+  }
+  const currentLinked = effect.system?.linked ?? null;
+  const nextLinked = mutator(currentLinked);
+  if (nextLinked === undefined) {
+    return { linked: currentLinked, updated: false };
+  }
+  const write = typeof env?.write === "function" ? env.write : null;
+  await runAuthorizedServiceWrite(() => (write ? write({ "system.linked": nextLinked }) : effect.update({ "system.linked": nextLinked })));
+  return { linked: nextLinked, updated: true };
 }
 
 // ── Write guard: no direct writes outside the service ───────────────────────

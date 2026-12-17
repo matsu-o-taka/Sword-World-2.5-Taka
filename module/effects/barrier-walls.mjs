@@ -34,6 +34,7 @@
 import { sw25ZoneTemplateFor, SW25_ZONE_LABELS } from "../zones/zone-templates.mjs";
 import { sw25BoundarySegment } from "../zones/zone-service.mjs";
 import { SW25_EFFECT_SUBTYPE } from "./effect-model.mjs";
+import { sw25WriteSw25EffectLinked } from "./effect-service.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 
@@ -78,8 +79,13 @@ export const SW25_BARRIER_SPELLS = {
  * @param {{system?: {linked?: {walls?: string[]} | null},
  *   update: (data: object) => Promise<unknown>}} options.effect The owning
  *   effect document (or a mock exposing system.linked + update).
- * @param {{notice?: (message: string) => void}} [env] Injectable environment;
- *   `notice` receives the user-facing notices (default: no-op).
+ * @param {{notice?: (message: string) => void,
+ *   linkedWrite?: (effect: object, mutator: (currentLinked: object|null) =>
+ *     object|undefined) => Promise<unknown>}} [env] Injectable environment;
+ *   `notice` receives the user-facing notices (default: no-op) and
+ *   `linkedWrite` is the DEC-36 service-owned write path for system.linked
+ *   (default: the EffectService `sw25WriteSw25EffectLinked` API - the headless
+ *   suites inject a fake here).
  * @returns {Promise<object|null>} The created wall document, or null when no
  *   boundary segment exists.
  * @throws {Error} When `spell` is not a key of SW25_BARRIER_SPELLS (caller
@@ -120,11 +126,17 @@ export async function sw25CreateBarrierWall(scene, { spell, boundary, effectId, 
 
   // Link the wall into the owning effect (Task 4: FULL document UUIDs in
   // system.linked.walls, null for effects without linked documents - the
-  // whole linked object is replaced so a null initial resolves to the array).
-  const linked = effect?.system?.linked ?? null;
-  const walls = Array.isArray(linked?.walls) ? [...linked.walls] : [];
-  walls.push(wall.uuid);
-  await effect.update({ "system.linked": { ...linked, walls } });
+  // whole linked object is replaced so a null initial resolves to the array)
+  // through the DEC-36 SERVICE-OWNED write path (Task 12F): a direct
+  // effect.update is cancelled by the write guard outside the service window.
+  // The mutator receives the current linked (null = the model initial) and
+  // returns the whole next object - the walls array created when absent.
+  const linkedWrite = typeof env.linkedWrite === "function" ? env.linkedWrite : sw25WriteSw25EffectLinked;
+  await linkedWrite(effect, (currentLinked) => {
+    const walls = Array.isArray(currentLinked?.walls) ? [...currentLinked.walls] : [];
+    walls.push(wall.uuid);
+    return { ...(currentLinked ?? {}), walls };
+  });
   return wall;
 }
 
@@ -221,7 +233,9 @@ function defaultFindEffect(effectId) {
  *   (default: ui.notifications.warn, headless no-op), `zones` is the
  *   game.sw25.zones-shaped query surface (default: a lazy read),
  *   `findEffect` resolves a barrier flag's effectId (default: the game actors
- *   scan).
+ *   scan), and `linkedWrite` is the DEC-36 service-owned write path for
+ *   system.linked (default: the EffectService `sw25WriteSw25EffectLinked`
+ *   API - the headless suites inject a fake here).
  * @returns {Promise<{destroyed: string[], noticeSent: boolean}>} The destroyed
  *   walls' FULL document UUIDs (the linked.walls identity) and whether a
  *   notice was posted (yes on every current path - the field keeps the
@@ -269,19 +283,22 @@ export async function sw25BlastBarriers(scene, { point, env } = {}) {
 
   // (4) Clean the surviving effects: each destroyed wall's effectId re-read
   // through the established lookup, the destroyed UUID removed from
-  // system.linked.walls via the whole-object update (Task 5 d1). Missing
-  // effects and UUIDs the effect never listed are tolerated stale links -
-  // no write, never a throw.
+  // system.linked.walls through the DEC-36 SERVICE-OWNED write path (Task
+  // 12F - a direct effect.update would be cancelled by the write guard).
+  // Missing effects and UUIDs the effect never listed are tolerated stale
+  // links - the mutator returns undefined (no write), never a throw.
   const findEffect = typeof envBag.findEffect === "function" ? envBag.findEffect : defaultFindEffect;
+  const linkedWrite = typeof envBag.linkedWrite === "function" ? envBag.linkedWrite : sw25WriteSw25EffectLinked;
   for (const wall of targets) {
     const effectId = wall?.flags?.[FLAG_SCOPE]?.barrier?.effectId;
     const effect = await findEffect(effectId);
     if (!effect) continue;
-    const linked = effect?.system?.linked ?? null;
-    const walls = Array.isArray(linked?.walls) ? linked.walls : [];
-    const filtered = walls.filter((uuid) => uuid !== wall.uuid);
-    if (filtered.length === walls.length) continue;
-    await effect.update({ "system.linked": { ...(linked ?? {}), walls: filtered } });
+    await linkedWrite(effect, (currentLinked) => {
+      const walls = Array.isArray(currentLinked?.walls) ? currentLinked.walls : [];
+      const filtered = walls.filter((uuid) => uuid !== wall.uuid);
+      if (filtered.length === walls.length) return undefined; // stale link: nothing to write
+      return { ...(currentLinked ?? {}), walls: filtered };
+    });
   }
 
   // (5) One notice enumerating every destroyed wall (spell + boundary label).

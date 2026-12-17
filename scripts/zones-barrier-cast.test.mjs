@@ -78,7 +78,7 @@ function makeApplyEffect(actor) {
     // wall service's update materializes the array.
     const system = structuredClone(application);
     system.linked = system.linked ?? null;
-    const effect = { id, uuid: `Actor.actor-caster.ActiveEffect.${id}`, system };
+    const effect = { id, uuid: `Actor.actor-caster.ActiveEffect.${id}`, type: "sw25Effect", system };
     effect.update = async (data) => {
       for (const [key, value] of Object.entries(data)) {
         const parts = key.split(".");

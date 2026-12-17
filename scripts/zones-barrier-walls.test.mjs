@@ -25,6 +25,7 @@ import assert from "node:assert/strict";
 const { SW25_BARRIER_SPELLS, sw25CreateBarrierWall, sw25BarrierWallsInScene } = await import(
   "../module/effects/barrier-walls.mjs"
 );
+const { isSw25EffectServiceWriteActive } = await import("../module/effects/effect-service.mjs");
 
 // ── Mock helpers ─────────────────────────────────────────────────────────────
 
@@ -53,11 +54,14 @@ function makeScene({ src, width = 794, height = 1123, walls = [] } = {}) {
 
 // A fake sw25Effect: `linked` defaults to the model's null; `update` records
 // its data and applies one-level dotted keys the way a document would (so the
-// "linked array is created when absent" behavior is observable).
+// "linked array is created when absent" behavior is observable). It also
+// records whether each update ran inside the EffectService write window
+// (isSw25EffectServiceWriteActive) - the Task 12F service-owned write path.
 function makeEffect() {
-  const calls = { update: [] };
-  const effect = { id: "effect-barrier", system: { linked: null } };
+  const calls = { update: [], inServiceWindow: [] };
+  const effect = { id: "effect-barrier", type: "sw25Effect", system: { linked: null } };
   effect.update = async (data) => {
+    calls.inServiceWindow.push(isSw25EffectServiceWriteActive());
     calls.update.push(data);
     for (const [key, value] of Object.entries(data)) {
       const parts = key.split(".");
@@ -246,6 +250,53 @@ function makeEnv() {
   assert.equal(uncalibrated.calls.create.length, 0);
   assert.equal(notices.length, 1);
   console.log("6. No env in plain node -> headless no-op notice; uncalibrated scene -> null + notice, never a fallback wall");
+}
+
+// ── 7. The linked write is a service-owned DEC-36 write (Task 12F) ───────────
+
+{
+  // Default seam identity: with no env.linkedWrite, the system.linked write
+  // runs through the EffectService authorization window (sw25WriteSw25EffectLinked)
+  // — a direct write outside it is cancelled live by the DEC-36 write guard
+  // (the Task 12 F2 live finding).
+  const { scene, calls } = makeScene({ src: "systems/sw25-taka/assets/maps/coliseum-map.webp" });
+  const { effect, calls: effectCalls } = makeEffect();
+  const wall = await sw25CreateBarrierWall(
+    scene,
+    { spell: "ice-wall", boundary: ["enemy-rearguard", "frontline"], effectId: "effect-ice", effect },
+    makeEnv().env
+  );
+  assert.ok(wall, "the wall was created");
+  assert.equal(calls.create.length, 1);
+  assert.equal(effectCalls.update.length, 1);
+  assert.deepEqual(effectCalls.inServiceWindow, [true],
+    "the linked write ran inside the EffectService window (default seam = the service API)");
+  assert.deepEqual(effect.system.linked.walls, [wall.uuid]);
+  console.log("7. Default linked write is the service-owned DEC-36 path (window open during the write, closed after)");
+}
+
+{
+  // The env.linkedWrite seam: a fake proves the create path routes its whole
+  // linked write through it, with the mutator's computed value.
+  const { scene, calls } = makeScene({ src: "systems/sw25-taka/assets/maps/coliseum-map.webp" });
+  const { effect } = makeEffect();
+  const routed = [];
+  const wall = await sw25CreateBarrierWall(
+    scene,
+    { spell: "ice-wall", boundary: ["enemy-rearguard", "frontline"], effectId: "effect-ice", effect },
+    {
+      linkedWrite: async (effectDoc, mutator) => {
+        const next = mutator(effectDoc.system?.linked ?? null);
+        routed.push(next);
+        if (next !== undefined) effectDoc.system.linked = next;
+        return { linked: next ?? null, updated: next !== undefined };
+      }
+    }
+  );
+  assert.ok(wall, "the wall was created");
+  assert.deepEqual(routed, [{ walls: [wall.uuid] }], "the next linked value flowed through the injected seam");
+  assert.deepEqual(effect.system.linked.walls, [wall.uuid]);
+  console.log("8. env.linkedWrite seam: the create routes its linked write through the injected seam with the mutator's value");
 }
 
 console.log("zones-barrier-walls.test.mjs: OK - barrier walls (ice/stone/fire senses, flag payload, effect link, non-adjacent notice, scene filter, injectable defaults) assertions passed.");

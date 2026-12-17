@@ -25,6 +25,7 @@
 import assert from "node:assert/strict";
 
 const { sw25BlastBarriers } = await import("../module/effects/barrier-walls.mjs");
+const { isSw25EffectServiceWriteActive } = await import("../module/effects/effect-service.mjs");
 const { sw25BarrierCastForSpell, sw25DispatchBarrierCast } = await import(
   "../module/zones/barrier-cast-applications.mjs"
 );
@@ -65,11 +66,14 @@ function makeWall({ id, spell = "ice-wall", effectId, boundary, flagged = true }
 
 // A fake surviving sw25Effect: system.linked carries the Task 4 shape
 // ({ walls, regions }, FULL document UUIDs); `update` records its data and
-// applies one-level dotted keys the way a document would.
+// applies one-level dotted keys the way a document would. It also records
+// whether each update ran inside the EffectService write window
+// (isSw25EffectServiceWriteActive) - the Task 12F service-owned write path.
 function makeEffect(id, walls = [], regions = []) {
-  const calls = { update: [] };
+  const calls = { update: [], inServiceWindow: [] };
   const effect = { id, type: "sw25Effect", system: { linked: { walls: [...walls], regions: [...regions] } } };
   effect.update = async (data) => {
+    calls.inServiceWindow.push(isSw25EffectServiceWriteActive());
     calls.update.push(data);
     for (const [key, value] of Object.entries(data)) {
       const parts = key.split(".");
@@ -336,6 +340,53 @@ function makeEnv({ zone = "frontline", effects = new Map() } = {}) {
   assert.equal(bare.ok, true);
   assert.equal(bare.kind, "blast");
   console.log("8. Dispatch fallbacks: context scene without a token scene (destruction proves the flow); unresolvable point -> no query, one notice");
+}
+
+// ── 9. The linked cleanup is a service-owned DEC-36 write (Task 12F) ─────────
+
+{
+  // Default seam identity: the surviving effect's linked write runs inside the
+  // EffectService authorization window (a direct write is cancelled live by
+  // the DEC-36 write guard - the Task 12 F2 live finding).
+  const wallA = makeWall({ id: "wall-a", spell: "ice-wall", effectId: "effect-a", boundary: ["enemy-rearguard", "frontline"] });
+  const { scene } = makeScene({ walls: [wallA] });
+  const { effect: effectA, calls: effectACalls } = makeEffect("effect-a", ["Scene.scene-blast.Wall.wall-a"]);
+  const { env } = makeEnv({ zone: "frontline", effects: new Map([["effect-a", effectA]]) });
+
+  const { destroyed } = await sw25BlastBarriers(scene, { point: { x: 397, y: 550 }, env });
+
+  assert.deepEqual(destroyed, ["Scene.scene-blast.Wall.wall-a"]);
+  assert.equal(effectACalls.update.length, 1);
+  assert.deepEqual(effectACalls.inServiceWindow, [true],
+    "the linked cleanup ran inside the EffectService window (default seam = the service API)");
+  assert.deepEqual(effectA.system.linked.walls, []);
+  console.log("9. Default linked cleanup is the service-owned DEC-36 path (window open during the write, closed after)");
+}
+
+{
+  // The env.linkedWrite seam: the filter mutator's value flows through the
+  // injected seam (the destroyed UUID filtered out of the surviving effect's
+  // whole linked object).
+  const wallA = makeWall({ id: "wall-a", spell: "ice-wall", effectId: "effect-a", boundary: ["enemy-rearguard", "frontline"] });
+  const { scene } = makeScene({ walls: [wallA] });
+  const { effect: effectA } = makeEffect("effect-a", ["Scene.scene-blast.Wall.wall-a", "Scene.scene-blast.Wall.kept"]);
+  const routed = [];
+  const { env } = makeEnv({ zone: "frontline", effects: new Map([["effect-a", effectA]]) });
+  env.linkedWrite = async (effectDoc, mutator) => {
+    const next = mutator(effectDoc.system?.linked ?? null);
+    routed.push(next);
+    if (next !== undefined) effectDoc.system.linked = next;
+    return { linked: next ?? null, updated: next !== undefined };
+  };
+
+  await sw25BlastBarriers(scene, { point: { x: 397, y: 550 }, env });
+
+  // The whole-object convention (Task 5 d1): the sibling regions list rides
+  // along in the mutator's next value.
+  assert.deepEqual(routed, [{ walls: ["Scene.scene-blast.Wall.kept"], regions: [] }],
+    "the filtered next linked value flowed through the injected seam");
+  assert.deepEqual(effectA.system.linked.walls, ["Scene.scene-blast.Wall.kept"]);
+  console.log("10. env.linkedWrite seam: the cleanup routes through the injected seam with the filtered value");
 }
 
 console.log("zones-blast.test.mjs: OK - Blast the Wall (zone-membership selection, unflagged walls untouched, link cleaning, missing-effect tolerance, notice enumeration, uncalibrated scene, headless defaults, dispatch consumption) assertions passed.");

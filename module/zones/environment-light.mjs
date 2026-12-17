@@ -38,6 +38,7 @@
 
 import { sw25ZoneRects, sw25ZonesAdjacent } from "./zone-service.mjs";
 import { SW25_ZONE_IDS, sw25ZoneTemplateFor } from "./zone-templates.mjs";
+import { sw25WriteSw25EffectLinked } from "../effects/effect-service.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 
@@ -145,10 +146,15 @@ function lightRadiusPx(scene, union) {
  * @param {boolean} [options.withLight=true] Whether to also create the native
  *   AmbientLight at the point (the spec's cast-dialog checkbox keeps this
  *   exposed for the GM polish task).
- * @param {{notice?: (message: string) => void, zones?: object}} [options.env]
+ * @param {{notice?: (message: string) => void, zones?: object,
+ *   linkedWrite?: (effect: object, mutator: (currentLinked: object|null) =>
+ *     object|undefined) => Promise<unknown>}} [options.env]
  *   Injectable environment: `notice` receives the user-facing notices
  *   (default: ui.notifications.warn, headless no-op), `zones` is the
- *   game.sw25.zones-shaped query surface (default: a lazy read).
+ *   game.sw25.zones-shaped query surface (default: a lazy read) and
+ *   `linkedWrite` is the DEC-36 service-owned write path for system.linked
+ *   (default: the EffectService `sw25WriteSw25EffectLinked` API - the headless
+ *   suites inject a fake here).
  * @returns {Promise<{region: object|null, light: object|null, areas: string[]}>}
  *   The created region and light documents (null on the no-op paths and when
  *   `withLight` is false) and the lit zone ids in the fixed vocabulary order.
@@ -206,16 +212,19 @@ export async function sw25ApplyLightEnvironment(scene, { point, effectId, effect
     light = (Array.isArray(createdLights) ? createdLights : [])[0] ?? null;
   }
 
-  // (5) Link BOTH UUIDs into the owning effect (the whole linked object
-  // replaced, the Task 5 d1 convention; created when absent - the field
-  // defaults to null). The light UUID rides system.linked.regions (the
-  // linked array for non-wall scene documents) so the removal cleanup
-  // deletes it with the effect.
-  const linked = effect?.system?.linked ?? null;
-  const regions = Array.isArray(linked?.regions) ? [...linked.regions] : [];
-  regions.push(region.uuid);
-  if (light) regions.push(light.uuid);
-  await effect.update({ "system.linked": { ...linked, regions } });
+  // (5) Link BOTH UUIDs into the owning effect through the DEC-36
+  // SERVICE-OWNED write path (Task 12F - a direct effect.update would be
+  // cancelled by the write guard; the whole linked object replaced, the
+  // Task 5 d1 convention; created when absent - the field defaults to null).
+  // The light UUID rides system.linked.regions (the linked array for non-wall
+  // scene documents) so the removal cleanup deletes it with the effect.
+  const linkedWrite = typeof envBag.linkedWrite === "function" ? envBag.linkedWrite : sw25WriteSw25EffectLinked;
+  await linkedWrite(effect, (currentLinked) => {
+    const regions = Array.isArray(currentLinked?.regions) ? [...currentLinked.regions] : [];
+    regions.push(region.uuid);
+    if (light) regions.push(light.uuid);
+    return { ...(currentLinked ?? {}), regions };
+  });
 
   return { region, light, areas };
 }

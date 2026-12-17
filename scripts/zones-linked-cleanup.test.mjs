@@ -131,7 +131,9 @@ const {
 const {
   sw25DeleteLinkedDocuments,
   removeSw25Effect,
-  initializeEffectService
+  initializeEffectService,
+  sw25WriteSw25EffectLinked,
+  isSw25EffectServiceWriteActive
 } = await import("../module/effects/effect-service.mjs");
 
 const repair = await import("../module/effects/effect-repair.mjs");
@@ -387,6 +389,137 @@ const mockActors = [];
   assert.equal(actor.effects.length, 0);
   assert.equal(fromUuidSyncCalls, before, "no resolver traffic without linked data");
   console.log("  integration: removing an effect without linked data performs no cleanup");
+}
+
+// ── 5. sw25WriteSw25EffectLinked: the service-owned linked write path (12F) ──
+//
+// Task 12F (F2 live finding): the Phase 6 services' `system.linked`
+// bookkeeping writes are service-owned writes through the same module-private
+// authorization window as apply/remove/toggle/refresh (DEC-36) — any DIRECT
+// effect.update of an sw25Effect outside the window is cancelled live by the
+// write guard.
+
+/** Fake sw25Effect recording its update calls (dotted-path apply like a doc). */
+function makeLinkedWriteEffect(currentLinked) {
+  const calls = { update: [], inServiceWindow: [] };
+  const effect = {
+    id: "linked-write-effect",
+    type: "sw25Effect",
+    system: { linked: currentLinked ?? null }
+  };
+  effect.update = async (data) => {
+    calls.inServiceWindow.push(isSw25EffectServiceWriteActive());
+    calls.update.push(data);
+    for (const [key, value] of Object.entries(data)) {
+      const parts = key.split(".");
+      let target = effect;
+      for (const part of parts.slice(0, -1)) {
+        if (target[part] === null || target[part] === undefined) target[part] = {};
+        target = target[part];
+      }
+      target[parts[parts.length - 1]] = value;
+    }
+    return effect;
+  };
+  return { effect, calls };
+}
+
+{
+  // The default path: the mutator receives the CURRENT system.linked (null =
+  // the model initial), the write carries exactly { "system.linked": next },
+  // and the service window is open during the awaited write, closed after.
+  const { effect, calls } = makeLinkedWriteEffect(null);
+  const received = [];
+  const result = await sw25WriteSw25EffectLinked(effect, (currentLinked) => {
+    received.push(currentLinked);
+    const walls = Array.isArray(currentLinked?.walls) ? [...currentLinked.walls] : [];
+    walls.push("Scene.abc.Wall.pushed");
+    return { ...(currentLinked ?? {}), walls };
+  });
+  assert.deepEqual(received, [null], "the mutator receives the current linked (null = the model initial)");
+  assert.deepEqual(result, { linked: { walls: ["Scene.abc.Wall.pushed"] }, updated: true });
+  assert.deepEqual(calls.update, [{ "system.linked": { walls: ["Scene.abc.Wall.pushed"] } }]);
+  assert.deepEqual(calls.inServiceWindow, [true], "the write ran inside the EffectService authorization window");
+  assert.equal(isSw25EffectServiceWriteActive(), false, "the window closed when the write settled");
+  assert.deepEqual(effect.system.linked.walls, ["Scene.abc.Wall.pushed"]);
+  console.log("  linked write: mutator computes next from the current (null initial), one service-owned { system.linked } write inside the window");
+}
+
+{
+  // The whole-object replacement convention (Task 5 d1): sibling lists ride
+  // along — only the mutator's next value is written, wholesale.
+  const { effect, calls } = makeLinkedWriteEffect({ walls: ["Scene.abc.Wall.kept"], regions: ["Scene.abc.Region.kept"] });
+  const result = await sw25WriteSw25EffectLinked(effect, (currentLinked) => ({
+    ...currentLinked,
+    walls: [...currentLinked.walls, "Scene.abc.Wall.another"]
+  }));
+  assert.deepEqual(result, {
+    linked: { walls: ["Scene.abc.Wall.kept", "Scene.abc.Wall.another"], regions: ["Scene.abc.Region.kept"] },
+    updated: true
+  });
+  assert.deepEqual(calls.update[0]["system.linked"].regions, ["Scene.abc.Region.kept"]);
+  console.log("  whole-object convention: the mutator's next value replaces system.linked wholesale, sibling lists preserved");
+}
+
+{
+  // Returning undefined = nothing to write (the blast stale-link tolerance):
+  // no update call, the current linked reported, updated false.
+  const { effect, calls } = makeLinkedWriteEffect({ walls: ["Scene.abc.Wall.other"], regions: [] });
+  const result = await sw25WriteSw25EffectLinked(effect, (currentLinked) => {
+    const filtered = currentLinked.walls.filter((uuid) => uuid !== "Scene.abc.Wall.gone");
+    return filtered.length === currentLinked.walls.length ? undefined : { ...currentLinked, walls: filtered };
+  });
+  assert.deepEqual(result, { linked: { walls: ["Scene.abc.Wall.other"], regions: [] }, updated: false });
+  assert.equal(calls.update.length, 0, "no write when the mutator returns undefined");
+  console.log("  no-change: a mutator returning undefined writes nothing and reports the current linked");
+}
+
+{
+  // A non-sw25Effect document is never written (no throw, no mutator call).
+  const foreign = {
+    id: "foreign",
+    type: "condition",
+    system: { linked: { walls: [] } },
+    update: async () => { throw new Error("a non-sw25Effect document must never be written"); }
+  };
+  let mutatorCalled = false;
+  const result = await sw25WriteSw25EffectLinked(foreign, () => { mutatorCalled = true; return {}; });
+  assert.deepEqual(result, { linked: null, updated: false });
+  assert.equal(mutatorCalled, false, "the mutator is not consulted for non-sw25Effect documents");
+  console.log("  guard: a non-sw25Effect document returns { linked: null, updated: false } without writing");
+}
+
+{
+  // A throwing mutator is the caller's bug (throw-before-mutation taxonomy):
+  // it propagates, nothing is written, and the window still closes (finally).
+  const { effect, calls } = makeLinkedWriteEffect(null);
+  await assert.rejects(
+    () => sw25WriteSw25EffectLinked(effect, () => { throw new Error("caller bug"); }),
+    /caller bug/
+  );
+  assert.equal(calls.update.length, 0, "no write happened before the mutator failure");
+  assert.equal(isSw25EffectServiceWriteActive(), false, "the window closes even on a mutator failure");
+  console.log("  throw-before-mutation: a mutator failure propagates, writes nothing, window closed");
+}
+
+{
+  // The env.write seam (the established env pattern): the injected executor
+  // replaces effect.update and runs INSIDE the service window.
+  const bareEffect = {
+    id: "seam-effect",
+    type: "sw25Effect",
+    system: { linked: null },
+    update: async () => { throw new Error("effect.update must not run when env.write is injected"); }
+  };
+  const written = [];
+  const result = await sw25WriteSw25EffectLinked(
+    bareEffect,
+    () => ({ walls: ["Scene.abc.Wall.via-seam"] }),
+    { write: async (data) => { written.push({ data, inWindow: isSw25EffectServiceWriteActive() }); } }
+  );
+  assert.deepEqual(written, [{ data: { "system.linked": { walls: ["Scene.abc.Wall.via-seam"] } }, inWindow: true }]);
+  assert.equal(result.updated, true);
+  console.log("  env.write seam: the injected executor runs inside the service window instead of effect.update");
 }
 
 console.log("zones-linked-cleanup.test.mjs: all linked-schema + cleanup assertions passed.");
