@@ -1307,21 +1307,29 @@ function findSw25Effect(actor, effectId) {
 }
 
 /**
- * Delete the scene documents linked to a removed effect (Phase 6 zones/
- * barriers): barrier walls and environment regions the effect created
- * (`system.linked.walls` / `system.linked.regions`, full document UUIDs) die
- * with their owner. Every stored UUID is resolved with the env-injectable
- * `fromUuid` resolver (default `foundry.utils.fromUuidSync`, official v14
- * API) and each resolved document is deleted; every miss — a document
- * already deleted by hand, an unresolvable UUID, a failed deletion — is
- * COLLECTED, never thrown and never silently skipped: the result reports
- * both arrays. A missing/absent `linked` field is a strict no-op that never
- * consults the resolver.
+ * The `system.linked` keys owned by the effect lifecycle, in cleanup order:
+ * Phase 6 scene structures (walls, regions) plus the Phase 7 summon
+ * documents (tokens, actors). Exported for the Phase 7 entity flows.
+ * @type {string[]}
+ */
+export const SW25_LINKED_KEYS = Object.freeze(["walls", "regions", "tokens", "actors"]);
+
+/**
+ * Delete the linked documents owned by a removed effect (Phase 6 zones/
+ * barriers + Phase 7 summons): barrier walls, environment regions, summon
+ * Tokens and summon world Actors (`system.linked.walls` / `.regions` /
+ * `.tokens` / `.actors`, full document UUIDs) die with their owner. Every
+ * stored UUID is resolved with the env-injectable `fromUuid` resolver
+ * (default `foundry.utils.fromUuidSync`, official v14 API) and each resolved
+ * document is deleted; every miss - a document already deleted by hand, an
+ * unresolvable UUID, a failed deletion - is COLLECTED, never thrown and
+ * never silently skipped: the result reports both arrays. A missing/absent
+ * `linked` field is a strict no-op that never consults the resolver.
  *
  * Called from `removeSw25Effect` AFTER the effect document deletion
  * succeeded (the DEC-36 single authorized delete choke point: manual GM
  * removal, the combat-end purge and duration expiry all flow through it).
- * Exported for the Phase 6 zone flows and their tests.
+ * Exported for the Phase 6/7 entity flows and their tests.
  *
  * @param {object} effect - The removed effect document; its in-memory
  *   `system.linked` value is the cleanup contract.
@@ -1337,7 +1345,7 @@ export async function sw25DeleteLinkedDocuments(effect, env = {}) {
   const linked = effect?.system?.linked;
   if (!linked || typeof linked !== "object") return result;
   const uuids = [];
-  for (const key of ["walls", "regions"]) {
+  for (const key of SW25_LINKED_KEYS) {
     const list = linked[key];
     if (Array.isArray(list)) uuids.push(...list);
   }

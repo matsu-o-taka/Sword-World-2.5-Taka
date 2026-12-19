@@ -609,6 +609,15 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
         // Region and AmbientLight document UUIDs the effect created and owns.
         regions: new fields.ArrayField(new fields.StringField(), {
           required: false, nullable: true, initial: null
+        }),
+        // Summon Token document UUIDs the effect created and owns (Phase 7).
+        tokens: new fields.ArrayField(new fields.StringField(), {
+          required: false, nullable: true, initial: null
+        }),
+        // Summon world Actor document UUIDs the effect created and owns
+        // (Phase 7). World UUIDs (`Actor.z`), never compendium references.
+        actors: new fields.ArrayField(new fields.StringField(), {
+          required: false, nullable: true, initial: null
         })
       }, { required: false, nullable: true, initial: null })
     };
