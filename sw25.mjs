@@ -28,6 +28,7 @@ import { SW25EffectModel } from "./module/effects/effect-model.mjs";
 import { initializeEffectService, registerSw25StackingResolver } from "./module/effects/effect-service.mjs";
 import { handleSw25CombatStart } from "./module/effects/combat-duration-prompt.mjs";
 import { initializeEffectRelay } from "./module/effects/effect-relay.mjs";
+import { initializeEntityRelay } from "./module/entities/entity-relay.mjs";
 import { initializeSw25ConfiguredEffects } from "./module/effects/configured-effect.mjs";
 import { resolveSw25Stacking } from "./module/effects/stacking-resolver.mjs";
 import { installSw25EffectiveValues } from "./module/effects/effective-values.mjs";
@@ -275,7 +276,12 @@ Hooks.once("ready", initializeMonsterKnowledgeRelay);
 // separation required by DEC-36); they register on the same shared socket
 // channel but dispatch by their own `effect-*` actions.
 Hooks.once("ready", initializeEffectService);
-Hooks.once("ready", initializeEffectRelay);
+Hooks.once("ready", () => {
+  initializeEffectRelay();
+  // Phase 7 entities (T6): player->GM transport for entity operations
+  // (summon creation) over the same shared system socket.
+  initializeEntityRelay();
+});
 // Phase 3: combat entry brings the participants' unified NON-COMBAT time
 // counters (minutes/hours/days) into combat tracking. The window asks whether
 // each pre-existing effect is still active (never a silent assumption) and
