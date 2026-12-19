@@ -41,6 +41,7 @@ import { registerSw25MovementRestrictions } from "./module/effects/movement-rest
 import { sw25RegisterBarrierCrossing } from "./module/zones/barrier-crossing.mjs";
 import { sw25ZoneContextMenuEntry, sw25RegisterZoneApi } from "./module/zones/zone-ui.mjs";
 import { sw25RegisterEntityApi, sw25TempleContextMenuEntry } from "./module/entities/entity-ui.mjs";
+import { sw25RegisterEntityLifecycleHooks } from "./module/entities/entity-lifecycle-hooks.mjs";
 
 
 Hooks.once("init", () => {
@@ -247,6 +248,7 @@ Hooks.once("init", () => {
   // temple-point reader (Escape's destination) and the summon-owners query.
   // The write tool is the GM scene-directory entry registered on ready below.
   sw25RegisterEntityApi();
+  sw25RegisterEntityLifecycleHooks();
 });
 
 Hooks.on("preCreateActor", actor => {

@@ -111,6 +111,8 @@ import { sw25ActorRestrictions } from "../effects/restrictions.mjs";
 import { sw25MaybeOverrideForGM, sw25ReportRestrictionBlock } from "../effects/restriction-notices.mjs";
 import { sw25BarrierCastForSpell, sw25DispatchBarrierCast } from "../zones/barrier-cast-applications.mjs";
 import { sw25ZoneCastNotice } from "../zones/zone-notices.mjs";
+import { sw25DeclareSummonFairy, sw25DispatchSummonFairy, sw25SummonFairyCastForSpell } from "../entities/summon-fairy.mjs";
+import { sw25DispatchEscapeCast, sw25EscapeCastForSpell, sw25EscapePreCastAdvisory } from "../entities/escape-teleport.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 
@@ -593,6 +595,15 @@ async function declareSingleTarget({ actor, spell, dialogs }) {
   const chosen = await selectSingleTarget({ spell, candidates: selected });
   if (!chosen) return { cancelled: true };
   return { targets: [chosen] };
+}
+
+async function declareSummonFairyStep({ spell, dialogs = {} } = {}) {
+  if (!sw25SummonFairyCastForSpell(spell?.name)) return null;
+  return sw25DeclareSummonFairy({
+    spell,
+    dialogs: { selectFairy: dialogs?.selectFairy },
+    env: dialogs?.entityEnv ?? {}
+  });
 }
 
 /**
@@ -1591,7 +1602,7 @@ export async function resolveCastImmediateComponents({ spell, targetResults }) {
  *   descriptors for the cast card (Instant/X only); undefined for
  *   non-Instant/X spells or an invalid SV.
  */
-export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {}, castingClass = null }) {
+export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {}, castingClass = null, entityEnv = {}, summonDeclaration = null }) {
   // The caster's active token (TokenDocument form), resolved ONCE for both
   // consumers (Task 12G hoist — no duplicated drift): the barrier dispatch's
   // zone suggestion below, and the zone cast notice's caster position in the
@@ -1623,6 +1634,30 @@ export async function createCastEffects({ spell, caster, targetResults, successV
       successValue,
       successValueSource
     });
+    return undefined;
+  }
+  if (sw25EscapeCastForSpell(spell?.name)) {
+    await noticeEscapeTargets({ spell, casterToken, targetResults });
+    await sw25DispatchEscapeCast({
+      actor: caster,
+      spell,
+      targetResults,
+      scene: casterToken?.scene ?? casterToken?.parent ?? null,
+      casterToken
+    }, entityEnv);
+    return undefined;
+  }
+  if (sw25SummonFairyCastForSpell(spell?.name)) {
+    await sw25DispatchSummonFairy({
+      actor: caster,
+      spell,
+      scene: casterToken?.scene ?? casterToken?.parent ?? null,
+      casterToken,
+      successValue,
+      successValueSource,
+      castId: newCastId(),
+      summonDeclaration
+    }, entityEnv);
     return undefined;
   }
   if (!hasCastPersistentComponent(spell)) return;
@@ -1700,6 +1735,22 @@ export async function createCastEffects({ spell, caster, targetResults, successV
     });
   }
   return isInstantXSpell(spell) ? immediateComponents : undefined;
+}
+
+async function noticeEscapeTargets({ spell, casterToken, targetResults = [] } = {}) {
+  const noticedTargets = new Set();
+  for (const result of targetResults ?? []) {
+    const target = result?.target;
+    if (!target) continue;
+    const targetKey = target.uuid ?? target.id ?? target;
+    if (noticedTargets.has(targetKey)) continue;
+    noticedTargets.add(targetKey);
+    await sw25ZoneCastNotice({
+      spell,
+      casterToken,
+      targetToken: target.getActiveTokens?.(false, true)?.[0] ?? null
+    });
+  }
 }
 
 // ── Shared cast preparation (validation BEFORE any MP cost) ────────────────
@@ -2201,6 +2252,9 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
   // resolve onto the caster, ignoring any token selection.
   const singleTargetDeclaration = await declareSingleTarget({ actor, spell, dialogs });
   if (singleTargetDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
+  const summonDeclaration = await declareSummonFairyStep({ actor, spell, dialogs });
+  if (summonDeclaration?.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
+  await sw25EscapePreCastAdvisory({ actor, spell }, dialogs?.entityEnv ?? {});
 
   // (3) MP deduction happens immediately BEFORE the roll; a fizzle below
   // never refunds it.
@@ -2260,7 +2314,9 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
     targetResults,
     successValue: check.successValue,
     successValueSource: check.automaticSuccess ? "automatic" : "check",
-    dialogs
+    dialogs,
+    entityEnv: dialogs?.entityEnv ?? {},
+    summonDeclaration
   });
 
   // (8) The cast card (with the check, the resistance results and the damage
@@ -2361,6 +2417,9 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
   // order and reports the already-spent cost.
   const singleTargetDeclaration = await declareSingleTarget({ actor, spell, dialogs });
   if (singleTargetDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
+  const summonDeclaration = await declareSummonFairyStep({ actor, spell, dialogs });
+  if (summonDeclaration?.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
+  await sw25EscapePreCastAdvisory({ actor, spell }, dialogs?.entityEnv ?? {});
   if (applyCost) await deductCastMP(actor, prepared.cost, spell);
   // Phase 4 (ruling 7): a Minor Action (⏩) IS a turn action — the marker is
   // set too. Combat Preparation (△) happens before the rounds and never
@@ -2387,7 +2446,17 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
       targets,
       dialogs
     });
-  const immediateComponents = await createCastEffects({ spell, caster: actor, castingClass: prepared.castingClass, targetResults, successValue, successValueSource: "none", dialogs });
+  const immediateComponents = await createCastEffects({
+    spell,
+    caster: actor,
+    castingClass: prepared.castingClass,
+    targetResults,
+    successValue,
+    successValueSource: "none",
+    dialogs,
+    entityEnv: dialogs?.entityEnv ?? {},
+    summonDeclaration
+  });
   await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: prepared.cost, modality, check: null, targetResults, immediateComponents });
   await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults });
   return { cast: true, successValue, targetResults, mpSpent: prepared.cost };
