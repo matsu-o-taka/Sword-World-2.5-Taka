@@ -39,6 +39,7 @@ import { initializeTokenVisualOverride } from "./module/effects/token-visual-ove
 import { registerSw25MovementRestrictions } from "./module/effects/movement-restrictions.mjs";
 import { sw25RegisterBarrierCrossing } from "./module/zones/barrier-crossing.mjs";
 import { sw25ZoneContextMenuEntry, sw25RegisterZoneApi } from "./module/zones/zone-ui.mjs";
+import { sw25RegisterEntityApi, sw25TempleContextMenuEntry } from "./module/entities/entity-ui.mjs";
 
 
 Hooks.once("init", () => {
@@ -236,10 +237,15 @@ Hooks.once("init", () => {
   // lazily inside the query service, so registration carries no dependency.
   registerSw25MovementRestrictions();
 
-  // Phase 6 zones (T3): the game.sw25.zones namespace — the GM apply tool's
+  // Phase 6 zones (T3): the game.sw25.zones namespace - the GM apply tool's
   // sw25ApplyZoneTemplate plus the scene-level query surface for macros and
   // the spell machinery (membership is template-gated; see zone-ui.mjs).
   sw25RegisterZoneApi();
+
+  // Phase 7 entities (T4): the game.sw25.entities namespace - the scene
+  // temple-point reader (Escape's destination) and the summon-owners query.
+  // The write tool is the GM scene-directory entry registered on ready below.
+  sw25RegisterEntityApi();
 });
 
 Hooks.on("preCreateActor", actor => {
@@ -346,6 +352,9 @@ Hooks.on("renderActorDirectory", (_application, html) => {
 Hooks.once("ready", () => {
   Hooks.on("getSceneContextOptions", (_sceneDirectory, menuItems) => {
     menuItems.push(sw25ZoneContextMenuEntry());
+    // Phase 7 entities (T4): GM-only "Set SW25 temple point" - Escape's
+    // per-scene destination flag (CR III p. 140).
+    menuItems.push(sw25TempleContextMenuEntry());
   });
 });
 
