@@ -6,7 +6,7 @@ This is a fork of [Sword-World-2.5-Foundry](https://github.com/DaedaIus/Sword-Wo
 
 A note from me: I am not a programmer. I am building and maintaining this fork as a hobby, with the help of AI, purely as a fan of Sword World 2.5. I test everything as I go hoping it works, but expect rough edges.
 
-![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.26.0%2B-blue)
+![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.27.0%2B-blue)
 
 ## Features at a glance
 
@@ -20,6 +20,14 @@ A note from me: I am not a programmer. I am building and maintaining this fork a
 - **Skill checks** — reorganized catalogue with per-check class lists and automatic highest-level selection.
 - **Spell drag & drop** — spells dropped on a character go straight to the viewed class page or open a wizard-type picker.
 - **Standard combat maps** — Combat A, Combat B and Coliseum scenes auto-created in a Simplified Combat Battlefields folder.
+
+## v0.27.0 - Summon Fairy, Escape & entity lifecycle (Phase 7)
+
+- **Summon Fairy** — discovers compatible local level-3 fairy Actors, lets the caster choose one, imports it as an owned linked Token, applies the three-round summon effect, joins the caster's initiative side, and rolls back safely on failure.
+- **Escape** — declares targets before paying MP, resolves resistance and teleports successful targets to the scene's GM-managed temple point with v14-safe TokenDocument updates.
+- **Entity lifecycle** — linked summon Actors and Tokens are cleaned when the effect ends; deleting a linked summon document voids the owning effect and cleans the remaining representation.
+- **Authority and resilience** — GM-authoritative entity relay, ownership preservation, linked-document bookkeeping, cancellation-safe cast flow, and tolerant cleanup paths.
+- **Automated and live coverage** — new Summon Fairy, Escape, relay, side-initiative and lifecycle suites; verified live in Foundry world `kkk`, including creation, cleanup and inverse token-deletion lifecycle.
 
 ## v0.26.0 - Local compendia resolver & Summon Fairy exemplar (Phase 7 foundation)
 
