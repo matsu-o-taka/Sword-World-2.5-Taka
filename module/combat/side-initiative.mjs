@@ -80,13 +80,52 @@ export const sideTransition = (startingSide, completedSide) => ({
 const activeCombat = () => game.combat;
 const stateFor = combat => combat?.getFlag(FLAG_SCOPE, FLAG_KEY) || null;
 // T5.1 (DEC-51): per-combatant INDIVIDUAL turn state, persisted inside the
-// SAME side-state flag — `turnStates` (combatant id -> "started"|"ended")
+// SAME side-state flag - `turnStates` (combatant id -> "started"|"ended")
 // and `turnOrder` (combatant ids in the order their individual turns began,
 // the real chosen actuation order). The reader tolerates states persisted
 // before T5.1 (fields absent); it never mutates them.
 const turnStatesOf = state => (state?.turnStates && typeof state.turnStates === "object" ? state.turnStates : {});
-const characterCombatants = combat => [...(combat?.combatants || [])].filter(combatant => combatant.actor?.type === "character" && !combatant.defeated);
-const monsterCombatants = combat => [...(combat?.combatants || [])].filter(combatant => combatant.actor?.type === "monster" && !combatant.defeated);
+
+/**
+ * Resolve the Side Initiative side of one combatant (Phase 7 Task 8): a
+ * summon's `flags["sw25-taka"].summonSide` override wins ("players" or
+ * "monsters" - the summon fights on the CASTER's side), else the actor type
+ * decides (character -> "players", monster -> "monsters", anything else ->
+ * null, exactly the pre-Phase 7 behavior). The automatic fixed-initiative
+ * createCombatant hook keeps its own `actor.type === "monster"` condition -
+ * the initiative NUMBER is irrelevant to side membership.
+ *
+ * @param {object|null} combatant
+ * @returns {"players"|"monsters"|null}
+ */
+export function sw25CombatantSide(combatant) {
+  const override = combatant?.flags?.[FLAG_SCOPE]?.summonSide;
+  if (override === "players" || override === "monsters") return override;
+  const type = combatant?.actor?.type;
+  if (type === "character") return "players";
+  if (type === "monster") return "monsters";
+  return null;
+}
+
+/**
+ * The two side buckets of a combat, side-resolved (never actor-type-resolved)
+ * and never including defeated combatants. The `characterCombatants` /
+ * `monsterCombatants` helpers are thin views over this, so a player-side
+ * summon counts on its caster's side everywhere the helpers are read.
+ *
+ * @param {object|null} combat
+ * @returns {{players: object[], monsters: object[]}}
+ */
+export function sw25SideCombatants(combat) {
+  const list = [...(combat?.combatants || [])];
+  return {
+    players: list.filter(combatant => sw25CombatantSide(combatant) === "players" && !combatant.defeated),
+    monsters: list.filter(combatant => sw25CombatantSide(combatant) === "monsters" && !combatant.defeated)
+  };
+}
+
+const characterCombatants = combat => sw25SideCombatants(combat).players;
+const monsterCombatants = combat => sw25SideCombatants(combat).monsters;
 const hasInitiative = combatant => combatant.initiative !== null && combatant.initiative !== undefined && Number.isFinite(Number(combatant.initiative));
 // Automatic monster initiative assignments still in flight (combatant id ->
 // Promise). activateSideTurnsFromTracker awaits these before snapshotting so

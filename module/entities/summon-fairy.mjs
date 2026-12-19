@@ -47,6 +47,12 @@ export const SW25_SUMMON_FAIRY = Object.freeze({
   restrictionNote: "Summon Fairy — the caster may not cast any Fairy Magic (CR II p. 161)"
 });
 
+/** Combatant flag carrying the summon's Side Initiative side (Task 8). */
+export const SW25_SUMMON_SIDE_FLAG = "summonSide";
+
+/** Combatant flag carrying the owning summon effect's id (Task 8 cleanup). */
+export const SW25_SUMMON_EFFECT_FLAG = "summonEffectId";
+
 /** Normalized creature classifications accepted for this exemplar (exact token match). */
 export const SW25_SUMMON_FAIRY_CLASSIFICATIONS = Object.freeze(["fairy", "fairies"]);
 
@@ -584,6 +590,18 @@ export async function sw25ExecuteSummonFairy(request, { requesterId = null, noti
     actors: [...(Array.isArray(current?.actors) ? current.actors : []), created.actor.uuid]
   }));
 
+  // Side Initiative join (Task 8): the summon fights on the caster's side.
+  // A combatant failure never rolls back the summon - warn only (the summon
+  // itself is already in place; the side join is bookkeeping).
+  try {
+    await sw25CreateSummonCombatant(
+      { actor: created.actor, token: created.token, caster, scene, effectId: effect.id },
+      scope
+    );
+  } catch (error) {
+    warn(scope, `Summon Fairy: the summon could not join the caster's side (${error?.message ?? error}).`);
+  }
+
   return {
     ok: true,
     effectId: applied.effectId,
@@ -598,6 +616,61 @@ export async function sw25ExecuteSummonFairy(request, { requesterId = null, noti
 // Module-load registration: the relay's "summon-fairy" operation executes
 // through this service (idempotent - the registry is a Map assignment).
 registerSw25EntityOperationHandler("summon-fairy", sw25ExecuteSummonFairy);
+
+/**
+ * The Side Initiative side a summon belongs to: the CASTER's side (a
+ * character caster -> "players", anything else -> "monsters"; CR II p. 161
+ * "the summoned fairy acts on the caster's command" - automated as side
+ * membership, human decision 2026-12-19).
+ * @param {object|null} caster
+ * @returns {"players"|"monsters"}
+ */
+export function sw25SummonSideForCaster(caster) {
+  return caster?.type === "character" ? "players" : "monsters";
+}
+
+/**
+ * Join the summon to the caster's side: one Combatant embedded in the active
+ * combat, flagged with the summon side (read by `sw25CombatantSide`) and the
+ * owning effect id (read by the Task 8 combatant cleanup). Initiative numbers
+ * are irrelevant; the monster fixed-initiative hook keeps its own condition.
+ * Tolerant: no combat, a failed or empty creation resolve null with one
+ * notice - never a throw, never a summon rollback (the summon itself is
+ * already in place; the side join is advisory bookkeeping).
+ *
+ * @param {{actor: object, token: object, caster: object|null, scene?: object|null,
+ *   effectId: string}} request
+ * @param {object} [env] { combat?, createCombatant?, notice? }
+ * @returns {Promise<object|null>} The created Combatant, or null.
+ */
+export async function sw25CreateSummonCombatant({ actor, token, caster, scene = null, effectId } = {}, env = {}) {
+  const combat = env?.combat ?? globalThis.game?.combat ?? null;
+  if (!combat || typeof combat.createEmbeddedDocuments !== "function") return null;
+  const payload = [{
+    actorId: actor?.id ?? null,
+    tokenId: token?.id ?? null,
+    sceneId: scene?.id ?? token?.parent?.id ?? null,
+    flags: {
+      "sw25-taka": {
+        [SW25_SUMMON_SIDE_FLAG]: sw25SummonSideForCaster(caster),
+        [SW25_SUMMON_EFFECT_FLAG]: effectId ?? null
+      }
+    }
+  }];
+  const create = typeof env?.createCombatant === "function"
+    ? (target, docs) => env.createCombatant(target, docs)
+    : (target, docs) => target.createEmbeddedDocuments("Combatant", docs);
+  try {
+    const created = await create(combat, payload);
+    const combatant = Array.isArray(created) ? created[0] : created?.contents?.[0] ?? null;
+    if (combatant) return combatant;
+  } catch (error) {
+    warn(env, `Summon Fairy: the summon could not join the caster's side (${error?.message ?? error}).`);
+    return null;
+  }
+  warn(env, "Summon Fairy: the summon could not join the caster's side (no combatant was created).");
+  return null;
+}
 
 /**
  * The cast-flow entry (Task 9 wiring): requires the pre-cost declaration,

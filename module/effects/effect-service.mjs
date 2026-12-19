@@ -1371,6 +1371,32 @@ export async function sw25DeleteLinkedDocuments(effect, env = {}) {
       result.missing.push(uuid);
     }
   }
+
+  // Summon-lifecycle cleanup (Phase 7 Task 8) riding the same single
+  // authorized choke point: when the removed effect owned summoned
+  // Combatants (flags["sw25-taka"].summonEffectId === effect.id), they die
+  // with it in every open combat - tolerant, never thrown, shape unchanged.
+  const ownedSummons = (Array.isArray(linked.tokens) && linked.tokens.length > 0)
+    || (Array.isArray(linked.actors) && linked.actors.length > 0);
+  if (ownedSummons && effect?.id) {
+    const combats = env?.combats ?? game?.combats ?? [];
+    const combatList = Array.isArray(combats)
+      ? combats
+      : (typeof combats?.contents === "object" && combats.contents !== null ? combats.contents : []);
+    for (const combat of combatList) {
+      const combatants = Array.isArray(combat?.combatants) ? combat.combatants : [];
+      const flaggedIds = combatants
+        .filter(combatant => combatant?.flags?.["sw25-taka"]?.summonEffectId === effect.id)
+        .map(combatant => combatant.id)
+        .filter(id => typeof id === "string" && id !== "");
+      if (flaggedIds.length === 0) continue;
+      try {
+        await combat.deleteEmbeddedDocuments("Combatant", flaggedIds);
+      } catch (error) {
+        console.warn(`[SW25 EffectService] summon combatant cleanup failed for effect ${effect.id}`, error);
+      }
+    }
+  }
   return result;
 }
 
