@@ -188,8 +188,8 @@ export { getSpellDuration } from "./spell-data.mjs";
  * Instant/X.
  *
  * Read through the centralized duration-data reader (Phase 2): the
- * structured `system.durationData` reading recognizes every compendium
- * spelling of the slash, including the 23 compendium expressions written
+ * structured `system.durationData` reading recognizes every audited-corpus
+ * spelling of the slash, including the 23 corpus expressions written
  * with a space before it ("Instant / 10 seconds"), which the previous
  * raw-text regex (`/^instant\//`) silently missed.
  * @param {object} spell - Spell Item document.
@@ -357,7 +357,7 @@ function persistentOutOfCombatFallback(persistent) {
  * the spell level.
  *
  * Parsing rules of the shared name parser (validated against all 656
- * compendium spells: 22 ranked names parse correctly, 0 false positives):
+ * audited-corpus spells: 22 ranked names parse correctly, 0 false positives):
  *   - A trailing attached full-width numeral (Ⅰ..Ⅹ) is a rank.
  *   - A trailing SPACE-SEPARATED ASCII Roman numeral in UPPERCASE
  *     (case-sensitive: "Mana Max" never matches) is a rank.

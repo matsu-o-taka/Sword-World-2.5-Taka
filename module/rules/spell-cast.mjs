@@ -95,7 +95,7 @@ import { sw25ConditionApplicationsForSpell } from "./condition-applications.mjs"
 import { sw25SpellRestrictionFor } from "./restriction-applications.mjs";
 import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger } from "./spell-riders.mjs";
 import { transferHpButton } from "./spell-healing.mjs";
-import { canonicalSpellName, getSpellDurationData, getSpellResistance, spellDamageNature as spellDataNature } from "./spell-data.mjs";
+import { canonicalSpellName, getSpellDurationData, getSpellResistance, spellDamageNature as spellDataNature, spellSchoolTag } from "./spell-data.mjs";
 import { SKILL_DEFINITIONS } from "./skill-definitions.mjs";
 import {
   automaticFailureButton,
@@ -1798,7 +1798,8 @@ export function prepareSpellCast({ actor, spell, bypassRestriction = false } = {
   // `enforceActionRestrictions` OFF every facet is null and no cast is ever
   // restriction-blocked.
   if (!bypassRestriction) {
-    const restriction = sw25ActorRestrictions(actor).spellcast;
+    const spellTag = spellSchoolTag(spell, castingClass);
+    const restriction = sw25ActorRestrictions(actor, { spellTag }).spellcast;
     if (restriction) {
       return {
         blocked: true,

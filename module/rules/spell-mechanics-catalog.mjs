@@ -9,16 +9,19 @@
 //     (id, name, human-readable params, structured paramKeys, ruleRefs),
 //     the reviewState vocabulary, the provisional families, and the closed
 //     sw25Effect effectType vocabulary.
-//   - module/data/spell-mechanics-bindings.json — one entry per compendium
-//     spell, keyed by the SAME canonical key the cast flow uses
+//   - module/data/spell-mechanics-bindings.json — one entry per project spell,
+//     keyed by the SAME canonical key the cast flow uses
 //     (canonicalSpellName, markers ⏩/△ stripped), with a sourceUrl fallback.
+//     Identity is key/name/sourceUrl; bindings carry no compendium UUIDs and
+//     do not require any external content package at runtime.
 //
 // Provenance discipline (plan, Global Constraints): every binding carries a
 // reviewState — "auto" (heuristic classification only), "reviewed" (manual
 // read of the spell text), "rule-validated" (checked against the source PDF,
 // citation required). All generated bindings start as "auto"; M10/M29 are
-// additionally provisional and must never drive behavior until the review
-// ledger (reports/sw25-taka/2026-11-28-spell-mechanics-review-ledger.json) promotes them.
+// additionally provisional and must never drive behavior until the historical
+// review ledger in reports/sw25-taka/ promotes them (history only; never read
+// at runtime or by tests).
 // Integrity is enforced by scripts/spell-mechanics-catalog.test.mjs, which
 // must never report an "auto" binding as mechanically verified.
 // ---------------------------------------------------------------------------

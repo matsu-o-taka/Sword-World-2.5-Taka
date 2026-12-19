@@ -640,14 +640,15 @@ record("hasCastPersistentComponent = Instant/X OR (persistent duration AND regis
     assert.equal(anchor.reviewState, "rule-validated", "the anchor is the reviewed Phase 2 transition");
     assert.deepEqual(anchor.params.changes, [], "the anchor is duration-only: no attribute changes");
   }
-  assert.equal(abyssBindings.uuid, "Compendium.sw25-library.spells.Item.zFTPRFEUh8tih4hO");
+  // Identity is key/name/sourceUrl; no compendium UUID is stored on bindings.
+  assert.equal(Object.hasOwn(abyssBindings, "uuid"), false, "Abyss Corridor binding carries no compendium UUID");
   assert.equal(abyssBindings.sourceUrl, "https://sw25.wikidot.com/spell:abyss-corridor");
   const hardLockBindings = bindingsForSpell("Hard Lock");
   assert.deepEqual(hardLockBindings.mechanics, [],
     "Hard Lock bindings: empty mechanics = no mechanical automation (M13 dispel / M27 lock removed)");
-  assert.equal(hardLockBindings.uuid, "Compendium.sw25-library.spells.Item.QIYPYA26whbLKmgH",
-    "identity preserved → compendium description/params untouched");
-  assert.equal(hardLockBindings.sourceUrl, "https://sw25.wikidot.com/spell:hard-lock");
+  assert.equal(Object.hasOwn(hardLockBindings, "uuid"), false, "Hard Lock binding carries no compendium UUID");
+  assert.equal(hardLockBindings.sourceUrl, "https://sw25.wikidot.com/spell:hard-lock",
+    "stable sourceUrl identity preserved (spell description/params untouched)");
   assert.ok(typeof hardLockBindings.note === "string" && hardLockBindings.note.includes("no mechanical automation"),
     "the reclassification is recorded as a spell-level note");
   record("Abyss Corridor = duration-only reminder (60 rounds in combat / 10 min manual, changes []); Hard Lock = no automation (empty bindings, no marker)");

@@ -225,7 +225,7 @@ const record = label => console.log(`  ${label}`);
 
 // ── Fixtures ───────────────────────────────────────────────────────────────
 
-// Real compendium metadata shapes (sw25-library spells pack). The fixtures
+// Representative spell Item metadata shapes for the system's spell schema. The fixtures
 // pass through the SHARED `normalizeSpellData` — the same migration logic
 // the actor-sheet drop handler and the test-world migration use — so the
 // spells carry the current schema's structured fields.

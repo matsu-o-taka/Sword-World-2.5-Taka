@@ -6,7 +6,7 @@ This is a fork of [Sword-World-2.5-Foundry](https://github.com/DaedaIus/Sword-Wo
 
 A note from me: I am not a programmer. I am building and maintaining this fork as a hobby, with the help of AI, purely as a fan of Sword World 2.5. I test everything as I go hoping it works, but expect rough edges.
 
-![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.25.0%2B-blue)
+![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.26.0%2B-blue)
 
 ## Features at a glance
 
@@ -20,6 +20,14 @@ A note from me: I am not a programmer. I am building and maintaining this fork a
 - **Skill checks** — reorganized catalogue with per-check class lists and automatic highest-level selection.
 - **Spell drag & drop** — spells dropped on a character go straight to the viewed class page or open a wizard-type picker.
 - **Standard combat maps** — Combat A, Combat B and Coliseum scenes auto-created in a Simplified Combat Battlefields folder.
+
+## v0.26.0 - Local compendia resolver & Summon Fairy exemplar (Phase 7 foundation)
+
+- **Content independence** - the system no longer references any external content package anywhere in data, runtime code, tests or docs: spell-mechanics bindings regenerate as schema v2 keyed by canonical name + `sourceUrl` (zero compendium UUIDs), and a permanent static guard test (`no-external-compendium-dependency`) fails the build if a rigid external package/pack/UUID reference reappears (227 files scanned). The system still ships no packs.
+- **Local compendia resolver** - new shared `module/content/local-compendia.mjs`: discovers documents in ANY compatible local Foundry compendium, permission/visibility aware, with `getIndex` field requests, per-pack fallback to `getDocuments`, official `pack.getUuid` UUIDs, tolerant handling of malformed packs and informative diagnostics. An optional preferred content package is ordered first per document only when installed, enabled and accessible - never required.
+- **Summon Fairy exemplar service (CR II p. 161)** - `module/entities/summon-fairy.mjs`: discovers level-3 fairy monster Actors by real document data (`type: "monster"`, creature level 3, normalized `system.monsterType` fairy/fairies - never by pack name or label), presents a DialogV2 pick listing every candidate, and imports the chosen statblock as an independent world Actor + linked Token at the caster's position, granting `OWNER` to the caster's user; any failure rolls the created Actor back. No compatible local content -> one informative notice and the cast cancels before spending MP. The full cast flow (GM executor, relay, combat side) lands with the remaining Phase 7 tasks.
+- **School-filtered restrictions (`spellTag`)** - optional additive `spellTag` on `system.restriction` payloads (kebab-case slug, write-path validated, schema stays v1): a tagged `spellcast` payload blocks only casts whose class-derived school matches (`schoolTagForClassName`/`spellSchoolTag` over the `CLASS_SCHOOLS` mapping), while untagged payloads keep blocking all spellcasting. `prepareSpellCast` passes the attempted spell's school tag through the restriction gate.
+- **Automated coverage** - 5 new suites (`content-local-compendia` with priority/absence/split/duplicates/missing scenarios A-E, `entities-summon-fairy-service`, `entities-restriction-tag`, `entities-spell-tag-gate`, `no-external-compendium-dependency`); full `npm run check` EXIT 0 (100 steps). Verified live in Foundry (world `kkk`): resolver scenarios preferred-present (7 fairies, all preferred-first) / absent / disabled / no-packs all degrade with diagnostics and never throw, real-document classification accepts level-3 `monsterType: "Fairy"` and rejects level 2 and substring names, and the tag gate + application payload behave as specified. Distribution hygiene: dev-only LevelDB exploration scripts and the historical weakness research (712-monster extraction) left the distributed zip.
 
 ## v0.25.0 - 3-area zones and barrier walls (Phase 6)
 

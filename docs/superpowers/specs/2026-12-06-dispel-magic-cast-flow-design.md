@@ -9,7 +9,8 @@ Precede a la Fase 8 del plan de mecánicas (M13); no la reabre.
 
 ## Intención y por qué
 
-Dispel Magic (`sw25-library.spells.Item.6mOp95IbnGWYa1yu`) es un conjuro cuyo
+Dispel Magic (identificado por su `system.sourceUrl` y nombre canónico; el
+código `isDispelMagicSpell` no depende de ningún UUID de compendio) es un conjuro cuyo
 *efecto* es una cancelación forzada. Hoy el motor de cancelación soporta
 `mechanism: "dispel"` de extremo a extremo (elegibilidad CR I p. 220, comparación
 pp. 166-167, servicio `cancelSw25Effect`, relay `cancel`), pero no existe el

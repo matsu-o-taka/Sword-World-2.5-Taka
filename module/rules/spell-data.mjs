@@ -79,6 +79,42 @@ export function schoolForClassName(className) {
   return CLASS_SCHOOLS.get(String(className ?? "").trim().toLowerCase()) ?? null;
 }
 
+/**
+ * Kebab-case school slug derived from the centralized class-school mapping.
+ * `schoolForClassName("Fairy Tamer")` -> "Fairy Magic" -> "fairy-magic".
+ * Non-magical or unknown classes yield null (no school tag).
+ * @param {string} className - Casting class display name.
+ * @returns {string|null}
+ */
+export function schoolTagForClassName(className) {
+  const normalizedName = typeof className === "string"
+    ? className.trim().replace(/\s+/g, " ")
+    : className;
+  const school = schoolForClassName(normalizedName);
+  if (!school) return null;
+  const slug = String(school)
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug === "" ? null : slug;
+}
+
+/**
+ * Resolve the school slug for a cast from the casting class item when
+ * available, else from the spell's own assigned class name. Never reads a
+ * persisted `system.school` field or compendium taxonomy.
+ * @param {object|null} spell
+ * @param {{name?: string}|null} [castingClass]
+ * @returns {string|null}
+ */
+export function spellSchoolTag(spell, castingClass = null) {
+  const fromClass = castingClass ? schoolTagForClassName(castingClass.name) : null;
+  return fromClass ?? schoolTagForClassName(spell?.system?.className);
+}
+
 // ── Spell family and rank (DEC-1/DEC-16, shared with the Effects engine) ───
 
 /** Approved rank → Roman numeral table (DEC-16, ranks 1..10). */
@@ -98,7 +134,7 @@ const SPELL_RANK_FULLWIDTH_ROMAN = new Map([
  * (`getInstantXSpellIdentity`) and the importer (`rank` field) both use it;
  * no second parser exists anywhere.
  *
- * Parsing rules (validated against all 656 compendium spells: 22 ranked
+ * Parsing rules (validated against all 656 audited-corpus spells: 22 ranked
  * names parse correctly, 0 false positives):
  *   - A trailing attached full-width numeral (Ⅰ..Ⅹ) is a rank.
  *   - A trailing SPACE-SEPARATED ASCII Roman numeral in UPPERCASE
@@ -154,7 +190,7 @@ export function parseSpellNameIdentity(name) {
  *   - Idempotent: an already-canonical name is returned unchanged
  *     (changed: false), authored leading whitespace included — only
  *     whitespace left behind by removed markers is consumed. The stripping
- *     is proven injective across all 656 compendium spells (zero
+ *     is proven injective across all 656 audited-corpus spells (zero
  *     canonical-name collisions; asserted by spell-normalization.test.mjs).
  *
  * @param {string} name - Authored spell name (may carry leading markers).
@@ -295,11 +331,11 @@ const SECONDS_PER_ROUND = 10;
  *     preserved — no interpretation is invented.
  *   - Pure "Instant" → `immediate: true`, `persistent: null`.
  *     "Instant / X" → `immediate: true` plus the parsed persistent part,
- *     accepting any whitespace around the slash (23 of the 61 compendium
+ *     accepting any whitespace around the slash (23 of the 61 audited-corpus
  *     Instant/X expressions are written with a space before the slash).
  *   - A "(N rounds)" parenthetical is presentation; the canonical rounds
- *     value is always computed (the compendium's 319 seconds/minutes
- *     expressions agree with the computation — asserted by
+ *     value is always computed (the audited corpus's 319 seconds/minutes
+ *     expressions agree with the computation - asserted by
  *     spell-normalization.test.mjs).
  *
  * @param {string} durationText - Raw duration expression (null/"" allowed).

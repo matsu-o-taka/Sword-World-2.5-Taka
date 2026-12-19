@@ -1,5 +1,5 @@
 {
-  "source": "sw25-library v1.3.0 packs/spells — 656 Spell Items (read-only LevelDB extraction)",
+  "source": "Frozen fixture of 656 project spell Items (historical extraction snapshot 2026-11-22; provenance documented in reports/sw25-taka/; not a runtime/build dependency)",
   "extractedAt": "2026-11-22",
   "spells": [
     {

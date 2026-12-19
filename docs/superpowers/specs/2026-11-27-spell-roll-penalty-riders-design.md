@@ -1,15 +1,17 @@
-# Spec — Spell roll-penalty riders beyond Freeze (2026-11-27)
+# Spec - Spell roll-penalty riders beyond Freeze (2026-11-27)
+
+> **Nota de corrección (2026-12-19):** documento histórico de la implementación aprobada. Las referencias al compendio de un paquete externo describen la procedencia del corpus auditado, no un requisito de runtime ni de tests: la fuente de contenido es el corpus de hechizos auditado del proyecto o cualquier compendio local de hechizos compatible descubierto en tiempo de ejecución (o un fixture embebido local); `sw25-taka` no incluye packs ni depende de ningún paquete de contenido.
 
 Extiende el mecanismo T5.7 (`SPELL_EFFECT_CHANGES` en `module/rules/spell-cast.mjs`,
-implementado con Freeze) al resto de conjuros del compendio `sw25-library.spells`
-cuya parte persistente aplica **penalizaciones a tiradas/pruebas**. Cada rider viaja
-como `changes` reales sobre el MISMO `sw25Effect` que la lanzamiento ya crea (mismo
+implementado con Freeze) al resto de conjuros del corpus de hechizos auditado
+del proyecto cuya parte persistente aplica **penalizaciones a tiradas/pruebas**. Cada rider viaja
+como `changes` reales sobre el MISMO `sw25Effect` que el lanzamiento ya crea (mismo
 `castId`, misma duración; Dispel/Wordbreak lo quitan todo junto) y se transparenta en
 las tarjetas de chat gracias al trabajo de atribución (`Effects: -4 (Freeze)`).
 
 ## Fuente de verdad del catálogo
 
-Barrido en vivo del pack `sw25-library.spells` en el mundo `kkk` (CDP, GM):
+Barrido histórico en vivo del pack local de pruebas/compatible en el mundo `kkk` (CDP, GM), sin requisito de paquete externo:
 **656 hechizos, 61 Instant/X, 50 con texto de penalización fuera de Instant/X**.
 La ruta de efecto persistente (`applyInstantXPersistentEffect`) hoy solo corre para
 Instant/X (`isInstantXSpell`); los demás no crean ningún `sw25Effect`.

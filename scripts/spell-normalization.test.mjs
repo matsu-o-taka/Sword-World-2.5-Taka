@@ -3,11 +3,11 @@
 // (rules/spell-data.mjs: canonicalSpellName + parseSpellDurationData and
 // their integration into deriveSpellFields / normalizeSpellData).
 //
-// Validated against the FULL audited compendium corpus
-// (spell-normalization-corpus.json: all 656 Spell Items of sw25-library
-// v1.3.0 packs/spells, extracted read-only) plus synthetic cases the corpus
-// cannot express (fractional rounds, marker orders, stale durationData
-// repair, hours/days shapes).
+// Validated against the frozen project corpus (spell-normalization-corpus.json:
+// 656 frozen spell Items, historical extraction snapshot; the extraction
+// report lives under reports/sw25-taka/ as history only, not a test dependency)
+// plus synthetic cases the corpus cannot express (fractional rounds, marker
+// orders, stale durationData repair, hours/days shapes).
 //
 // Pinned corpus invariants (audit spell-data-parsing-normalization-audit.md):
 //   - 61 Instant/X spells, 23 of them written with a space before the slash

@@ -2,7 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Every spell in `sw25-library` whose persistent part penalizes rolls carries those penalties as real `changes` on the same `sw25Effect` the cast creates — visible in chat cards via the existing effect-attribution row (`Effects: -2 (Dark Mist)`).
+**Goal:** Every spell in the project's audited spell corpus whose persistent part penalizes rolls carries those penalties as real `changes` on the same `sw25Effect` the cast creates - visible in chat cards via the existing effect-attribution row (`Effects: -2 (Dark Mist)`).
+
+> **Correction note (2026-12-19):** historical implemented plan. The spell corpus/compendium named in the original audit was the extraction source for that audit, not a runtime or test requirement; any compatible local spell compendium discovered at runtime (or a local embedded spell fixture) serves as the content source, and `sw25-taka` ships no packs.
 
 **Architecture:** Extend the T5.7 rider registry (`SPELL_EFFECT_CHANGES` in `module/rules/spell-cast.mjs`) with 32 source-cited entries (plain `changes` or `{ choices }`), generate the "all action checks" union from `SKILL_DEFINITIONS` (CR I p. 114), extend the persistent-effect route to timed non-Instant/X spells **gated on the registry**, and resolve cast-time choices once per cast through the established `DEFAULT_DIALOGS` + injectable `dialogs` pattern (`DialogV2.wait` radio form by default).
 
@@ -109,7 +111,7 @@
 
 - [ ] Deploy dance: SHA-256 manifest of `D:\Foundry Assets\FoundryPortable\Data\systems\sw25-taka` → move aside to `sw25-taka.bak-riders` → copy `modules/sw25-taka` (exclude `.git`) → launch `D:\Foundry Assets\FoundryPortable\App\Foundry Virtual Tabletop.exe` with `-WorkingDirectory` = App folder, args `--remote-debugging-port=9222 --world=kkk` → wait for 200 on `http://127.0.0.1:30000/game` → `node temp/sw25-cdp/cdp-run.mjs login.js` → `state.js` (GM, ready).
 - [ ] CDP scripts under `temp/sw25-cdp/` (`riders-*.js`):
-  - a) Add a `Dark Mist` spell item to Lola (clone from pack `sw25-library.spells`), cast as Major vs the goblin token with passive resistance → assert a `sw25Effect` on the goblin with `changes [{key:"combat.evasion",type:"add",value:-2}]`, family `dark mist`; assert `effectModifierParts(goblin, ["skill.all","combat.evasion"])` shows the locked `-2` with source name; if feasible, run an attack flow and read the card's `Effects: -2 (Dark Mist)` row.
+  - a) Add a `Dark Mist` spell item to Lola (clone from a compatible local spell compendium discovered at runtime, or create from a local embedded spell fixture - never require a fixed content package), cast as Major vs the goblin token with passive resistance → assert a `sw25Effect` on the goblin with `changes [{key:"combat.evasion",type:"add",value:-2}]`, family `dark mist`; assert `effectModifierParts(goblin, ["skill.all","combat.evasion"])` shows the locked `-2` with source name; if feasible, run an attack flow and read the card's `Effects: -2 (Dark Mist)` row.
   - b) Choice: add a `Petrovenom` item, cast, handle the default DialogV2 (`dialog.application.dialog`: click radio index 1, click the Cast/choose button) → assert the effect carries `[ability.agility -6]`.
   - c) Timed non-IX: add an `Entrapment` item (`3 minutes (18 rounds)`), cast out of combat → assert effect with `durationScale "minutes"`, `changes [{combat.evasion -2}]`.
   - d) Cleanup: `removeSw25Effect` on every test effect, `ChatMessage.deleteDocuments` for created messages, delete the added spell items; verify no `sw25Effect` remains.

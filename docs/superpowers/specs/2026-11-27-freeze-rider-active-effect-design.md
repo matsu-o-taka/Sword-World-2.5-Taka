@@ -54,7 +54,7 @@ The engine already supports timed modifiers end-to-end (`sw25Effect.system.chang
 
 | Decision | Options | Chosen | Why |
 |---|---|---|---|
-| Where spell `changes` are declared | (1) code registry `registerSw25SpellEffectChanges`; (2) pack data field `system.effectChanges` + sw25-library migration | (1) | Mirrors the existing immediate-handler registry; headless-testable; no pack migration; DEC-40 immediate/persistent split preserved |
+| Where spell `changes` are declared | (1) code registry `registerSw25SpellEffectChanges`; (2) external pack data field `system.effectChanges` + package migration (rejected: would depend on a third-party content package) | (1) | Mirrors the existing immediate-handler registry; headless-testable; no pack migration or external content dependency; DEC-40 immediate/persistent split preserved |
 | "All skill checks" representation | (1) declared `skill.all` wildcard destination; (2) producer expands into 38 per-skill entries | (1) | One `changes` entry, single source in the catalog, reusable by any future "all skills" rider |
 | Effect row in the dialog | (1) `temporary: true` (editable/removable); (2) locked row (visible, not toggleable/removable) | (2) | An active effect on the roller must always apply; the player cannot voluntarily drop it (human decision) |
 | One effect vs two | (1) `changes` on the same persistent marker (same castId/duration); (2) separate rider effect | (1) | Dispel/Wordbreak remove both at once; no desync possible (human decision) |

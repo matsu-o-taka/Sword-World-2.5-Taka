@@ -1,12 +1,11 @@
 {
- "version": 1,
+ "version": 2,
  "generated": "2026-11-28",
- "source": "reports/sw25-taka/2026-11-28-spell-mechanics-map.json (Compendium sw25-library.spells, world kkk, 656 documents) + reports/sw25-taka/2026-11-28-spell-mechanics-audit.md (rule refs)",
+ "source": "Project spell audit corpus (2026-11-28; 656 spell entries) and rule-reference audit; historical provenance only, no compendium dependency",
  "spells": [
   {
    "key": "field protection ii",
    "name": "Field Protection II",
-   "uuid": "Compendium.sw25-library.spells.Item.018o6Wh1gosYk3Yu",
    "sourceUrl": "https://sw25.wikidot.com/spell:field-protection-ii",
    "note": null,
    "mechanics": [
@@ -97,7 +96,6 @@
   {
    "key": "take the lead i",
    "name": "△Take the Lead I",
-   "uuid": "Compendium.sw25-library.spells.Item.01f39DRm1G1bH9O9",
    "sourceUrl": "https://sw25.wikidot.com/spell:take-the-lead-i",
    "note": null,
    "mechanics": [
@@ -130,7 +128,6 @@
   {
    "key": "sharp eye/giant eagle",
    "name": "△Sharp Eye/Giant Eagle",
-   "uuid": "Compendium.sw25-library.spells.Item.0ASWMuhOx87So7Fi",
    "sourceUrl": "https://sw25.wikidot.com/spell:sharp-eye-giant-eagle",
    "note": null,
    "mechanics": [
@@ -149,7 +146,6 @@
   {
    "key": "geas",
    "name": "Geas",
-   "uuid": "Compendium.sw25-library.spells.Item.0Epg2uXa8w5hx4px",
    "sourceUrl": "https://sw25.wikidot.com/spell:geas",
    "note": null,
    "mechanics": [
@@ -185,7 +181,6 @@
   {
    "key": "omega shooter",
    "name": "⏩Omega Shooter",
-   "uuid": "Compendium.sw25-library.spells.Item.0G2h1GblgilEf1Wb",
    "sourceUrl": "https://sw25.wikidot.com/spell:omega-shooter",
    "note": null,
    "mechanics": [
@@ -206,7 +201,6 @@
   {
    "key": "hide value",
    "name": "Hide Value",
-   "uuid": "Compendium.sw25-library.spells.Item.0HM1MZ5Vz4xt11Ex",
    "sourceUrl": "https://sw25.wikidot.com/spell:hide-value",
    "note": null,
    "mechanics": [
@@ -233,7 +227,6 @@
   {
    "key": "summon fairy",
    "name": "Summon Fairy",
-   "uuid": "Compendium.sw25-library.spells.Item.0HtZqzXosRqsJWbe",
    "sourceUrl": "https://sw25.wikidot.com/fspell:summon-fairy",
    "note": null,
    "mechanics": [
@@ -296,7 +289,6 @@
   {
    "key": "rescue from shallow abyss",
    "name": "Rescue from Shallow Abyss",
-   "uuid": "Compendium.sw25-library.spells.Item.0ID6G8TZIItZMJbz",
    "sourceUrl": "https://sw25.wikidot.com/spell:rescue-from-shallow-abyss",
    "note": null,
    "mechanics": [
@@ -321,7 +313,6 @@
   {
    "key": "ice wall",
    "name": "Ice Wall",
-   "uuid": "Compendium.sw25-library.spells.Item.0LbTcj7ddFF2HK4V",
    "sourceUrl": "https://sw25.wikidot.com/fspell:ice-wall",
    "note": null,
    "mechanics": [
@@ -358,7 +349,6 @@
   {
    "key": "light",
    "name": "Light",
-   "uuid": "Compendium.sw25-library.spells.Item.0RwJs4ji1wmrTJtN",
    "sourceUrl": "https://sw25.wikidot.com/spell:light",
    "note": null,
    "mechanics": [
@@ -375,7 +365,6 @@
   {
    "key": "panacea light",
    "name": "Panacea Light",
-   "uuid": "Compendium.sw25-library.spells.Item.0TlQYgdWR77PTdlV",
    "sourceUrl": "https://sw25.wikidot.com/spell:panacea-light",
    "note": null,
    "mechanics": [
@@ -404,7 +393,6 @@
   {
    "key": "search barbarous",
    "name": "Search Barbarous",
-   "uuid": "Compendium.sw25-library.spells.Item.0Z4cLDyUhQ94lAoM",
    "sourceUrl": "https://sw25.wikidot.com/spell:search-barbarous",
    "note": null,
    "mechanics": [
@@ -421,7 +409,6 @@
   {
    "key": "chaos smash",
    "name": "Chaos Smash",
-   "uuid": "Compendium.sw25-library.spells.Item.0aUpp501aI8V55Y9",
    "sourceUrl": "https://sw25.wikidot.com/fspell:chaos-smash",
    "note": null,
    "mechanics": [
@@ -447,7 +434,6 @@
   {
    "key": "fire mauler",
    "name": "Fire Mauler",
-   "uuid": "Compendium.sw25-library.spells.Item.0rYTd1b39886S3yh",
    "sourceUrl": "https://sw25.wikidot.com/fspell:fire-mauler",
    "note": null,
    "mechanics": [
@@ -483,7 +469,6 @@
   {
    "key": "sunshade",
    "name": "Sunshade",
-   "uuid": "Compendium.sw25-library.spells.Item.10wNCnJD5yG5AKxg",
    "sourceUrl": "https://sw25.wikidot.com/spell:sunshade",
    "note": null,
    "mechanics": [
@@ -510,7 +495,6 @@
   {
    "key": "binding thorn",
    "name": "Binding Thorn",
-   "uuid": "Compendium.sw25-library.spells.Item.1Hs5XcXll9mYFawE",
    "sourceUrl": "https://sw25.wikidot.com/spell:binding-thorn",
    "note": null,
    "mechanics": [
@@ -550,7 +534,6 @@
   {
    "key": "harvest field",
    "name": "⏩Harvest Field",
-   "uuid": "Compendium.sw25-library.spells.Item.1I0R2YTuyEukaXCf",
    "sourceUrl": "https://sw25.wikidot.com/spell:harvest-field",
    "note": null,
    "mechanics": [
@@ -571,7 +554,6 @@
   {
    "key": "twister",
    "name": "Twister",
-   "uuid": "Compendium.sw25-library.spells.Item.1LVBoF9RAE621Ufy",
    "sourceUrl": "https://sw25.wikidot.com/fspell:twister",
    "note": null,
    "mechanics": [
@@ -590,7 +572,6 @@
   {
    "key": "thunder bolt",
    "name": "Thunder Bolt",
-   "uuid": "Compendium.sw25-library.spells.Item.1iaM2S0aAFnhpEUu",
    "sourceUrl": "https://sw25.wikidot.com/spell:thunder-bolt",
    "note": null,
    "mechanics": [
@@ -616,7 +597,6 @@
   {
    "key": "prism effect",
    "name": "Prism Effect",
-   "uuid": "Compendium.sw25-library.spells.Item.1sadV2HLGiSGEWbv",
    "sourceUrl": "https://sw25.wikidot.com/spell:prism-effect",
    "note": null,
    "mechanics": [
@@ -633,7 +613,6 @@
   {
    "key": "daemon's scream",
    "name": "Daemon's Scream",
-   "uuid": "Compendium.sw25-library.spells.Item.1zLziEXjnuKpHipl",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-scream",
    "note": null,
    "mechanics": [
@@ -703,7 +682,6 @@
   {
    "key": "water dweller",
    "name": "⏩△Water Dweller",
-   "uuid": "Compendium.sw25-library.spells.Item.23P6rBqEYnHyQUoi",
    "sourceUrl": "https://sw25.wikidot.com/spell:water-dweller",
    "note": null,
    "mechanics": [
@@ -722,7 +700,6 @@
   {
    "key": "familiar",
    "name": "Familiar",
-   "uuid": "Compendium.sw25-library.spells.Item.23cXdYNBTMNWdAme",
    "sourceUrl": "https://sw25.wikidot.com/spell:familiar",
    "note": null,
    "mechanics": [
@@ -743,7 +720,6 @@
   {
    "key": "ultimate being",
    "name": "⏩Ultimate Being",
-   "uuid": "Compendium.sw25-library.spells.Item.2NKoXdX7Ajp9RnTy",
    "sourceUrl": "https://sw25.wikidot.com/spell:ultimate-being",
    "note": null,
    "mechanics": [
@@ -762,7 +738,6 @@
   {
    "key": "stun",
    "name": "Stun",
-   "uuid": "Compendium.sw25-library.spells.Item.2NLHv9XoVKT9IpKZ",
    "sourceUrl": "https://sw25.wikidot.com/fspell:stun",
    "note": null,
    "mechanics": [
@@ -781,7 +756,6 @@
   {
    "key": "sacred jail",
    "name": "Sacred Jail",
-   "uuid": "Compendium.sw25-library.spells.Item.2QSH0rmSsPJ42S4Z",
    "sourceUrl": "https://sw25.wikidot.com/spell:sacred-jail",
    "note": null,
    "mechanics": [
@@ -826,7 +800,6 @@
   {
    "key": "wire anchor",
    "name": "Wire Anchor",
-   "uuid": "Compendium.sw25-library.spells.Item.2QVE6j5vRDjX68nd",
    "sourceUrl": "https://sw25.wikidot.com/spell:wire-anchor",
    "note": null,
    "mechanics": [
@@ -870,7 +843,6 @@
   {
    "key": "create golem",
    "name": "Create Golem",
-   "uuid": "Compendium.sw25-library.spells.Item.2XIAtGUMPeGZncAV",
    "sourceUrl": "https://sw25.wikidot.com/spell:create-golem",
    "note": null,
    "mechanics": [
@@ -899,7 +871,6 @@
   {
    "key": "familiar ii",
    "name": "Familiar II",
-   "uuid": "Compendium.sw25-library.spells.Item.2exlfzy5nFQ5xF1x",
    "sourceUrl": "https://sw25.wikidot.com/spell:familiar-ii",
    "note": null,
    "mechanics": [
@@ -920,7 +891,6 @@
   {
    "key": "return",
    "name": "Return",
-   "uuid": "Compendium.sw25-library.spells.Item.2kmAknjh0uEsxYnf",
    "sourceUrl": "https://sw25.wikidot.com/spell:return",
    "note": null,
    "mechanics": [
@@ -939,7 +909,6 @@
   {
    "key": "‡resignation",
    "name": "‡Resignation",
-   "uuid": "Compendium.sw25-library.spells.Item.2nYHKqiEmNEL006e",
    "sourceUrl": "https://sw25.wikidot.com/spell:resignation",
    "note": null,
    "mechanics": [
@@ -973,7 +942,6 @@
   {
    "key": "soul sacrifice",
    "name": "Soul Sacrifice",
-   "uuid": "Compendium.sw25-library.spells.Item.2nzzzuuZYaRF5MZA",
    "sourceUrl": "https://sw25.wikidot.com/spell:soul-sacrifice",
    "note": null,
    "mechanics": [
@@ -1002,7 +970,6 @@
   {
    "key": "worthless magic",
    "name": "Worthless Magic",
-   "uuid": "Compendium.sw25-library.spells.Item.2ot9f7xzOWMcSWXE",
    "sourceUrl": "https://sw25.wikidot.com/spell:worthless-magic",
    "note": null,
    "mechanics": [
@@ -1021,7 +988,6 @@
   {
    "key": "tough power",
    "name": "Tough Power",
-   "uuid": "Compendium.sw25-library.spells.Item.33QPnrWIp4UvkjC9",
    "sourceUrl": "https://sw25.wikidot.com/spell:tough-power",
    "note": null,
    "mechanics": [
@@ -1050,7 +1016,6 @@
   {
    "key": "disguise",
    "name": "Disguise",
-   "uuid": "Compendium.sw25-library.spells.Item.3BPBtsHnEhYmpy2q",
    "sourceUrl": "https://sw25.wikidot.com/spell:disguise",
    "note": null,
    "mechanics": [
@@ -1067,7 +1032,6 @@
   {
    "key": "shocking wave",
    "name": "Shocking Wave",
-   "uuid": "Compendium.sw25-library.spells.Item.3HFgpGIJTEKhBtKM",
    "sourceUrl": "https://sw25.wikidot.com/fspell:shocking-wave",
    "note": null,
    "mechanics": [
@@ -1084,7 +1048,6 @@
   {
    "key": "evangel",
    "name": "Evangel",
-   "uuid": "Compendium.sw25-library.spells.Item.3Nyup4poOG3hhHto",
    "sourceUrl": "https://sw25.wikidot.com/spell:evangel",
    "note": null,
    "mechanics": [
@@ -1141,7 +1104,6 @@
   {
    "key": "double indicate",
    "name": "⏩△Double Indicate",
-   "uuid": "Compendium.sw25-library.spells.Item.3SdkO0ssHAcuoYIU",
    "sourceUrl": "https://sw25.wikidot.com/spell:double-indicate",
    "note": null,
    "mechanics": [
@@ -1160,7 +1122,6 @@
   {
    "key": "sense abyss",
    "name": "Sense Abyss",
-   "uuid": "Compendium.sw25-library.spells.Item.3XbjXlPk4XJFF9yy",
    "sourceUrl": "https://sw25.wikidot.com/spell:sense-abyss",
    "note": null,
    "mechanics": [
@@ -1200,7 +1161,6 @@
   {
    "key": "virtual friend",
    "name": "Virtual Friend",
-   "uuid": "Compendium.sw25-library.spells.Item.3eFFAViGGsjwzitV",
    "sourceUrl": "https://sw25.wikidot.com/spell:virtual-friend",
    "note": null,
    "mechanics": [
@@ -1225,7 +1185,6 @@
   {
    "key": "sonic weapon",
    "name": "Sonic Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.3kQZ7LnM0Oq4lksc",
    "sourceUrl": "https://sw25.wikidot.com/spell:sonic-weapon",
    "note": null,
    "mechanics": [
@@ -1286,7 +1245,6 @@
   {
    "key": "effect weapon",
    "name": "Effect Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.3kyLKJaGkiV6ilwy",
    "sourceUrl": "https://sw25.wikidot.com/spell:effect-weapon",
    "note": null,
    "mechanics": [
@@ -1303,7 +1261,6 @@
   {
    "key": "create device",
    "name": "Create Device",
-   "uuid": "Compendium.sw25-library.spells.Item.3qoqr1Zrvu95R6Xr",
    "sourceUrl": "https://sw25.wikidot.com/spell:create-device",
    "note": null,
    "mechanics": [
@@ -1324,7 +1281,6 @@
   {
    "key": "doll sight",
    "name": "Doll Sight",
-   "uuid": "Compendium.sw25-library.spells.Item.44xYhA8xTd0n7gs4",
    "sourceUrl": "https://sw25.wikidot.com/spell:doll-sight",
    "note": null,
    "mechanics": [
@@ -1341,7 +1297,6 @@
   {
    "key": "sharp tactics",
    "name": "⏩△Sharp Tactics",
-   "uuid": "Compendium.sw25-library.spells.Item.46ZfyvPaaMEng4KU",
    "sourceUrl": "https://sw25.wikidot.com/spell:sharp-tactics",
    "note": null,
    "mechanics": [
@@ -1383,7 +1338,6 @@
   {
    "key": "lucky coin",
    "name": "Lucky Coin",
-   "uuid": "Compendium.sw25-library.spells.Item.47HxeyofGoad8GHe",
    "sourceUrl": "https://sw25.wikidot.com/spell:lucky-coin",
    "note": null,
    "mechanics": [
@@ -1402,7 +1356,6 @@
   {
    "key": "flame geyser",
    "name": "Flame Geyser",
-   "uuid": "Compendium.sw25-library.spells.Item.4XDkukxG2Zm6m9O0",
    "sourceUrl": "https://sw25.wikidot.com/fspell:flame-geyser",
    "note": null,
    "mechanics": [
@@ -1438,7 +1391,6 @@
   {
    "key": "count of death",
    "name": "Count of Death",
-   "uuid": "Compendium.sw25-library.spells.Item.4Y6Htg6dBFnno2h6",
    "sourceUrl": "https://sw25.wikidot.com/spell:count-of-death",
    "note": null,
    "mechanics": [
@@ -1455,7 +1407,6 @@
   {
    "key": "masking",
    "name": "Masking",
-   "uuid": "Compendium.sw25-library.spells.Item.4duN1rUGcy39tdnT",
    "sourceUrl": "https://sw25.wikidot.com/fspell:masking",
    "note": null,
    "mechanics": [
@@ -1472,7 +1423,6 @@
   {
    "key": "flame coat",
    "name": "Flame Coat",
-   "uuid": "Compendium.sw25-library.spells.Item.4gVvaVGBcpCx8Mg0",
    "sourceUrl": "https://sw25.wikidot.com/fspell:flame-coat",
    "note": null,
    "mechanics": [
@@ -1514,7 +1464,6 @@
   {
    "key": "daybreak",
    "name": "Daybreak",
-   "uuid": "Compendium.sw25-library.spells.Item.4uz75HRbubqGQwy2",
    "sourceUrl": "https://sw25.wikidot.com/spell:daybreak",
    "note": null,
    "mechanics": [
@@ -1578,7 +1527,6 @@
   {
    "key": "hidden stranger",
    "name": "Hidden Stranger",
-   "uuid": "Compendium.sw25-library.spells.Item.53ks18YKnmj4fkNy",
    "sourceUrl": "https://sw25.wikidot.com/spell:hidden-stranger",
    "note": null,
    "mechanics": [
@@ -1595,7 +1543,6 @@
   {
    "key": "hard water",
    "name": "Hard Water",
-   "uuid": "Compendium.sw25-library.spells.Item.56CI8iynkXQ4bpMU",
    "sourceUrl": "https://sw25.wikidot.com/fspell:hard-water",
    "note": null,
    "mechanics": [
@@ -1615,7 +1562,6 @@
   {
    "key": "blast",
    "name": "Blast",
-   "uuid": "Compendium.sw25-library.spells.Item.5OxRvgWDQdvQflh3",
    "sourceUrl": "https://sw25.wikidot.com/spell:blast",
    "note": null,
    "mechanics": [
@@ -1641,7 +1587,6 @@
   {
    "key": "critical bullet",
    "name": "⏩Critical Bullet",
-   "uuid": "Compendium.sw25-library.spells.Item.5XlSmXdleWRS1xac",
    "sourceUrl": "https://sw25.wikidot.com/spell:critical-bullet",
    "note": null,
    "mechanics": [
@@ -1690,7 +1635,6 @@
   {
    "key": "water binding",
    "name": "Water Binding",
-   "uuid": "Compendium.sw25-library.spells.Item.5fjZ7UVxE2V8orCr",
    "sourceUrl": "https://sw25.wikidot.com/spell:water-binding",
    "note": null,
    "mechanics": [
@@ -1719,7 +1663,6 @@
   {
    "key": "daemon's seed",
    "name": "Daemon's Seed",
-   "uuid": "Compendium.sw25-library.spells.Item.5r2p4uCrC0KnjwLk",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-seed",
    "note": null,
    "mechanics": [
@@ -1748,7 +1691,6 @@
   {
    "key": "knocker bomb",
    "name": "Knocker Bomb",
-   "uuid": "Compendium.sw25-library.spells.Item.5sZ01fj3Re0slOp6",
    "sourceUrl": "https://sw25.wikidot.com/spell:knocker-bomb",
    "note": null,
    "mechanics": [
@@ -1789,7 +1731,6 @@
   {
    "key": "flash bomb",
    "name": "Flash Bomb",
-   "uuid": "Compendium.sw25-library.spells.Item.5wGCpMndPczKaM0y",
    "sourceUrl": "https://sw25.wikidot.com/spell:flash-bomb",
    "note": null,
    "mechanics": [
@@ -1820,7 +1761,6 @@
   {
    "key": "lightning bind",
    "name": "Lightning Bind",
-   "uuid": "Compendium.sw25-library.spells.Item.67AA98fFjSwBLTpu",
    "sourceUrl": "https://sw25.wikidot.com/spell:lightning-bind",
    "note": null,
    "mechanics": [
@@ -2108,7 +2048,6 @@
   {
    "key": "jump boots",
    "name": "Jump Boots",
-   "uuid": "Compendium.sw25-library.spells.Item.6EibhjOZGOWmaofa",
    "sourceUrl": "https://sw25.wikidot.com/spell:jump-boots",
    "note": null,
    "mechanics": [
@@ -2127,7 +2066,6 @@
   {
    "key": "heat weapon",
    "name": "⏩△Heat Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.6KskeNp3b6Irx4xu",
    "sourceUrl": "https://sw25.wikidot.com/spell:heat-weapon",
    "note": null,
    "mechanics": [
@@ -2177,7 +2115,6 @@
   {
    "key": "tunnel",
    "name": "Tunnel",
-   "uuid": "Compendium.sw25-library.spells.Item.6ToVYa5j7YabKKLs",
    "sourceUrl": "https://sw25.wikidot.com/fspell:tunnel",
    "note": null,
    "mechanics": [
@@ -2197,7 +2134,6 @@
   {
    "key": "quest",
    "name": "Quest",
-   "uuid": "Compendium.sw25-library.spells.Item.6U66tHkaKzuNOgxB",
    "sourceUrl": "https://sw25.wikidot.com/spell:quest",
    "note": null,
    "mechanics": [
@@ -2214,7 +2150,6 @@
   {
    "key": "multiple actor/giant crab",
    "name": "⏩Multiple Actor/Giant Crab",
-   "uuid": "Compendium.sw25-library.spells.Item.6eTe2SH5UjNZtA62",
    "sourceUrl": "https://sw25.wikidot.com/spell:multiple-actor-giant-crab",
    "note": null,
    "mechanics": [
@@ -2234,7 +2169,6 @@
   {
    "key": "ice coffin",
    "name": "Ice Coffin",
-   "uuid": "Compendium.sw25-library.spells.Item.6iUGGhAbNaOJoXkp",
    "sourceUrl": "https://sw25.wikidot.com/fspell:ice-coffin",
    "note": null,
    "mechanics": [
@@ -2271,7 +2205,6 @@
   {
    "key": "astral burn",
    "name": "Astral Burn",
-   "uuid": "Compendium.sw25-library.spells.Item.6js3mztXAP6freFx",
    "sourceUrl": "https://sw25.wikidot.com/spell:astral-burn",
    "note": null,
    "mechanics": [
@@ -2322,7 +2255,6 @@
   {
    "key": "dispel magic",
    "name": "Dispel Magic",
-   "uuid": "Compendium.sw25-library.spells.Item.6mOp95IbnGWYa1yu",
    "sourceUrl": "https://sw25.wikidot.com/spell:dispel-magic",
    "note": null,
    "mechanics": [
@@ -2349,7 +2281,6 @@
   {
    "key": "toxic breeze",
    "name": "Toxic Breeze",
-   "uuid": "Compendium.sw25-library.spells.Item.6txT4TzEwtCixBGg",
    "sourceUrl": "https://sw25.wikidot.com/spell:toxic-breeze",
    "note": null,
    "mechanics": [
@@ -2385,7 +2316,6 @@
   {
    "key": "miasma grenade",
    "name": "Miasma Grenade",
-   "uuid": "Compendium.sw25-library.spells.Item.6w3Cgk3ZPUHht00K",
    "sourceUrl": "https://sw25.wikidot.com/spell:miasma-grenade",
    "note": null,
    "mechanics": [
@@ -2429,7 +2359,6 @@
   {
    "key": "heat metal",
    "name": "Heat Metal",
-   "uuid": "Compendium.sw25-library.spells.Item.6xvlX1rXpprZ4qOV",
    "sourceUrl": "https://sw25.wikidot.com/fspell:heat-metal",
    "note": null,
    "mechanics": [
@@ -2448,7 +2377,6 @@
   {
    "key": "refresh",
    "name": "Refresh",
-   "uuid": "Compendium.sw25-library.spells.Item.6ztYcgdGasePsoeA",
    "sourceUrl": "https://sw25.wikidot.com/spell:refresh",
    "note": null,
    "mechanics": [
@@ -2489,7 +2417,6 @@
   {
    "key": "weapon mastery",
    "name": "Weapon Mastery",
-   "uuid": "Compendium.sw25-library.spells.Item.75UAd3A5WiF4xztY",
    "sourceUrl": "https://sw25.wikidot.com/spell:weapon-mastery",
    "note": null,
    "mechanics": [
@@ -2506,7 +2433,6 @@
   {
    "key": "evil contract",
    "name": "⏩Evil Contract",
-   "uuid": "Compendium.sw25-library.spells.Item.76IGS5ZEUOUOI3Gq",
    "sourceUrl": "https://sw25.wikidot.com/spell:evil-contract",
    "note": null,
    "mechanics": [
@@ -2557,7 +2483,6 @@
   {
    "key": "instant golem",
    "name": "Instant Golem",
-   "uuid": "Compendium.sw25-library.spells.Item.7FADHVSK7NHCqIGu",
    "sourceUrl": "https://sw25.wikidot.com/spell:instant-golem",
    "note": null,
    "mechanics": [
@@ -2588,7 +2513,6 @@
   {
    "key": "resistant clothes",
    "name": "Resistant Clothes",
-   "uuid": "Compendium.sw25-library.spells.Item.7GyfkfVC5EaEmDN0",
    "sourceUrl": "https://sw25.wikidot.com/spell:resistant-clothes",
    "note": null,
    "mechanics": [
@@ -2656,7 +2580,6 @@
   {
    "key": "mana dictionary",
    "name": "Mana Dictionary",
-   "uuid": "Compendium.sw25-library.spells.Item.7KFyDbkRWcFKf2TI",
    "sourceUrl": "https://sw25.wikidot.com/spell:mana-dictionary",
    "note": null,
    "mechanics": [
@@ -2675,7 +2598,6 @@
   {
    "key": "redirect wounds",
    "name": "⏩△Redirect Wounds",
-   "uuid": "Compendium.sw25-library.spells.Item.7b1oF3y4EIx5AR4D",
    "sourceUrl": "https://sw25.wikidot.com/spell:redirect-wounds",
    "note": null,
    "mechanics": [
@@ -2692,7 +2614,6 @@
   {
    "key": "marking",
    "name": "Marking",
-   "uuid": "Compendium.sw25-library.spells.Item.7wDeNDZawnsF85Yw",
    "sourceUrl": "https://sw25.wikidot.com/spell:marking",
    "note": null,
    "mechanics": [
@@ -2709,7 +2630,6 @@
   {
    "key": "lethal dimension",
    "name": "Lethal Dimension",
-   "uuid": "Compendium.sw25-library.spells.Item.811182fx0f21tC3p",
    "sourceUrl": "https://sw25.wikidot.com/spell:lethal-dimension",
    "note": null,
    "mechanics": [
@@ -2755,7 +2675,6 @@
   {
    "key": "storm friend",
    "name": "Storm Friend",
-   "uuid": "Compendium.sw25-library.spells.Item.82A02GrJP0QaPfff",
    "sourceUrl": "https://sw25.wikidot.com/spell:storm-friend",
    "note": null,
    "mechanics": [
@@ -2784,7 +2703,6 @@
   {
    "key": "life delivery",
    "name": "Life Delivery",
-   "uuid": "Compendium.sw25-library.spells.Item.82n5epYuUqPEfofh",
    "sourceUrl": "https://sw25.wikidot.com/spell:life-delivery",
    "note": null,
    "mechanics": [
@@ -2822,7 +2740,6 @@
   {
    "key": "fossil absorber",
    "name": "⏩△Fossil Absorber",
-   "uuid": "Compendium.sw25-library.spells.Item.868umos2VWrvUNft",
    "sourceUrl": "https://sw25.wikidot.com/spell:fossil-absorber",
    "note": null,
    "mechanics": [
@@ -2846,7 +2763,6 @@
   {
    "key": "splinter",
    "name": "Splinter",
-   "uuid": "Compendium.sw25-library.spells.Item.87aYmgkasIRQlv8v",
    "sourceUrl": "https://sw25.wikidot.com/spell:splinter",
    "note": null,
    "mechanics": [
@@ -2865,7 +2781,6 @@
   {
    "key": "panic",
    "name": "Panic",
-   "uuid": "Compendium.sw25-library.spells.Item.8J14rCZMKbKn8Cxc",
    "sourceUrl": "https://sw25.wikidot.com/spell:panic",
    "note": null,
    "mechanics": [
@@ -2884,7 +2799,6 @@
   {
    "key": "shotgun bullet",
    "name": "⏩Shotgun Bullet",
-   "uuid": "Compendium.sw25-library.spells.Item.8Qagw49Mo1BnK99z",
    "sourceUrl": "https://sw25.wikidot.com/spell:shotgun-bullet",
    "note": null,
    "mechanics": [
@@ -2910,7 +2824,6 @@
   {
    "key": "element bullet",
    "name": "⏩Element Bullet",
-   "uuid": "Compendium.sw25-library.spells.Item.8vNvD99kf1cCvAwS",
    "sourceUrl": "https://sw25.wikidot.com/spell:element-bullet",
    "note": null,
    "mechanics": [
@@ -2936,7 +2849,6 @@
   {
    "key": "remote key",
    "name": "Remote Key",
-   "uuid": "Compendium.sw25-library.spells.Item.8yDX3rYZfOQgYTle",
    "sourceUrl": "https://sw25.wikidot.com/spell:remote-key",
    "note": null,
    "mechanics": [
@@ -2955,7 +2867,6 @@
   {
    "key": "transfer mana",
    "name": "Transfer Mana",
-   "uuid": "Compendium.sw25-library.spells.Item.95dPcDT8ewmf10wh",
    "sourceUrl": "https://sw25.wikidot.com/spell:transfer-mana",
    "note": null,
    "mechanics": [
@@ -2990,7 +2901,6 @@
   {
    "key": "bless",
    "name": "Bless",
-   "uuid": "Compendium.sw25-library.spells.Item.9ALFkRvuY4vZ3WX1",
    "sourceUrl": "https://sw25.wikidot.com/spell:bless",
    "note": null,
    "mechanics": [
@@ -3088,7 +2998,6 @@
   {
    "key": "stun cloud",
    "name": "Stun Cloud",
-   "uuid": "Compendium.sw25-library.spells.Item.9B7K1uEmqC6KeHrr",
    "sourceUrl": "https://sw25.wikidot.com/spell:stun-cloud",
    "note": null,
    "mechanics": [
@@ -3107,7 +3016,6 @@
   {
    "key": "poison cloud",
    "name": "Poison Cloud",
-   "uuid": "Compendium.sw25-library.spells.Item.9Fq0r2wihxMI4uHQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:poison-cloud",
    "note": null,
    "mechanics": [
@@ -3161,7 +3069,6 @@
   {
    "key": "solid bullet",
    "name": "⏩Solid Bullet",
-   "uuid": "Compendium.sw25-library.spells.Item.9YiYjV9QhiqdFemD",
    "sourceUrl": "https://sw25.wikidot.com/spell:solid-bullet",
    "note": null,
    "mechanics": [
@@ -3187,7 +3094,6 @@
   {
    "key": "flashlight",
    "name": "Flashlight",
-   "uuid": "Compendium.sw25-library.spells.Item.9YlOLCxtI4wpqlgO",
    "sourceUrl": "https://sw25.wikidot.com/spell:flashlight",
    "note": null,
    "mechanics": [
@@ -3204,7 +3110,6 @@
   {
    "key": "explorer aid",
    "name": "⏩Explorer Aid",
-   "uuid": "Compendium.sw25-library.spells.Item.9lQZKdEQWIindk8L",
    "sourceUrl": "https://sw25.wikidot.com/spell:explorer-aid",
    "note": null,
    "mechanics": [
@@ -3242,7 +3147,6 @@
   {
    "key": "confusing fog",
    "name": "Confusing Fog",
-   "uuid": "Compendium.sw25-library.spells.Item.9oXkkUeogOlGTXB7",
    "sourceUrl": "https://sw25.wikidot.com/spell:confusing-fog",
    "note": null,
    "mechanics": [
@@ -3269,7 +3173,6 @@
   {
    "key": "flexible command",
    "name": "Flexible Command",
-   "uuid": "Compendium.sw25-library.spells.Item.A6Cb1aZVU8qZA7I4",
    "sourceUrl": "https://sw25.wikidot.com/spell:flexible-command",
    "note": null,
    "mechanics": [
@@ -3288,7 +3191,6 @@
   {
    "key": "trail guide",
    "name": "Trail Guide",
-   "uuid": "Compendium.sw25-library.spells.Item.A6r26rlIgODbq1Xr",
    "sourceUrl": "https://sw25.wikidot.com/spell:trail-guide",
    "note": null,
    "mechanics": [
@@ -3307,7 +3209,6 @@
   {
    "key": "burst gate",
    "name": "Burst Gate",
-   "uuid": "Compendium.sw25-library.spells.Item.A7FGPExCGHgkfiYQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:burst-gate",
    "note": null,
    "mechanics": [
@@ -3343,7 +3244,6 @@
   {
    "key": "change position",
    "name": "⏩△Change Position",
-   "uuid": "Compendium.sw25-library.spells.Item.AI74TglKSGeqpCAL",
    "sourceUrl": "https://sw25.wikidot.com/spell:change-position",
    "note": null,
    "mechanics": [
@@ -3360,7 +3260,6 @@
   {
    "key": "regeneration",
    "name": "Regeneration",
-   "uuid": "Compendium.sw25-library.spells.Item.AYpAKQLL9jcYnxQk",
    "sourceUrl": "https://sw25.wikidot.com/fspell:regeneration",
    "note": null,
    "mechanics": [
@@ -3379,7 +3278,6 @@
   {
    "key": "‡fear",
    "name": "‡Fear",
-   "uuid": "Compendium.sw25-library.spells.Item.AtdILkCYwEZ8VqeA",
    "sourceUrl": "https://sw25.wikidot.com/spell:fear",
    "note": null,
    "mechanics": [
@@ -3439,7 +3337,6 @@
   {
    "key": "desultory",
    "name": "Desultory",
-   "uuid": "Compendium.sw25-library.spells.Item.AymvhwMP2bjoYC3s",
    "sourceUrl": "https://sw25.wikidot.com/spell:desultory",
    "note": null,
    "mechanics": [
@@ -3465,7 +3362,6 @@
   {
    "key": "current",
    "name": "Current",
-   "uuid": "Compendium.sw25-library.spells.Item.AzZwYYs29TZDYBut",
    "sourceUrl": "https://sw25.wikidot.com/fspell:current",
    "note": null,
    "mechanics": [
@@ -3484,7 +3380,6 @@
   {
    "key": "life search",
    "name": "Life Search",
-   "uuid": "Compendium.sw25-library.spells.Item.BCZ64mUyfGgG8rky",
    "sourceUrl": "https://sw25.wikidot.com/spell:life-search",
    "note": null,
    "mechanics": [
@@ -3503,7 +3398,6 @@
   {
    "key": "†sacred field",
    "name": "†Sacred Field",
-   "uuid": "Compendium.sw25-library.spells.Item.BFaDUgHeIYQK98q2",
    "sourceUrl": "https://sw25.wikidot.com/spell:sacred-field",
    "note": null,
    "mechanics": [
@@ -3540,7 +3434,6 @@
   {
    "key": "pessimism",
    "name": "Pessimism",
-   "uuid": "Compendium.sw25-library.spells.Item.BGJE48KBAuM0WiI5",
    "sourceUrl": "https://sw25.wikidot.com/spell:pessimism",
    "note": null,
    "mechanics": [
@@ -3602,7 +3495,6 @@
   {
    "key": "earth hammer",
    "name": "Earth Hammer",
-   "uuid": "Compendium.sw25-library.spells.Item.BJTtHHcjTtcLaExM",
    "sourceUrl": "https://sw25.wikidot.com/fspell:earth-hammer",
    "note": null,
    "mechanics": [
@@ -3639,7 +3531,6 @@
   {
    "key": "cure disease",
    "name": "Cure Disease",
-   "uuid": "Compendium.sw25-library.spells.Item.BNlJH4hRRopCIs2x",
    "sourceUrl": "https://sw25.wikidot.com/spell:cure-disease",
    "note": null,
    "mechanics": [
@@ -3686,7 +3577,6 @@
   {
    "key": "daemon's arm",
    "name": "Daemon's Arm",
-   "uuid": "Compendium.sw25-library.spells.Item.BNu4JW1oXVgeBlaF",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-arm",
    "note": null,
    "mechanics": [
@@ -3731,7 +3621,6 @@
   {
    "key": "daemon's dodge",
    "name": "⏩△Daemon's Dodge",
-   "uuid": "Compendium.sw25-library.spells.Item.BSXnXcFpq7iYqftM",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-dodge",
    "note": null,
    "mechanics": [
@@ -3750,7 +3639,6 @@
   {
    "key": "mighty daemon",
    "name": "Mighty Daemon",
-   "uuid": "Compendium.sw25-library.spells.Item.BUsuW9qozORRWiwc",
    "sourceUrl": "https://sw25.wikidot.com/spell:mighty-daemon",
    "note": null,
    "mechanics": [
@@ -3816,7 +3704,6 @@
   {
    "key": "fairy wish",
    "name": "Fairy Wish",
-   "uuid": "Compendium.sw25-library.spells.Item.BVr0KhGb9Z2Mxs9T",
    "sourceUrl": "https://sw25.wikidot.com/fspell:fairy-wish",
    "note": null,
    "mechanics": [
@@ -3833,7 +3720,6 @@
   {
    "key": "field protection",
    "name": "Field Protection",
-   "uuid": "Compendium.sw25-library.spells.Item.BX77omODmFKlreqE",
    "sourceUrl": "https://sw25.wikidot.com/spell:field-protection",
    "note": null,
    "mechanics": [
@@ -3897,7 +3783,6 @@
   {
    "key": "retreat",
    "name": "⏩Retreat",
-   "uuid": "Compendium.sw25-library.spells.Item.BY35WnC4s2LqaT8x",
    "sourceUrl": "https://sw25.wikidot.com/spell:retreat",
    "note": null,
    "mechanics": [
@@ -3959,7 +3844,6 @@
   {
    "key": "chaos blast",
    "name": "Chaos Blast",
-   "uuid": "Compendium.sw25-library.spells.Item.BckM0ICzbX0adVdb",
    "sourceUrl": "https://sw25.wikidot.com/fspell:chaos-blast",
    "note": null,
    "mechanics": [
@@ -3985,7 +3869,6 @@
   {
    "key": "unchained bomb",
    "name": "Unchained Bomb",
-   "uuid": "Compendium.sw25-library.spells.Item.BfEZ6gQzoXLn8A9o",
    "sourceUrl": "https://sw25.wikidot.com/spell:unchained-bomb",
    "note": null,
    "mechanics": [
@@ -4006,7 +3889,6 @@
   {
    "key": "intense control",
    "name": "Intense Control",
-   "uuid": "Compendium.sw25-library.spells.Item.Bgo3w07nyTtJg1wz",
    "sourceUrl": "https://sw25.wikidot.com/spell:intense-control",
    "note": null,
    "mechanics": [
@@ -4031,7 +3913,6 @@
   {
    "key": "clean clothes",
    "name": "Clean Clothes",
-   "uuid": "Compendium.sw25-library.spells.Item.Bjwp1hzDnRQ1Uq9W",
    "sourceUrl": "https://sw25.wikidot.com/spell:clean-clothes",
    "note": null,
    "mechanics": [
@@ -4083,7 +3964,6 @@
   {
    "key": "daemon's hand",
    "name": "Daemon's Hand",
-   "uuid": "Compendium.sw25-library.spells.Item.BqUXv2SEsZl7pSZE",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-hand",
    "note": null,
    "mechanics": [
@@ -4110,7 +3990,6 @@
   {
    "key": "daemon swap",
    "name": "Daemon Swap",
-   "uuid": "Compendium.sw25-library.spells.Item.BrroDs026AGWIyWh",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemon-swap",
    "note": null,
    "mechanics": [
@@ -4129,7 +4008,6 @@
   {
    "key": "fall lightning",
    "name": "⏩Fall Lightning",
-   "uuid": "Compendium.sw25-library.spells.Item.C2KKOp8WB4p7Fdxl",
    "sourceUrl": "https://sw25.wikidot.com/spell:fall-lightning",
    "note": null,
    "mechanics": [
@@ -4165,7 +4043,6 @@
   {
    "key": "wizard sign",
    "name": "Wizard Sign",
-   "uuid": "Compendium.sw25-library.spells.Item.C3TeCi7JDR5K7PAV",
    "sourceUrl": "https://sw25.wikidot.com/spell:wizard-sign",
    "note": null,
    "mechanics": [
@@ -4184,7 +4061,6 @@
   {
    "key": "medical kit",
    "name": "Medical Kit",
-   "uuid": "Compendium.sw25-library.spells.Item.C4rjzcwsxjtrjCP0",
    "sourceUrl": "https://sw25.wikidot.com/spell:medical-kit",
    "note": null,
    "mechanics": [
@@ -4215,7 +4091,6 @@
   {
    "key": "death cloud",
    "name": "Death Cloud",
-   "uuid": "Compendium.sw25-library.spells.Item.C6Xt00uCOIH3E1TL",
    "sourceUrl": "https://sw25.wikidot.com/spell:death-cloud",
    "note": null,
    "mechanics": [
@@ -4261,7 +4136,6 @@
   {
    "key": "insanity",
    "name": "Insanity",
-   "uuid": "Compendium.sw25-library.spells.Item.CAN0XgggCNySKiLi",
    "sourceUrl": "https://sw25.wikidot.com/fspell:insanity",
    "note": null,
    "mechanics": [
@@ -4339,7 +4213,6 @@
   {
    "key": "replace sound",
    "name": "⏩Replace Sound",
-   "uuid": "Compendium.sw25-library.spells.Item.CNYOJEKvUhx3yUbk",
    "sourceUrl": "https://sw25.wikidot.com/spell:replace-sound",
    "note": null,
    "mechanics": [
@@ -4358,7 +4231,6 @@
   {
    "key": "signature torch",
    "name": "Signature Torch",
-   "uuid": "Compendium.sw25-library.spells.Item.CRlnKnFRP2ZjtKpj",
    "sourceUrl": "https://sw25.wikidot.com/spell:signature-torch",
    "note": null,
    "mechanics": [
@@ -4383,7 +4255,6 @@
   {
    "key": "fire bolt",
    "name": "Fire Bolt",
-   "uuid": "Compendium.sw25-library.spells.Item.CTochwCSV8x9AQI1",
    "sourceUrl": "https://sw25.wikidot.com/fspell:fire-bolt",
    "note": null,
    "mechanics": [
@@ -4409,7 +4280,6 @@
   {
    "key": "mana convergence",
    "name": "⏩Mana Convergence",
-   "uuid": "Compendium.sw25-library.spells.Item.CdfopHpHiKqng4ck",
    "sourceUrl": "https://sw25.wikidot.com/spell:mana-convergence",
    "note": null,
    "mechanics": [
@@ -4444,7 +4314,6 @@
   {
    "key": "shallow preservation",
    "name": "Shallow Preservation",
-   "uuid": "Compendium.sw25-library.spells.Item.ChIilEQtPsefeHaN",
    "sourceUrl": "https://sw25.wikidot.com/spell:shallow-preservation",
    "note": null,
    "mechanics": [
@@ -4477,7 +4346,6 @@
   {
    "key": "healing water",
    "name": "Healing Water",
-   "uuid": "Compendium.sw25-library.spells.Item.CsmCgxR2PJGg3wdF",
    "sourceUrl": "https://sw25.wikidot.com/fspell:healing-water",
    "note": null,
    "mechanics": [
@@ -4516,7 +4384,6 @@
   {
    "key": "eagle vision",
    "name": "Eagle Vision",
-   "uuid": "Compendium.sw25-library.spells.Item.D0PoNu8ZyLqniWgr",
    "sourceUrl": "https://sw25.wikidot.com/spell:eagle-vision",
    "note": null,
    "mechanics": [
@@ -4533,7 +4400,6 @@
   {
    "key": "entrapment",
    "name": "Entrapment",
-   "uuid": "Compendium.sw25-library.spells.Item.D3SgTsV9G1IeBI0w",
    "sourceUrl": "https://sw25.wikidot.com/fspell:entrapment",
    "note": null,
    "mechanics": [
@@ -4574,7 +4440,6 @@
   {
    "key": "wraith form",
    "name": "Wraith Form",
-   "uuid": "Compendium.sw25-library.spells.Item.DDghmQfybBcW6lt4",
    "sourceUrl": "https://sw25.wikidot.com/spell:wraith-form",
    "note": null,
    "mechanics": [
@@ -4593,7 +4458,6 @@
   {
    "key": "effect protector",
    "name": "Effect Protector",
-   "uuid": "Compendium.sw25-library.spells.Item.DJKwgFQeTBxCntUl",
    "sourceUrl": "https://sw25.wikidot.com/spell:effect-protector",
    "note": null,
    "mechanics": [
@@ -4632,7 +4496,6 @@
   {
    "key": "chaos bomb",
    "name": "Chaos Bomb",
-   "uuid": "Compendium.sw25-library.spells.Item.DJLZiUyVgzKGdbnH",
    "sourceUrl": "https://sw25.wikidot.com/fspell:chaos-bomb",
    "note": null,
    "mechanics": [
@@ -4658,7 +4521,6 @@
   {
    "key": "nursing",
    "name": "Nursing",
-   "uuid": "Compendium.sw25-library.spells.Item.DawJZtOfL9KVOLLD",
    "sourceUrl": "https://sw25.wikidot.com/fspell:nursing",
    "note": null,
    "mechanics": [
@@ -4697,7 +4559,6 @@
   {
    "key": "discriminate",
    "name": "Discriminate",
-   "uuid": "Compendium.sw25-library.spells.Item.DgfSFKujhS4DngXM",
    "sourceUrl": "https://sw25.wikidot.com/spell:discriminate",
    "note": null,
    "mechanics": [
@@ -4745,7 +4606,6 @@
   {
    "key": "stone blast",
    "name": "Stone Blast",
-   "uuid": "Compendium.sw25-library.spells.Item.DpiN0tvrEpdDsTjK",
    "sourceUrl": "https://sw25.wikidot.com/fspell:stone-blast",
    "note": null,
    "mechanics": [
@@ -4771,7 +4631,6 @@
   {
    "key": "chilling breath",
    "name": "Chilling Breath",
-   "uuid": "Compendium.sw25-library.spells.Item.Du4sDkLDQhnvbn5h",
    "sourceUrl": "https://sw25.wikidot.com/spell:chilling-breath",
    "note": null,
    "mechanics": [
@@ -4828,7 +4687,6 @@
   {
    "key": "freezing breath",
    "name": "Freezing Breath",
-   "uuid": "Compendium.sw25-library.spells.Item.E4Xo6xebyeUlWozk",
    "sourceUrl": "https://sw25.wikidot.com/spell:freezing-breath",
    "note": null,
    "mechanics": [
@@ -4854,7 +4712,6 @@
   {
    "key": "stubborn survivor",
    "name": "⏩△Stubborn Survivor",
-   "uuid": "Compendium.sw25-library.spells.Item.EJfmMHEHSBAqXtgg",
    "sourceUrl": "https://sw25.wikidot.com/spell:stubborn-survivor",
    "note": null,
    "mechanics": [
@@ -4898,7 +4755,6 @@
   {
    "key": "stone guard",
    "name": "Stone Guard",
-   "uuid": "Compendium.sw25-library.spells.Item.ENeobdpvyCbkI86B",
    "sourceUrl": "https://sw25.wikidot.com/fspell:stone-guard",
    "note": null,
    "mechanics": [
@@ -4932,7 +4788,6 @@
   {
    "key": "fair price",
    "name": "Fair Price",
-   "uuid": "Compendium.sw25-library.spells.Item.EPdtvhOY4uFQ1Wzw",
    "sourceUrl": "https://sw25.wikidot.com/spell:fair-price",
    "note": null,
    "mechanics": [
@@ -4949,7 +4804,6 @@
   {
    "key": "wave riding",
    "name": "⏩△Wave Riding",
-   "uuid": "Compendium.sw25-library.spells.Item.EUPB24YBd1g4SyA5",
    "sourceUrl": "https://sw25.wikidot.com/spell:wave-riding",
    "note": null,
    "mechanics": [
@@ -4974,7 +4828,6 @@
   {
    "key": "create undead",
    "name": "Create Undead",
-   "uuid": "Compendium.sw25-library.spells.Item.EYTVofDU8HxMFXX9",
    "sourceUrl": "https://sw25.wikidot.com/spell:create-undead",
    "note": null,
    "mechanics": [
@@ -4995,7 +4848,6 @@
   {
    "key": "sound recorder",
    "name": "Sound Recorder",
-   "uuid": "Compendium.sw25-library.spells.Item.EYYMQ4tEEzlTIUPN",
    "sourceUrl": "https://sw25.wikidot.com/spell:sound-recorder",
    "note": null,
    "mechanics": [
@@ -5014,7 +4866,6 @@
   {
    "key": "venom espada",
    "name": "Venom Espada",
-   "uuid": "Compendium.sw25-library.spells.Item.Ea1beGIZXbahH10c",
    "sourceUrl": "https://sw25.wikidot.com/spell:venom-espada",
    "note": null,
    "mechanics": [
@@ -5060,7 +4911,6 @@
   {
    "key": "cure heart",
    "name": "Cure Heart",
-   "uuid": "Compendium.sw25-library.spells.Item.EjStVLgTcwkf0B1S",
    "sourceUrl": "https://sw25.wikidot.com/spell:cure-heart",
    "note": null,
    "mechanics": [
@@ -5108,7 +4958,6 @@
   {
    "key": "lock",
    "name": "Lock",
-   "uuid": "Compendium.sw25-library.spells.Item.EoezFalMwsPF1vEZ",
    "sourceUrl": "https://sw25.wikidot.com/spell:lock",
    "note": null,
    "mechanics": [
@@ -5127,7 +4976,6 @@
   {
    "key": "life support",
    "name": "Life Support",
-   "uuid": "Compendium.sw25-library.spells.Item.Eq1z6sVp4xSiCoxM",
    "sourceUrl": "https://sw25.wikidot.com/fspell:life-support",
    "note": null,
    "mechanics": [
@@ -5146,7 +4994,6 @@
   {
    "key": "command doll",
    "name": "Command Doll",
-   "uuid": "Compendium.sw25-library.spells.Item.EsHPEHRKxUHZGBn0",
    "sourceUrl": "https://sw25.wikidot.com/spell:command-doll",
    "note": null,
    "mechanics": [
@@ -5165,7 +5012,6 @@
   {
    "key": "summon fairy iv",
    "name": "Summon Fairy IV",
-   "uuid": "Compendium.sw25-library.spells.Item.EsMzFRbc2xkCVp7R",
    "sourceUrl": "https://sw25.wikidot.com/fspell:summon-fairy-iv",
    "note": null,
    "mechanics": [
@@ -5184,7 +5030,6 @@
   {
    "key": "divine hand",
    "name": "Divine Hand",
-   "uuid": "Compendium.sw25-library.spells.Item.Ew6tFX0qheXKBr22",
    "sourceUrl": "https://sw25.wikidot.com/spell:divine-hand",
    "note": null,
    "mechanics": [
@@ -5208,7 +5053,6 @@
   {
    "key": "goof adventurer",
    "name": "Goof Adventurer",
-   "uuid": "Compendium.sw25-library.spells.Item.F0p1ToSuoAG2VLMA",
    "sourceUrl": "https://sw25.wikidot.com/spell:goof-adventurer",
    "note": null,
    "mechanics": [
@@ -5253,7 +5097,6 @@
   {
    "key": "command",
    "name": "Command",
-   "uuid": "Compendium.sw25-library.spells.Item.F3l1v23195xhZQbe",
    "sourceUrl": "https://sw25.wikidot.com/spell:command",
    "note": null,
    "mechanics": [
@@ -5272,7 +5115,6 @@
   {
    "key": "overblow",
    "name": "Overblow",
-   "uuid": "Compendium.sw25-library.spells.Item.FEkQ1iJaqYBifchN",
    "sourceUrl": "https://sw25.wikidot.com/spell:overblow",
    "note": null,
    "mechanics": [
@@ -5308,7 +5150,6 @@
   {
    "key": "shock bomb",
    "name": "Shock Bomb",
-   "uuid": "Compendium.sw25-library.spells.Item.FJfZVPf7IrfxnBqR",
    "sourceUrl": "https://sw25.wikidot.com/spell:shock-bomb",
    "note": null,
    "mechanics": [
@@ -5359,7 +5200,6 @@
   {
    "key": "total sanity",
    "name": "Total Sanity",
-   "uuid": "Compendium.sw25-library.spells.Item.FTB6hM1QPK2oI6Yj",
    "sourceUrl": "https://sw25.wikidot.com/fspell:total-sanity",
    "note": null,
    "mechanics": [
@@ -5386,7 +5226,6 @@
   {
    "key": "offensive fire",
    "name": "Offensive Fire",
-   "uuid": "Compendium.sw25-library.spells.Item.FcXSfg9DhU1C7vzI",
    "sourceUrl": "https://sw25.wikidot.com/spell:offensive-fire",
    "note": null,
    "mechanics": [
@@ -5412,7 +5251,6 @@
   {
    "key": "machina hammer",
    "name": "Machina Hammer",
-   "uuid": "Compendium.sw25-library.spells.Item.FcrnyU7UT7Rmnv4F",
    "sourceUrl": "https://sw25.wikidot.com/spell:machina-hammer",
    "note": null,
    "mechanics": [
@@ -5448,7 +5286,6 @@
   {
    "key": "plants gift",
    "name": "⏩△Plants Gift",
-   "uuid": "Compendium.sw25-library.spells.Item.FmOUPhWv5RXk0W3v",
    "sourceUrl": "https://sw25.wikidot.com/spell:plants-gift",
    "note": null,
    "mechanics": [
@@ -5465,7 +5302,6 @@
   {
    "key": "mind protector",
    "name": "⏩△Mind Protector",
-   "uuid": "Compendium.sw25-library.spells.Item.Fn7n9y5tS1No8HgR",
    "sourceUrl": "https://sw25.wikidot.com/spell:mind-protector",
    "note": null,
    "mechanics": [
@@ -5484,7 +5320,6 @@
   {
    "key": "invisibility",
    "name": "⏩△Invisibility",
-   "uuid": "Compendium.sw25-library.spells.Item.FndWozmNLJnxybD6",
    "sourceUrl": "https://sw25.wikidot.com/fspell:invisibility",
    "note": null,
    "mechanics": [
@@ -5509,7 +5344,6 @@
   {
    "key": "mind crush",
    "name": "Mind Crush",
-   "uuid": "Compendium.sw25-library.spells.Item.FwLFEeYB5CTwnlFN",
    "sourceUrl": "https://sw25.wikidot.com/fspell:mind-crush",
    "note": null,
    "mechanics": [
@@ -5574,7 +5408,6 @@
   {
    "key": "manapoly",
    "name": "Manapoly",
-   "uuid": "Compendium.sw25-library.spells.Item.G0Cc2Fi1X8xi7Fac",
    "sourceUrl": "https://sw25.wikidot.com/spell:manapoly",
    "note": null,
    "mechanics": [
@@ -5619,7 +5452,6 @@
   {
    "key": "promise circle",
    "name": "Promise Circle",
-   "uuid": "Compendium.sw25-library.spells.Item.G1goQJD3TWI15N2I",
    "sourceUrl": "https://sw25.wikidot.com/spell:promise-circle",
    "note": null,
    "mechanics": [
@@ -5636,7 +5468,6 @@
   {
    "key": "exorcism",
    "name": "Exorcism",
-   "uuid": "Compendium.sw25-library.spells.Item.G5QC4eYGuggeLQwb",
    "sourceUrl": "https://sw25.wikidot.com/spell:exorcism",
    "note": null,
    "mechanics": [
@@ -5655,7 +5486,6 @@
   {
    "key": "cure wounds",
    "name": "Cure Wounds",
-   "uuid": "Compendium.sw25-library.spells.Item.G9yEf2CjyocARXe5",
    "sourceUrl": "https://sw25.wikidot.com/spell:cure-wounds",
    "note": null,
    "mechanics": [
@@ -5703,7 +5533,6 @@
   {
    "key": "burning soul",
    "name": "Burning Soul",
-   "uuid": "Compendium.sw25-library.spells.Item.GHRZvZgVxAacJFet",
    "sourceUrl": "https://sw25.wikidot.com/spell:burning-soul",
    "note": null,
    "mechanics": [
@@ -5720,7 +5549,6 @@
   {
    "key": "deficiency",
    "name": "⏩△Deficiency",
-   "uuid": "Compendium.sw25-library.spells.Item.GRNitx5AQMSKuCZk",
    "sourceUrl": "https://sw25.wikidot.com/spell:deficiency",
    "note": null,
    "mechanics": [
@@ -5784,7 +5612,6 @@
   {
    "key": "supernova bomb",
    "name": "Supernova Bomb",
-   "uuid": "Compendium.sw25-library.spells.Item.GZ32QhAnjPYwAKsw",
    "sourceUrl": "https://sw25.wikidot.com/spell:supernova-bomb",
    "note": null,
    "mechanics": [
@@ -5820,7 +5647,6 @@
   {
    "key": "chaff grenade",
    "name": "Chaff Grenade",
-   "uuid": "Compendium.sw25-library.spells.Item.GdyiHYrWXdAppTSQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:chaff-grenade",
    "note": null,
    "mechanics": [
@@ -5839,7 +5665,6 @@
   {
    "key": "multiple actor/crash bear",
    "name": "Multiple Actor/Crash Bear",
-   "uuid": "Compendium.sw25-library.spells.Item.GsrBzNdDpe9ezkYr",
    "sourceUrl": "https://sw25.wikidot.com/spell:multiple-actor-crash-bear",
    "note": null,
    "mechanics": [
@@ -5874,7 +5699,6 @@
   {
    "key": "big defender/roc",
    "name": "⏩△Big Defender/Roc",
-   "uuid": "Compendium.sw25-library.spells.Item.GtnYHwhbQrfGFBYp",
    "sourceUrl": "https://sw25.wikidot.com/spell:big-defender-roc",
    "note": null,
    "mechanics": [
@@ -5893,7 +5717,6 @@
   {
    "key": "stun bullet",
    "name": "⏩Stun Bullet",
-   "uuid": "Compendium.sw25-library.spells.Item.GwQnYJoneEKyoQ9i",
    "sourceUrl": "https://sw25.wikidot.com/spell:stun-bullet",
    "note": null,
    "mechanics": [
@@ -5939,7 +5762,6 @@
   {
    "key": "delude enchantment",
    "name": "Delude Enchantment",
-   "uuid": "Compendium.sw25-library.spells.Item.H7h7PwpdCZ2UTgxR",
    "sourceUrl": "https://sw25.wikidot.com/spell:delude-enchantment",
    "note": null,
    "mechanics": [
@@ -5974,7 +5796,6 @@
   {
    "key": "nature's reprisal",
    "name": "Nature's Reprisal",
-   "uuid": "Compendium.sw25-library.spells.Item.H8GTDcDwvIRfNZly",
    "sourceUrl": "https://sw25.wikidot.com/spell:natures-reprisal",
    "note": null,
    "mechanics": [
@@ -6001,7 +5822,6 @@
   {
    "key": "ultimate healing",
    "name": "Ultimate Healing",
-   "uuid": "Compendium.sw25-library.spells.Item.HMQkEjpY6xEPKXgh",
    "sourceUrl": "https://sw25.wikidot.com/fspell:ultimate-healing",
    "note": null,
    "mechanics": [
@@ -6022,7 +5842,6 @@
   {
    "key": "holy war",
    "name": "Holy War",
-   "uuid": "Compendium.sw25-library.spells.Item.HQWenstHPMz0YD3P",
    "sourceUrl": "https://sw25.wikidot.com/spell:holy-war",
    "note": null,
    "mechanics": [
@@ -6064,7 +5883,6 @@
   {
    "key": "deafness",
    "name": "Deafness",
-   "uuid": "Compendium.sw25-library.spells.Item.HTelUVmsC7kt6vDA",
    "sourceUrl": "https://sw25.wikidot.com/spell:deafness",
    "note": null,
    "mechanics": [
@@ -6083,7 +5901,6 @@
   {
    "key": "venom breath",
    "name": "Venom Breath",
-   "uuid": "Compendium.sw25-library.spells.Item.HWi0zMd0PlrQQH1o",
    "sourceUrl": "https://sw25.wikidot.com/spell:venom-breath",
    "note": null,
    "mechanics": [
@@ -6129,7 +5946,6 @@
   {
    "key": "tinder",
    "name": "Tinder",
-   "uuid": "Compendium.sw25-library.spells.Item.HWz8t45BMS6YhCww",
    "sourceUrl": "https://sw25.wikidot.com/fspell:tinder",
    "note": null,
    "mechanics": [
@@ -6149,7 +5965,6 @@
   {
    "key": "shower of healing bullets",
    "name": "⏩Shower of Healing Bullets",
-   "uuid": "Compendium.sw25-library.spells.Item.HXEHzFVWv1EWXpbo",
    "sourceUrl": "https://sw25.wikidot.com/spell:shower-of-healing-bullets",
    "note": null,
    "mechanics": [
@@ -6182,7 +5997,6 @@
   {
    "key": "life insurance",
    "name": "Life Insurance",
-   "uuid": "Compendium.sw25-library.spells.Item.HXlL2jFZtLYAs9CY",
    "sourceUrl": "https://sw25.wikidot.com/spell:life-insurance",
    "note": null,
    "mechanics": [
@@ -6201,7 +6015,6 @@
   {
    "key": "become dragon",
    "name": "Become Dragon",
-   "uuid": "Compendium.sw25-library.spells.Item.HYg7krxReG7y6JRj",
    "sourceUrl": "https://sw25.wikidot.com/spell:become-dragon",
    "note": null,
    "mechanics": [
@@ -6228,7 +6041,6 @@
   {
    "key": "blaze shower",
    "name": "Blaze Shower",
-   "uuid": "Compendium.sw25-library.spells.Item.HaVHsjNom19OE2Ju",
    "sourceUrl": "https://sw25.wikidot.com/spell:blaze-shower",
    "note": null,
    "mechanics": [
@@ -6254,7 +6066,6 @@
   {
    "key": "treat bullet",
    "name": "⏩Treat Bullet",
-   "uuid": "Compendium.sw25-library.spells.Item.HlQ3mWF32k7Df0Pc",
    "sourceUrl": "https://sw25.wikidot.com/spell:treat-bullet",
    "note": null,
    "mechanics": [
@@ -6304,7 +6115,6 @@
   {
    "key": "teleport",
    "name": "Teleport",
-   "uuid": "Compendium.sw25-library.spells.Item.Ho2Its1J20D2JIGf",
    "sourceUrl": "https://sw25.wikidot.com/spell:teleport",
    "note": null,
    "mechanics": [
@@ -6321,7 +6131,6 @@
   {
    "key": "inspiration",
    "name": "Inspiration",
-   "uuid": "Compendium.sw25-library.spells.Item.HpFcBhKXx3F3P1Gz",
    "sourceUrl": "https://sw25.wikidot.com/spell:inspiration",
    "note": null,
    "mechanics": [
@@ -6340,7 +6149,6 @@
   {
    "key": "neutralize",
    "name": "Neutralize",
-   "uuid": "Compendium.sw25-library.spells.Item.HyWYezXlalGKxhpU",
    "sourceUrl": "https://sw25.wikidot.com/fspell:neutralize",
    "note": null,
    "mechanics": [
@@ -6357,7 +6165,6 @@
   {
    "key": "three shot lightning",
    "name": "Three Shot Lightning",
-   "uuid": "Compendium.sw25-library.spells.Item.I2b7it5UeuwJaiBK",
    "sourceUrl": "https://sw25.wikidot.com/spell:three-shot-lightning",
    "note": null,
    "mechanics": [
@@ -6376,7 +6183,6 @@
   {
    "key": "petri-cloud",
    "name": "Petri-Cloud",
-   "uuid": "Compendium.sw25-library.spells.Item.I9bZkLkXzMXsW6G2",
    "sourceUrl": "https://sw25.wikidot.com/spell:petri-cloud",
    "note": null,
    "mechanics": [
@@ -6403,7 +6209,6 @@
   {
    "key": "anti-magic barrier",
    "name": "⏩△Anti-Magic Barrier",
-   "uuid": "Compendium.sw25-library.spells.Item.IAJrOqs5s7ITC08d",
    "sourceUrl": "https://sw25.wikidot.com/spell:anti-magic-barrier",
    "note": null,
    "mechanics": [
@@ -6457,7 +6262,6 @@
   {
    "key": "machina armor",
    "name": "Machina Armor",
-   "uuid": "Compendium.sw25-library.spells.Item.ICkByjMTEhigOL3H",
    "sourceUrl": "https://sw25.wikidot.com/spell:machina-armor",
    "note": null,
    "mechanics": [
@@ -6498,7 +6302,6 @@
   {
    "key": "treat pain",
    "name": "Treat Pain",
-   "uuid": "Compendium.sw25-library.spells.Item.IJ3US55qUgbKpamx",
    "sourceUrl": "https://sw25.wikidot.com/spell:treat-pain",
    "note": null,
    "mechanics": [
@@ -6547,7 +6350,6 @@
   {
    "key": "pebble shot",
    "name": "Pebble Shot",
-   "uuid": "Compendium.sw25-library.spells.Item.IPFFaymue6Wq7Yb4",
    "sourceUrl": "https://sw25.wikidot.com/fspell:pebble-shot",
    "note": null,
    "mechanics": [
@@ -6573,7 +6375,6 @@
   {
    "key": "double up",
    "name": "⏩Double Up",
-   "uuid": "Compendium.sw25-library.spells.Item.IeL8SpxCGwa0Fdqt",
    "sourceUrl": "https://sw25.wikidot.com/spell:double-up",
    "note": null,
    "mechanics": [
@@ -6615,7 +6416,6 @@
   {
    "key": "peace",
    "name": "Peace",
-   "uuid": "Compendium.sw25-library.spells.Item.IhUZdhRgFEZIsNZo",
    "sourceUrl": "https://sw25.wikidot.com/spell:peace",
    "note": null,
    "mechanics": [
@@ -6632,7 +6432,6 @@
   {
    "key": "genocide bullet",
    "name": "⏩Genocide Bullet",
-   "uuid": "Compendium.sw25-library.spells.Item.Ijq3CyUYP3j4Fxlm",
    "sourceUrl": "https://sw25.wikidot.com/spell:genocide-bullet",
    "note": null,
    "mechanics": [
@@ -6670,7 +6469,6 @@
   {
    "key": "crack",
    "name": "Crack",
-   "uuid": "Compendium.sw25-library.spells.Item.IkXTlW2krxlGy2Re",
    "sourceUrl": "https://sw25.wikidot.com/fspell:crack",
    "note": null,
    "mechanics": [
@@ -6706,7 +6504,6 @@
   {
    "key": "appraisal",
    "name": "Appraisal",
-   "uuid": "Compendium.sw25-library.spells.Item.IxNm79QR8p36y1eY",
    "sourceUrl": "https://sw25.wikidot.com/spell:appraisal",
    "note": null,
    "mechanics": [
@@ -6733,7 +6530,6 @@
   {
    "key": "thorn bash",
    "name": "Thorn Bash",
-   "uuid": "Compendium.sw25-library.spells.Item.J5bu9x1l7Alzmh8j",
    "sourceUrl": "https://sw25.wikidot.com/spell:thorn-bash",
    "note": null,
    "mechanics": [
@@ -6782,7 +6578,6 @@
   {
    "key": "fire protector",
    "name": "⏩△Fire Protector",
-   "uuid": "Compendium.sw25-library.spells.Item.JHPOFYanYZi6RPuZ",
    "sourceUrl": "https://sw25.wikidot.com/spell:fire-protector",
    "note": null,
    "mechanics": [
@@ -6801,7 +6596,6 @@
   {
    "key": "contact portal",
    "name": "Contact Portal",
-   "uuid": "Compendium.sw25-library.spells.Item.JRxqszC1J2S16UGy",
    "sourceUrl": "https://sw25.wikidot.com/spell:contact-portal",
    "note": null,
    "mechanics": [
@@ -6820,7 +6614,6 @@
   {
    "key": "wall walking",
    "name": "Wall Walking",
-   "uuid": "Compendium.sw25-library.spells.Item.JbSCJbyvNOpJ0jgF",
    "sourceUrl": "https://sw25.wikidot.com/spell:wall-walking",
    "note": null,
    "mechanics": [
@@ -6839,7 +6632,6 @@
   {
    "key": "targeting sight",
    "name": "⏩Targeting Sight",
-   "uuid": "Compendium.sw25-library.spells.Item.JcCrkIr8MpIJxYlB",
    "sourceUrl": "https://sw25.wikidot.com/spell:targeting-sight",
    "note": null,
    "mechanics": [
@@ -6863,7 +6655,6 @@
   {
    "key": "daemon's tax",
    "name": "⏩△Daemon's Tax",
-   "uuid": "Compendium.sw25-library.spells.Item.JsKofMwMZ03nQE6x",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-tax",
    "note": null,
    "mechanics": [
@@ -6902,7 +6693,6 @@
   {
    "key": "blizzard",
    "name": "Blizzard",
-   "uuid": "Compendium.sw25-library.spells.Item.JswO2KYHyvTcshKh",
    "sourceUrl": "https://sw25.wikidot.com/spell:blizzard",
    "note": null,
    "mechanics": [
@@ -6938,7 +6728,6 @@
   {
    "key": "money distraction",
    "name": "Money Distraction",
-   "uuid": "Compendium.sw25-library.spells.Item.K6UpTrw6C46aLcxJ",
    "sourceUrl": "https://sw25.wikidot.com/spell:money-distraction",
    "note": null,
    "mechanics": [
@@ -6955,7 +6744,6 @@
   {
    "key": "fairy support",
    "name": "Fairy Support",
-   "uuid": "Compendium.sw25-library.spells.Item.K7yQbFIceb7rnPzH",
    "sourceUrl": "https://sw25.wikidot.com/fspell:fairy-support",
    "note": null,
    "mechanics": [
@@ -6990,7 +6778,6 @@
   {
    "key": "freeze",
    "name": "Freeze",
-   "uuid": "Compendium.sw25-library.spells.Item.KBSGl7nwHfDerg5s",
    "sourceUrl": "https://sw25.wikidot.com/fspell:freeze",
    "note": null,
    "mechanics": [
@@ -7038,7 +6825,6 @@
   {
    "key": "blood branded",
    "name": "Blood Branded",
-   "uuid": "Compendium.sw25-library.spells.Item.KBcuICKxULZmb8VM",
    "sourceUrl": "https://sw25.wikidot.com/spell:blood-branded",
    "note": null,
    "mechanics": [
@@ -7067,7 +6853,6 @@
   {
    "key": "earth shield",
    "name": "Earth Shield",
-   "uuid": "Compendium.sw25-library.spells.Item.KFHeZwXbQPwMe157",
    "sourceUrl": "https://sw25.wikidot.com/spell:earth-shield",
    "note": null,
    "mechanics": [
@@ -7091,7 +6876,6 @@
   {
    "key": "star guide",
    "name": "Star Guide",
-   "uuid": "Compendium.sw25-library.spells.Item.KRoBe05hKOqujSbb",
    "sourceUrl": "https://sw25.wikidot.com/spell:star-guide",
    "note": null,
    "mechanics": [
@@ -7108,7 +6892,6 @@
   {
    "key": "canine perception",
    "name": "Canine Perception",
-   "uuid": "Compendium.sw25-library.spells.Item.KVVSAOgmfnpPAGHS",
    "sourceUrl": "https://sw25.wikidot.com/spell:canine-perception",
    "note": null,
    "mechanics": [
@@ -7128,7 +6911,6 @@
   {
    "key": "machina wings",
    "name": "Machina Wings",
-   "uuid": "Compendium.sw25-library.spells.Item.KZwpCCXMD6cWAXrv",
    "sourceUrl": "https://sw25.wikidot.com/spell:machina-wings",
    "note": null,
    "mechanics": [
@@ -7155,7 +6937,6 @@
   {
    "key": "troops of ignis",
    "name": "Troops of Ignis",
-   "uuid": "Compendium.sw25-library.spells.Item.KbkfKTKrWoVPe0Vy",
    "sourceUrl": "https://sw25.wikidot.com/spell:troops-of-ignis",
    "note": null,
    "mechanics": [
@@ -7174,7 +6955,6 @@
   {
    "key": "automobile",
    "name": "Automobile",
-   "uuid": "Compendium.sw25-library.spells.Item.KfXcSJSBaSKAEjw6",
    "sourceUrl": "https://sw25.wikidot.com/spell:automobile",
    "note": null,
    "mechanics": [
@@ -7205,7 +6985,6 @@
   {
    "key": "lunar attack",
    "name": "Lunar Attack",
-   "uuid": "Compendium.sw25-library.spells.Item.KojoilCzyuLl65cb",
    "sourceUrl": "https://sw25.wikidot.com/spell:lunar-attack",
    "note": null,
    "mechanics": [
@@ -7254,7 +7033,6 @@
   {
    "key": "cure stone",
    "name": "Cure Stone",
-   "uuid": "Compendium.sw25-library.spells.Item.KqHRyiruEjwbi7vv",
    "sourceUrl": "https://sw25.wikidot.com/spell:cure-stone",
    "note": null,
    "mechanics": [
@@ -7273,7 +7051,6 @@
   {
    "key": "gain trust",
    "name": "Gain Trust",
-   "uuid": "Compendium.sw25-library.spells.Item.KsJG5K81zOqVkVeS",
    "sourceUrl": "https://sw25.wikidot.com/spell:gain-trust",
    "note": null,
    "mechanics": [
@@ -7290,7 +7067,6 @@
   {
    "key": "sacred bandage",
    "name": "Sacred Bandage",
-   "uuid": "Compendium.sw25-library.spells.Item.Kv13hRT4Z4oBMzTI",
    "sourceUrl": "https://sw25.wikidot.com/spell:sacred-bandage",
    "note": null,
    "mechanics": [
@@ -7341,7 +7117,6 @@
   {
    "key": "petrovenom",
    "name": "Petrovenom",
-   "uuid": "Compendium.sw25-library.spells.Item.KyIxqNNpQ89B6Yc0",
    "sourceUrl": "https://sw25.wikidot.com/spell:petrovenom",
    "note": null,
    "mechanics": [
@@ -7396,7 +7171,6 @@
   {
    "key": "machina cannon",
    "name": "Machina Cannon",
-   "uuid": "Compendium.sw25-library.spells.Item.L2RVohugxeK7PLV3",
    "sourceUrl": "https://sw25.wikidot.com/spell:machina-cannon",
    "note": null,
    "mechanics": [
@@ -7422,7 +7196,6 @@
   {
    "key": "meteor strike",
    "name": "Meteor Strike",
-   "uuid": "Compendium.sw25-library.spells.Item.L6X2m6PzSBgsl37i",
    "sourceUrl": "https://sw25.wikidot.com/spell:meteor-strike",
    "note": null,
    "mechanics": [
@@ -7448,7 +7221,6 @@
   {
    "key": "sharp eye/tiger",
    "name": "△Sharp Eye/Tiger",
-   "uuid": "Compendium.sw25-library.spells.Item.LdDVSYcqzE2o75qt",
    "sourceUrl": "https://sw25.wikidot.com/spell:sharp-eye-tiger",
    "note": null,
    "mechanics": [
@@ -7467,7 +7239,6 @@
   {
    "key": "secret voice",
    "name": "Secret Voice",
-   "uuid": "Compendium.sw25-library.spells.Item.LdQCFwB4H25VX7MS",
    "sourceUrl": "https://sw25.wikidot.com/fspell:secret-voice",
    "note": null,
    "mechanics": [
@@ -7484,7 +7255,6 @@
   {
    "key": "pigeon mail",
    "name": "Pigeon Mail",
-   "uuid": "Compendium.sw25-library.spells.Item.LpByvfIOGJJ5EV2E",
    "sourceUrl": "https://sw25.wikidot.com/spell:pigeon-mail",
    "note": null,
    "mechanics": [
@@ -7511,7 +7281,6 @@
   {
    "key": "far command",
    "name": "Far Command",
-   "uuid": "Compendium.sw25-library.spells.Item.M00OdpeX8crMYp3B",
    "sourceUrl": "https://sw25.wikidot.com/spell:far-command",
    "note": null,
    "mechanics": [
@@ -7530,7 +7299,6 @@
   {
    "key": "infinity circle",
    "name": "Infinity Circle",
-   "uuid": "Compendium.sw25-library.spells.Item.M0GtMmL7Qs5rzORz",
    "sourceUrl": "https://sw25.wikidot.com/spell:infinity-circle",
    "note": null,
    "mechanics": [
@@ -7575,7 +7343,6 @@
   {
    "key": "airtight armor",
    "name": "Airtight Armor",
-   "uuid": "Compendium.sw25-library.spells.Item.M0ce3cc33Or0LYYI",
    "sourceUrl": "https://sw25.wikidot.com/spell:airtight-armor",
    "note": null,
    "mechanics": [
@@ -7612,7 +7379,6 @@
   {
    "key": "incineration",
    "name": "Incineration",
-   "uuid": "Compendium.sw25-library.spells.Item.M9pexa0AJoLUotKm",
    "sourceUrl": "https://sw25.wikidot.com/fspell:incineration",
    "note": null,
    "mechanics": [
@@ -7631,7 +7397,6 @@
   {
    "key": "revenant curse",
    "name": "Revenant Curse",
-   "uuid": "Compendium.sw25-library.spells.Item.MGorwV7sat9mk54E",
    "sourceUrl": "https://sw25.wikidot.com/spell:revenant-curse",
    "note": null,
    "mechanics": [
@@ -7666,7 +7431,6 @@
   {
    "key": "revelation",
    "name": "Revelation",
-   "uuid": "Compendium.sw25-library.spells.Item.MI3CA95BMAsCiq91",
    "sourceUrl": "https://sw25.wikidot.com/spell:revelation",
    "note": null,
    "mechanics": [
@@ -7685,7 +7449,6 @@
   {
    "key": "giant kick",
    "name": "Giant Kick",
-   "uuid": "Compendium.sw25-library.spells.Item.MIFHQNz5kQRkgaeJ",
    "sourceUrl": "https://sw25.wikidot.com/fspell:giant-kick",
    "note": null,
    "mechanics": [
@@ -7750,7 +7513,6 @@
   {
    "key": "raging earth ii",
    "name": "Raging Earth II",
-   "uuid": "Compendium.sw25-library.spells.Item.MieIj8pbVvfTjiUL",
    "sourceUrl": "https://sw25.wikidot.com/spell:raging-earth-ii",
    "note": null,
    "mechanics": [
@@ -7779,7 +7541,6 @@
   {
    "key": "mana integration",
    "name": "Mana Integration",
-   "uuid": "Compendium.sw25-library.spells.Item.N3OJ7rk3cySyHlZm",
    "sourceUrl": "https://sw25.wikidot.com/spell:mana-integration",
    "note": null,
    "mechanics": [
@@ -7798,7 +7559,6 @@
   {
    "key": "glue bomb",
    "name": "Glue Bomb",
-   "uuid": "Compendium.sw25-library.spells.Item.N5zIDvp62O8vTCKz",
    "sourceUrl": "https://sw25.wikidot.com/spell:glue-bomb",
    "note": null,
    "mechanics": [
@@ -7827,7 +7587,6 @@
   {
    "key": "ring protection",
    "name": "Ring Protection",
-   "uuid": "Compendium.sw25-library.spells.Item.N6vAvS8LIr3C4HdJ",
    "sourceUrl": "https://sw25.wikidot.com/fspell:ring-protection",
    "note": null,
    "mechanics": [
@@ -7846,7 +7605,6 @@
   {
    "key": "daemon's snap",
    "name": "Daemon's Snap",
-   "uuid": "Compendium.sw25-library.spells.Item.N8r1twJKitBndm5Y",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-snap",
    "note": null,
    "mechanics": [
@@ -7873,7 +7631,6 @@
   {
    "key": "cure mortality",
    "name": "Cure Mortality",
-   "uuid": "Compendium.sw25-library.spells.Item.NKiZEBIoQfKpBYNM",
    "sourceUrl": "https://sw25.wikidot.com/spell:cure-mortality",
    "note": null,
    "mechanics": [
@@ -7926,7 +7683,6 @@
   {
    "key": "oracle",
    "name": "Oracle",
-   "uuid": "Compendium.sw25-library.spells.Item.NQ64p9L2oNki066q",
    "sourceUrl": "https://sw25.wikidot.com/spell:oracle",
    "note": null,
    "mechanics": [
@@ -7945,7 +7701,6 @@
   {
    "key": "fake gamel",
    "name": "Fake Gamel",
-   "uuid": "Compendium.sw25-library.spells.Item.NZA5LI6Zc8RPtUDz",
    "sourceUrl": "https://sw25.wikidot.com/spell:fake-gamel",
    "note": null,
    "mechanics": [
@@ -7962,7 +7717,6 @@
   {
    "key": "basic healing",
    "name": "Basic Healing",
-   "uuid": "Compendium.sw25-library.spells.Item.Nf5KNQ22gTMsbQwC",
    "sourceUrl": "https://sw25.wikidot.com/fspell:basic-healing",
    "note": null,
    "mechanics": [
@@ -7983,7 +7737,6 @@
   {
    "key": "drain touch",
    "name": "Drain Touch",
-   "uuid": "Compendium.sw25-library.spells.Item.NiZKV8Hi5CjE0fpC",
    "sourceUrl": "https://sw25.wikidot.com/spell:drain-touch",
    "note": null,
    "mechanics": [
@@ -8021,7 +7774,6 @@
   {
    "key": "holy cradle",
    "name": "Holy Cradle",
-   "uuid": "Compendium.sw25-library.spells.Item.Nv2b1XY67ufA17i6",
    "sourceUrl": "https://sw25.wikidot.com/spell:holy-cradle",
    "note": "2026-11-29 reclassification (user decision): left OUT of the current automation and reserved for the future REST-RECOVERY route, to be linked only when that route is implemented correctly. The M02 (Power-based HP healing — CR I pp. 134-137; NOT rest-based recovery per CR I p. 184), M05 (asleep condition) and M22 (revive/awaken) associations were removed: HP/MP restoration is not split across mechanics and no provisional effect or temporary automation is created now. The spell keeps its identity (uuid/sourceUrl) and its compendium description and parameters (printed entry CR I p. 236; duration 3 Hours; magical sleep equivalent to 6 hours of normal sleep, no restoration if awakened early, max twice per day). The GM resolves the sleep restoration manually.",
    "mechanics": []
@@ -8029,7 +7781,6 @@
   {
    "key": "photonic barrier",
    "name": "⏩△Photonic Barrier",
-   "uuid": "Compendium.sw25-library.spells.Item.O6vQgHgTpT2pL6du",
    "sourceUrl": "https://sw25.wikidot.com/spell:photonic-barrier",
    "note": null,
    "mechanics": [
@@ -8064,7 +7815,6 @@
   {
    "key": "reproducer/bloody petal",
    "name": "⏩Reproducer/Bloody Petal",
-   "uuid": "Compendium.sw25-library.spells.Item.OKBmHGuoXw5BAaeg",
    "sourceUrl": "https://sw25.wikidot.com/spell:reproducer-bloody-petal",
    "note": null,
    "mechanics": [
@@ -8085,7 +7835,6 @@
   {
    "key": "gold bridge",
    "name": "Gold Bridge",
-   "uuid": "Compendium.sw25-library.spells.Item.ONTJxmwrUX1G2YpL",
    "sourceUrl": "https://sw25.wikidot.com/fspell:gold-bridge",
    "note": null,
    "mechanics": [
@@ -8104,7 +7853,6 @@
   {
    "key": "dark mist",
    "name": "Dark Mist",
-   "uuid": "Compendium.sw25-library.spells.Item.OSbEQYQasePg0Cx1",
    "sourceUrl": "https://sw25.wikidot.com/spell:dark-mist",
    "note": null,
    "mechanics": [
@@ -8136,7 +7884,6 @@
   {
    "key": "fulfillment",
    "name": "Fulfillment",
-   "uuid": "Compendium.sw25-library.spells.Item.OWYnquCW8WyiuuqF",
    "sourceUrl": "https://sw25.wikidot.com/spell:fulfillment",
    "note": null,
    "mechanics": [
@@ -8171,7 +7918,6 @@
   {
    "key": "cannon bullet",
    "name": "⏩Cannon Bullet",
-   "uuid": "Compendium.sw25-library.spells.Item.Ojf8hJa6ApoZxeVk",
    "sourceUrl": "https://sw25.wikidot.com/spell:cannon-bullet",
    "note": null,
    "mechanics": [
@@ -8197,7 +7943,6 @@
   {
    "key": "tornado",
    "name": "Tornado",
-   "uuid": "Compendium.sw25-library.spells.Item.OmkKztzBpubmlKAT",
    "sourceUrl": "https://sw25.wikidot.com/fspell:tornado",
    "note": null,
    "mechanics": [
@@ -8243,7 +7988,6 @@
   {
    "key": "hallucinogenic spores",
    "name": "Hallucinogenic Spores",
-   "uuid": "Compendium.sw25-library.spells.Item.Ovp2gJ1FGU0pwPhO",
    "sourceUrl": "https://sw25.wikidot.com/spell:hallucinogenic-spores",
    "note": null,
    "mechanics": [
@@ -8502,7 +8246,6 @@
   {
    "key": "restore health",
    "name": "Restore Health",
-   "uuid": "Compendium.sw25-library.spells.Item.P3FoIU4KnoMemmp9",
    "sourceUrl": "https://sw25.wikidot.com/fspell:restore-health",
    "note": null,
    "mechanics": [
@@ -8553,7 +8296,6 @@
   {
    "key": "fire break",
    "name": "Fire Break",
-   "uuid": "Compendium.sw25-library.spells.Item.P4M6RX2gYoX86adN",
    "sourceUrl": "https://sw25.wikidot.com/fspell:fire-break",
    "note": null,
    "mechanics": [
@@ -8580,7 +8322,6 @@
   {
    "key": "instant abyssal zone",
    "name": "Instant Abyssal Zone",
-   "uuid": "Compendium.sw25-library.spells.Item.P82sUU48P3ea4WLY",
    "sourceUrl": "https://sw25.wikidot.com/spell:instant-abyssal-zone",
    "note": null,
    "mechanics": [
@@ -8615,7 +8356,6 @@
   {
    "key": "save the world",
    "name": "Save the World",
-   "uuid": "Compendium.sw25-library.spells.Item.PCV1CxeXpKp9RVmk",
    "sourceUrl": "https://sw25.wikidot.com/spell:save-the-world",
    "note": null,
    "mechanics": [
@@ -8642,7 +8382,6 @@
   {
    "key": "bad vibes",
    "name": "Bad Vibes",
-   "uuid": "Compendium.sw25-library.spells.Item.PCqCleSJlVuzQvXL",
    "sourceUrl": "https://sw25.wikidot.com/spell:bad-vibes",
    "note": null,
    "mechanics": [
@@ -8661,7 +8400,6 @@
   {
    "key": "flame arrow",
    "name": "Flame Arrow",
-   "uuid": "Compendium.sw25-library.spells.Item.PF5r2Y7nT1w0o0jz",
    "sourceUrl": "https://sw25.wikidot.com/fspell:flame-arrow",
    "note": null,
    "mechanics": [
@@ -8697,7 +8435,6 @@
   {
    "key": "mind bomb",
    "name": "Mind Bomb",
-   "uuid": "Compendium.sw25-library.spells.Item.PIxWoecDsX2wVUIN",
    "sourceUrl": "https://sw25.wikidot.com/spell:mind-bomb",
    "note": null,
    "mechanics": [
@@ -8733,7 +8470,6 @@
   {
    "key": "hollow tree gate",
    "name": "Hollow Tree Gate",
-   "uuid": "Compendium.sw25-library.spells.Item.PL2LekrtyQ5EElgA",
    "sourceUrl": "https://sw25.wikidot.com/spell:hollow-tree-gate",
    "note": null,
    "mechanics": [
@@ -8752,7 +8488,6 @@
   {
    "key": "hyper acceleration",
    "name": "⏩△Hyper Acceleration",
-   "uuid": "Compendium.sw25-library.spells.Item.POofYFscIFUqXGxy",
    "sourceUrl": "https://sw25.wikidot.com/spell:hyper-acceleration",
    "note": null,
    "mechanics": [
@@ -8779,7 +8514,6 @@
   {
    "key": "cure poison",
    "name": "Cure Poison",
-   "uuid": "Compendium.sw25-library.spells.Item.PXniq01Mj47pXkEC",
    "sourceUrl": "https://sw25.wikidot.com/spell:cure-poison",
    "note": null,
    "mechanics": [
@@ -8828,7 +8562,6 @@
   {
    "key": "advanced healing",
    "name": "Advanced Healing",
-   "uuid": "Compendium.sw25-library.spells.Item.PwSya7LX2Q1hdQHm",
    "sourceUrl": "https://sw25.wikidot.com/fspell:advanced-healing",
    "note": null,
    "mechanics": [
@@ -8849,7 +8582,6 @@
   {
    "key": "acid cloud",
    "name": "Acid Cloud",
-   "uuid": "Compendium.sw25-library.spells.Item.Q3YoQnoqR57DMLA3",
    "sourceUrl": "https://sw25.wikidot.com/spell:acid-cloud",
    "note": null,
    "mechanics": [
@@ -8875,7 +8607,6 @@
   {
    "key": "hovering",
    "name": "Hovering",
-   "uuid": "Compendium.sw25-library.spells.Item.Q680DsdGyZjOt8NL",
    "sourceUrl": "https://sw25.wikidot.com/fspell:hovering",
    "note": null,
    "mechanics": [
@@ -8894,7 +8625,6 @@
   {
    "key": "spell enhance",
    "name": "Spell Enhance",
-   "uuid": "Compendium.sw25-library.spells.Item.QEKUs3SafeG68g5g",
    "sourceUrl": "https://sw25.wikidot.com/spell:spell-enhance",
    "note": null,
    "mechanics": [
@@ -8929,7 +8659,6 @@
   {
    "key": "sound bomb",
    "name": "Sound Bomb",
-   "uuid": "Compendium.sw25-library.spells.Item.QEcpwVYpwy1szsnf",
    "sourceUrl": "https://sw25.wikidot.com/spell:sound-bomb",
    "note": null,
    "mechanics": [
@@ -8948,7 +8677,6 @@
   {
    "key": "hard lock",
    "name": "Hard Lock",
-   "uuid": "Compendium.sw25-library.spells.Item.QIYPYA26whbLKmgH",
    "sourceUrl": "https://sw25.wikidot.com/spell:hard-lock",
    "note": "2026-11-29 reclassification (user decision): no mechanical automation — no Active Effect and no functional binding. The M13 (dispel/cancellation) and M27 (lock/unlock operation) associations were removed; the spell keeps its identity (uuid/sourceUrl) and its compendium description and parameters (printed entry CR I p. 224; Permanent; target object). All resolution stays GM/manual.",
    "mechanics": []
@@ -8956,7 +8684,6 @@
   {
    "key": "send from abyss",
    "name": "Send from Abyss",
-   "uuid": "Compendium.sw25-library.spells.Item.QKVt2vFxq0gjHNb5",
    "sourceUrl": "https://sw25.wikidot.com/spell:send-from-abyss",
    "note": null,
    "mechanics": [
@@ -8981,7 +8708,6 @@
   {
    "key": "†surrender",
    "name": "†Surrender",
-   "uuid": "Compendium.sw25-library.spells.Item.QRizt7hBjCIrw8Pk",
    "sourceUrl": "https://sw25.wikidot.com/spell:surrender",
    "note": null,
    "mechanics": [
@@ -9000,7 +8726,6 @@
   {
    "key": "purify soul",
    "name": "Purify Soul",
-   "uuid": "Compendium.sw25-library.spells.Item.QRrmbWvozKWtKOW8",
    "sourceUrl": "https://sw25.wikidot.com/spell:purify-soul",
    "note": null,
    "mechanics": [
@@ -9019,7 +8744,6 @@
   {
    "key": "set disguise",
    "name": "Set Disguise",
-   "uuid": "Compendium.sw25-library.spells.Item.QSfg8PO9UtHU9YNK",
    "sourceUrl": "https://sw25.wikidot.com/spell:set-disguise",
    "note": null,
    "mechanics": [
@@ -9036,7 +8760,6 @@
   {
    "key": "mother cloak",
    "name": "Mother Cloak",
-   "uuid": "Compendium.sw25-library.spells.Item.QZtEy0mCVxkSd3WN",
    "sourceUrl": "https://sw25.wikidot.com/spell:mother-cloak",
    "note": null,
    "mechanics": [
@@ -9083,7 +8806,6 @@
   {
    "key": "smoke bomb",
    "name": "Smoke Bomb",
-   "uuid": "Compendium.sw25-library.spells.Item.QaA5AF3XBZH6Khpp",
    "sourceUrl": "https://sw25.wikidot.com/spell:smoke-bomb",
    "note": null,
    "mechanics": [
@@ -9110,7 +8832,6 @@
   {
    "key": "lock on",
    "name": "⏩Lock On",
-   "uuid": "Compendium.sw25-library.spells.Item.QdG2evtRYrMZv91C",
    "sourceUrl": "https://sw25.wikidot.com/spell:lock-on",
    "note": null,
    "mechanics": [
@@ -9129,7 +8850,6 @@
   {
    "key": "call daemon",
    "name": "Call Daemon",
-   "uuid": "Compendium.sw25-library.spells.Item.R1y9fXntktjLIKBv",
    "sourceUrl": "https://sw25.wikidot.com/spell:call-daemon",
    "note": null,
    "mechanics": [
@@ -9148,7 +8868,6 @@
   {
    "key": "call god",
    "name": "Call God",
-   "uuid": "Compendium.sw25-library.spells.Item.RGusIsJfbflYtCYj",
    "sourceUrl": "https://sw25.wikidot.com/spell:call-god",
    "note": null,
    "mechanics": [
@@ -9195,7 +8914,6 @@
   {
    "key": "telescope",
    "name": "Telescope",
-   "uuid": "Compendium.sw25-library.spells.Item.RhV0QU8W1U17vVo7",
    "sourceUrl": "https://sw25.wikidot.com/spell:telescope",
    "note": null,
    "mechanics": [
@@ -9226,7 +8944,6 @@
   {
    "key": "windstorm",
    "name": "Windstorm",
-   "uuid": "Compendium.sw25-library.spells.Item.Rie7GX6gx4xhyQo2",
    "sourceUrl": "https://sw25.wikidot.com/fspell:windstorm",
    "note": null,
    "mechanics": [
@@ -9262,7 +8979,6 @@
   {
    "key": "transfer hp",
    "name": "Transfer HP",
-   "uuid": "Compendium.sw25-library.spells.Item.RjXSB127Y3JiYBgn",
    "sourceUrl": "https://sw25.wikidot.com/spell:transfer-hp",
    "note": null,
    "mechanics": [
@@ -9289,7 +9005,6 @@
   {
    "key": "blood bath",
    "name": "Blood Bath",
-   "uuid": "Compendium.sw25-library.spells.Item.Rv3d0O4qDJoyuA5J",
    "sourceUrl": "https://sw25.wikidot.com/spell:blood-bath",
    "note": null,
    "mechanics": [
@@ -9347,7 +9062,6 @@
   {
    "key": "balance weapon",
    "name": "Balance Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.Rvx8BC6mTl5IGRBD",
    "sourceUrl": "https://sw25.wikidot.com/spell:balance-weapon",
    "note": null,
    "mechanics": [
@@ -9396,7 +9110,6 @@
   {
    "key": "†sacred shield",
    "name": "†Sacred Shield",
-   "uuid": "Compendium.sw25-library.spells.Item.S8BYVIkbjDXMHdJ5",
    "sourceUrl": "https://sw25.wikidot.com/spell:sacred-shield",
    "note": null,
    "mechanics": [
@@ -9459,7 +9172,6 @@
   {
    "key": "physical gimmick",
    "name": "Physical Gimmick",
-   "uuid": "Compendium.sw25-library.spells.Item.SAQBkrOSp9jDUQrb",
    "sourceUrl": "https://sw25.wikidot.com/spell:physical-gimmick",
    "note": null,
    "mechanics": [
@@ -9509,7 +9221,6 @@
   {
    "key": "pack camouflage",
    "name": "Pack Camouflage",
-   "uuid": "Compendium.sw25-library.spells.Item.SRUEx4dQeu5af9WO",
    "sourceUrl": "https://sw25.wikidot.com/spell:pack-camouflage",
    "note": null,
    "mechanics": [
@@ -9526,7 +9237,6 @@
   {
    "key": "silent move",
    "name": "Silent Move",
-   "uuid": "Compendium.sw25-library.spells.Item.SVyE1sNhIEEPtXwA",
    "sourceUrl": "https://sw25.wikidot.com/fspell:silent-move",
    "note": null,
    "mechanics": [
@@ -9545,7 +9255,6 @@
   {
    "key": "shatter symbol",
    "name": "Shatter Symbol",
-   "uuid": "Compendium.sw25-library.spells.Item.SemdamYmU3d3KLp1",
    "sourceUrl": "https://sw25.wikidot.com/spell:shatter-symbol",
    "note": null,
    "mechanics": [
@@ -9566,7 +9275,6 @@
   {
    "key": "blast the wall",
    "name": "Blast the Wall",
-   "uuid": "Compendium.sw25-library.spells.Item.Sm2mmMvQ8fTJFaK0",
    "sourceUrl": "https://sw25.wikidot.com/spell:blast-the-wall",
    "note": null,
    "mechanics": [
@@ -9585,7 +9293,6 @@
   {
    "key": "natural power",
    "name": "Natural Power",
-   "uuid": "Compendium.sw25-library.spells.Item.SptuvY6mEr5tQUkG",
    "sourceUrl": "https://sw25.wikidot.com/spell:natural-power",
    "note": null,
    "mechanics": [
@@ -9620,7 +9327,6 @@
   {
    "key": "spirit knife",
    "name": "Spirit Knife",
-   "uuid": "Compendium.sw25-library.spells.Item.Swz4hoGYDufg1Qs1",
    "sourceUrl": "https://sw25.wikidot.com/spell:spirit-knife",
    "note": null,
    "mechanics": [
@@ -9664,7 +9370,6 @@
   {
    "key": "autonomous shield",
    "name": "Autonomous Shield",
-   "uuid": "Compendium.sw25-library.spells.Item.T4YG8OwKm1J7kY3t",
    "sourceUrl": "https://sw25.wikidot.com/spell:autonomous-shield",
    "note": null,
    "mechanics": [
@@ -9691,7 +9396,6 @@
   {
    "key": "reaping slash",
    "name": "Reaping Slash",
-   "uuid": "Compendium.sw25-library.spells.Item.T4kU043RLgh3Tu55",
    "sourceUrl": "https://sw25.wikidot.com/spell:reaping-slash",
    "note": null,
    "mechanics": [
@@ -9727,7 +9431,6 @@
   {
    "key": "nature master",
    "name": "⏩△Nature Master",
-   "uuid": "Compendium.sw25-library.spells.Item.T8D7uQ7zHVahhbTp",
    "sourceUrl": "https://sw25.wikidot.com/spell:nature-master",
    "note": null,
    "mechanics": [
@@ -9754,7 +9457,6 @@
   {
    "key": "paralyze",
    "name": "Paralyze",
-   "uuid": "Compendium.sw25-library.spells.Item.TXp0gLPNkyTEQlWg",
    "sourceUrl": "https://sw25.wikidot.com/spell:paralyze",
    "note": null,
    "mechanics": [
@@ -9805,7 +9507,6 @@
   {
    "key": "daemon buster",
    "name": "Daemon Buster",
-   "uuid": "Compendium.sw25-library.spells.Item.ThSEu1qz37oRLzVy",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemon-buster",
    "note": null,
    "mechanics": [
@@ -9856,7 +9557,6 @@
   {
    "key": "wolf's bite",
    "name": "Wolf's Bite",
-   "uuid": "Compendium.sw25-library.spells.Item.TtSYR7b5g0PsmhLu",
    "sourceUrl": "https://sw25.wikidot.com/spell:wolfs-bite",
    "note": null,
    "mechanics": [
@@ -9905,7 +9605,6 @@
   {
    "key": "tactile illusion",
    "name": "Tactile Illusion",
-   "uuid": "Compendium.sw25-library.spells.Item.TucCq2cFsvVY6Am2",
    "sourceUrl": "https://sw25.wikidot.com/spell:tactile-illusion",
    "note": null,
    "mechanics": [
@@ -9924,7 +9623,6 @@
   {
    "key": "mana seal",
    "name": "Mana Seal",
-   "uuid": "Compendium.sw25-library.spells.Item.TvwF2b1KDgvNpd6h",
    "sourceUrl": "https://sw25.wikidot.com/spell:mana-seal",
    "note": null,
    "mechanics": [
@@ -9951,7 +9649,6 @@
   {
    "key": "daemon's potential",
    "name": "Daemon's Potential",
-   "uuid": "Compendium.sw25-library.spells.Item.U0suKO9mv7bjieKe",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-potential",
    "note": null,
    "mechanics": [
@@ -9970,7 +9667,6 @@
   {
    "key": "phantom blur",
    "name": "Phantom Blur",
-   "uuid": "Compendium.sw25-library.spells.Item.U0xhNomTANc2qHdB",
    "sourceUrl": "https://sw25.wikidot.com/spell:phantom-blur",
    "note": null,
    "mechanics": [
@@ -10011,7 +9707,6 @@
   {
    "key": "abyssal storm",
    "name": "Abyssal Storm",
-   "uuid": "Compendium.sw25-library.spells.Item.U2jWOKl7IDwdCNSr",
    "sourceUrl": "https://sw25.wikidot.com/spell:abyssal-storm",
    "note": null,
    "mechanics": [
@@ -10065,7 +9760,6 @@
   {
    "key": "calm",
    "name": "Calm",
-   "uuid": "Compendium.sw25-library.spells.Item.U4eCTFCAtE8Nr1Qj",
    "sourceUrl": "https://sw25.wikidot.com/fspell:calm",
    "note": null,
    "mechanics": [
@@ -10084,7 +9778,6 @@
   {
    "key": "‡vice shield",
    "name": "‡Vice Shield",
-   "uuid": "Compendium.sw25-library.spells.Item.U7LEwi6swlz4b4Ag",
    "sourceUrl": "https://sw25.wikidot.com/spell:vice-shield",
    "note": null,
    "mechanics": [
@@ -10135,7 +9828,6 @@
   {
    "key": "reboot",
    "name": "Reboot",
-   "uuid": "Compendium.sw25-library.spells.Item.U9TcFDZWuXIrPvdj",
    "sourceUrl": "https://sw25.wikidot.com/spell:reboot",
    "note": null,
    "mechanics": [
@@ -10154,7 +9846,6 @@
   {
    "key": "ice bolt",
    "name": "Ice Bolt",
-   "uuid": "Compendium.sw25-library.spells.Item.UB5wyBQL1xQfEiQH",
    "sourceUrl": "https://sw25.wikidot.com/fspell:ice-bolt",
    "note": null,
    "mechanics": [
@@ -10180,7 +9871,6 @@
   {
    "key": "battle hymn",
    "name": "Battle Hymn",
-   "uuid": "Compendium.sw25-library.spells.Item.UI3Lc5wzgxjbGOZX",
    "sourceUrl": "https://sw25.wikidot.com/spell:battle-hymn",
    "note": null,
    "mechanics": [
@@ -10216,7 +9906,6 @@
   {
    "key": "draw out",
    "name": "Draw Out",
-   "uuid": "Compendium.sw25-library.spells.Item.UV37xNhfF0juYGpD",
    "sourceUrl": "https://sw25.wikidot.com/spell:draw-out",
    "note": null,
    "mechanics": [
@@ -10294,7 +9983,6 @@
   {
    "key": "summon fairy iii",
    "name": "Summon Fairy III",
-   "uuid": "Compendium.sw25-library.spells.Item.UWnBDbfeoZmkYVlc",
    "sourceUrl": "https://sw25.wikidot.com/fspell:summon-fairy-iii",
    "note": null,
    "mechanics": [
@@ -10313,7 +10001,6 @@
   {
    "key": "guard trading",
    "name": "Guard Trading",
-   "uuid": "Compendium.sw25-library.spells.Item.UalEIW57yjVSoeKB",
    "sourceUrl": "https://sw25.wikidot.com/spell:guard-trading",
    "note": null,
    "mechanics": [
@@ -10330,7 +10017,6 @@
   {
    "key": "flame burst",
    "name": "Flame Burst",
-   "uuid": "Compendium.sw25-library.spells.Item.UgsgaeGKLxXMQrfi",
    "sourceUrl": "https://sw25.wikidot.com/spell:flame-burst",
    "note": null,
    "mechanics": [
@@ -10366,7 +10052,6 @@
   {
    "key": "sanity",
    "name": "Sanity",
-   "uuid": "Compendium.sw25-library.spells.Item.UhD7m9LLa6q7Gd8i",
    "sourceUrl": "https://sw25.wikidot.com/spell:sanity",
    "note": null,
    "mechanics": [
@@ -10383,7 +10068,6 @@
   {
    "key": "icicle weapon",
    "name": "Icicle Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.UlT0Lf0VIhWd5pSu",
    "sourceUrl": "https://sw25.wikidot.com/spell:icicle-weapon",
    "note": null,
    "mechanics": [
@@ -10416,7 +10100,6 @@
   {
    "key": "reincarnation",
    "name": "Reincarnation",
-   "uuid": "Compendium.sw25-library.spells.Item.UqRt9XLTZST1UZzM",
    "sourceUrl": "https://sw25.wikidot.com/spell:reincarnation",
    "note": null,
    "mechanics": [
@@ -10451,7 +10134,6 @@
   {
    "key": "mana camera",
    "name": "Mana Camera",
-   "uuid": "Compendium.sw25-library.spells.Item.Us2XijLHr10o2RFP",
    "sourceUrl": "https://sw25.wikidot.com/spell:mana-camera",
    "note": null,
    "mechanics": [
@@ -10482,7 +10164,6 @@
   {
    "key": "water hammer",
    "name": "Water Hammer",
-   "uuid": "Compendium.sw25-library.spells.Item.UtEUfjvy3s5k3lcT",
    "sourceUrl": "https://sw25.wikidot.com/spell:water-hammer",
    "note": null,
    "mechanics": [
@@ -10518,7 +10199,6 @@
   {
    "key": "bad halation",
    "name": "Bad Halation",
-   "uuid": "Compendium.sw25-library.spells.Item.Uz9KBOcFfVHoadh1",
    "sourceUrl": "https://sw25.wikidot.com/spell:bad-halation",
    "note": null,
    "mechanics": [
@@ -10598,7 +10278,6 @@
   {
    "key": "spark",
    "name": "Spark",
-   "uuid": "Compendium.sw25-library.spells.Item.VC15IwxAzgLT6Jlm",
    "sourceUrl": "https://sw25.wikidot.com/spell:spark",
    "note": null,
    "mechanics": [
@@ -10624,7 +10303,6 @@
   {
    "key": "see-through",
    "name": "See-Through",
-   "uuid": "Compendium.sw25-library.spells.Item.VC2n62Ppom9MxLIW",
    "sourceUrl": "https://sw25.wikidot.com/spell:see-through",
    "note": null,
    "mechanics": [
@@ -10651,7 +10329,6 @@
   {
    "key": "deep block",
    "name": "Deep Block",
-   "uuid": "Compendium.sw25-library.spells.Item.VC2tug04ai6xnwtq",
    "sourceUrl": "https://sw25.wikidot.com/spell:deep-block",
    "note": null,
    "mechanics": [
@@ -10670,7 +10347,6 @@
   {
    "key": "phantom flood",
    "name": "⏩Phantom Flood",
-   "uuid": "Compendium.sw25-library.spells.Item.VDiq5I0SnXJeVL2f",
    "sourceUrl": "https://sw25.wikidot.com/spell:phantom-flood",
    "note": null,
    "mechanics": [
@@ -10706,7 +10382,6 @@
   {
    "key": "distraction",
    "name": "Distraction",
-   "uuid": "Compendium.sw25-library.spells.Item.VMp9CiGTnIElbaLJ",
    "sourceUrl": "https://sw25.wikidot.com/fspell:distraction",
    "note": null,
    "mechanics": [
@@ -10733,7 +10408,6 @@
   {
    "key": "weakness",
    "name": "Weakness",
-   "uuid": "Compendium.sw25-library.spells.Item.VWZk91V9q8TGPMrT",
    "sourceUrl": "https://sw25.wikidot.com/spell:weakness",
    "note": null,
    "mechanics": [
@@ -10781,7 +10455,6 @@
   {
    "key": "forest path",
    "name": "Forest Path",
-   "uuid": "Compendium.sw25-library.spells.Item.VbcFk7ViVeVyQYXt",
    "sourceUrl": "https://sw25.wikidot.com/spell:forest-path",
    "note": null,
    "mechanics": [
@@ -10808,7 +10481,6 @@
   {
    "key": "earth heal",
    "name": "Earth Heal",
-   "uuid": "Compendium.sw25-library.spells.Item.VfSEmhed4Pm1k0eu",
    "sourceUrl": "https://sw25.wikidot.com/spell:earth-heal",
    "note": null,
    "mechanics": [
@@ -10829,7 +10501,6 @@
   {
    "key": "bind operation",
    "name": "Bind Operation",
-   "uuid": "Compendium.sw25-library.spells.Item.VfSgrT8gUQsj4cuu",
    "sourceUrl": "https://sw25.wikidot.com/spell:bind-operation",
    "note": null,
    "mechanics": [
@@ -11085,7 +10756,6 @@
   {
    "key": "penetrate",
    "name": "△Penetrate",
-   "uuid": "Compendium.sw25-library.spells.Item.Vkfak0hhyLVygznB",
    "sourceUrl": "https://sw25.wikidot.com/spell:penetrate",
    "note": null,
    "mechanics": [
@@ -11113,7 +10783,6 @@
   {
    "key": "raging earth",
    "name": "Raging Earth",
-   "uuid": "Compendium.sw25-library.spells.Item.Vu3IW4HDXRoAkeT0",
    "sourceUrl": "https://sw25.wikidot.com/spell:raging-earth",
    "note": null,
    "mechanics": [
@@ -11151,7 +10820,6 @@
   {
    "key": "rich heal",
    "name": "Rich Heal",
-   "uuid": "Compendium.sw25-library.spells.Item.W1B8z3s5P9myhddr",
    "sourceUrl": "https://sw25.wikidot.com/fspell:rich-heal",
    "note": null,
    "mechanics": [
@@ -11172,7 +10840,6 @@
   {
    "key": "levitation",
    "name": "Levitation",
-   "uuid": "Compendium.sw25-library.spells.Item.W6LRFb50EQI912oO",
    "sourceUrl": "https://sw25.wikidot.com/spell:levitation",
    "note": null,
    "mechanics": [
@@ -11191,7 +10858,6 @@
   {
    "key": "earth heal ii",
    "name": "Earth Heal II",
-   "uuid": "Compendium.sw25-library.spells.Item.W7qZobrJowP7UJGV",
    "sourceUrl": "https://sw25.wikidot.com/spell:earth-heal-ii",
    "note": null,
    "mechanics": [
@@ -11217,7 +10883,6 @@
   {
    "key": "mana search",
    "name": "Mana Search",
-   "uuid": "Compendium.sw25-library.spells.Item.WLdEZH3IcolFdoSC",
    "sourceUrl": "https://sw25.wikidot.com/spell:mana-search",
    "note": null,
    "mechanics": [
@@ -11244,7 +10909,6 @@
   {
    "key": "dominating might",
    "name": "Dominating Might",
-   "uuid": "Compendium.sw25-library.spells.Item.WPbTECvfKzf0SYTQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:dominating-might",
    "note": null,
    "mechanics": [
@@ -11286,7 +10950,6 @@
   {
    "key": "mind link",
    "name": "Mind Link",
-   "uuid": "Compendium.sw25-library.spells.Item.WUwQ0FtUafIJb4HX",
    "sourceUrl": "https://sw25.wikidot.com/fspell:mind-link",
    "note": null,
    "mechanics": [
@@ -11305,7 +10968,6 @@
   {
    "key": "telephony",
    "name": "Telephony",
-   "uuid": "Compendium.sw25-library.spells.Item.WeXl8Q44v0DeVf0Y",
    "sourceUrl": "https://sw25.wikidot.com/spell:telephony",
    "note": null,
    "mechanics": [
@@ -11346,7 +11008,6 @@
   {
    "key": "abyssal vortex",
    "name": "Abyssal Vortex",
-   "uuid": "Compendium.sw25-library.spells.Item.WlqnbRMyQxSdr4FS",
    "sourceUrl": "https://sw25.wikidot.com/spell:abyssal-vortex",
    "note": null,
    "mechanics": [
@@ -11400,7 +11061,6 @@
   {
    "key": "safety zone",
    "name": "Safety Zone",
-   "uuid": "Compendium.sw25-library.spells.Item.WoNYkeWzciOEWptF",
    "sourceUrl": "https://sw25.wikidot.com/spell:safety-zone",
    "note": null,
    "mechanics": [
@@ -11427,7 +11087,6 @@
   {
    "key": "surrounding attackers",
    "name": "Surrounding Attackers",
-   "uuid": "Compendium.sw25-library.spells.Item.WpcLlcTkfybZQwCQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:surrounding-attackers",
    "note": null,
    "mechanics": [
@@ -11459,7 +11118,6 @@
   {
    "key": "erase magic",
    "name": "Erase Magic",
-   "uuid": "Compendium.sw25-library.spells.Item.WuVAAk2gVX6yrm6r",
    "sourceUrl": "https://sw25.wikidot.com/spell:erase-magic",
    "note": null,
    "mechanics": [
@@ -11478,7 +11136,6 @@
   {
    "key": "summon fairy v",
    "name": "Summon Fairy V",
-   "uuid": "Compendium.sw25-library.spells.Item.X1vD1FfJ4VS5wTSz",
    "sourceUrl": "https://sw25.wikidot.com/fspell:summon-fairy-v",
    "note": null,
    "mechanics": [
@@ -11497,7 +11154,6 @@
   {
    "key": "sharp attacker",
    "name": "⏩Sharp Attacker",
-   "uuid": "Compendium.sw25-library.spells.Item.X2CkBSSwY33tJ7gf",
    "sourceUrl": "https://sw25.wikidot.com/spell:sharp-attacker",
    "note": null,
    "mechanics": [
@@ -11516,7 +11172,6 @@
   {
    "key": "cursed doll",
    "name": "Cursed Doll",
-   "uuid": "Compendium.sw25-library.spells.Item.X6rQIBnokY2UOQYV",
    "sourceUrl": "https://sw25.wikidot.com/spell:cursed-doll",
    "note": null,
    "mechanics": [
@@ -11552,7 +11207,6 @@
   {
    "key": "sleep cloud",
    "name": "Sleep Cloud",
-   "uuid": "Compendium.sw25-library.spells.Item.XAUJ7c2k7IbTARYH",
    "sourceUrl": "https://sw25.wikidot.com/spell:sleep-cloud",
    "note": null,
    "mechanics": [
@@ -11581,7 +11235,6 @@
   {
    "key": "enticing aroma",
    "name": "Enticing Aroma",
-   "uuid": "Compendium.sw25-library.spells.Item.XHOGYr8ps2TqCrzf",
    "sourceUrl": "https://sw25.wikidot.com/spell:enticing-aroma",
    "note": null,
    "mechanics": [
@@ -11608,7 +11261,6 @@
   {
    "key": "big defender/dinos",
    "name": "⏩△Big Defender/Dinos",
-   "uuid": "Compendium.sw25-library.spells.Item.XMST2v4bdN01GAOd",
    "sourceUrl": "https://sw25.wikidot.com/spell:big-defender-dinos",
    "note": null,
    "mechanics": [
@@ -11648,7 +11300,6 @@
   {
    "key": "water bridge",
    "name": "Water Bridge",
-   "uuid": "Compendium.sw25-library.spells.Item.XOSbJqQTMUyIRing",
    "sourceUrl": "https://sw25.wikidot.com/spell:water-bridge",
    "note": null,
    "mechanics": [
@@ -11667,7 +11318,6 @@
   {
    "key": "hide in shadow",
    "name": "Hide in Shadow",
-   "uuid": "Compendium.sw25-library.spells.Item.XQWm1smW10lFy7wv",
    "sourceUrl": "https://sw25.wikidot.com/spell:hide-in-shadow",
    "note": null,
    "mechanics": [
@@ -11702,7 +11352,6 @@
   {
    "key": "hybrid",
    "name": "⏩Hybrid",
-   "uuid": "Compendium.sw25-library.spells.Item.Xf9XjzM3thIKkpKd",
    "sourceUrl": "https://sw25.wikidot.com/spell:hybrid",
    "note": null,
    "mechanics": [
@@ -11721,7 +11370,6 @@
   {
    "key": "avoid fairy",
    "name": "Avoid Fairy",
-   "uuid": "Compendium.sw25-library.spells.Item.XgujJ7lWhp8LTv9S",
    "sourceUrl": "https://sw25.wikidot.com/fspell:avoid-fairy",
    "note": null,
    "mechanics": [
@@ -11746,7 +11394,6 @@
   {
    "key": "†banish",
    "name": "†Banish",
-   "uuid": "Compendium.sw25-library.spells.Item.XypX9UWgkbnUsJLV",
    "sourceUrl": "https://sw25.wikidot.com/spell:banish",
    "note": null,
    "mechanics": [
@@ -11806,7 +11453,6 @@
   {
    "key": "apport",
    "name": "Apport",
-   "uuid": "Compendium.sw25-library.spells.Item.Y9wrbMSRLT6j5ZNR",
    "sourceUrl": "https://sw25.wikidot.com/spell:apport",
    "note": null,
    "mechanics": [
@@ -11823,7 +11469,6 @@
   {
    "key": "lightning",
    "name": "Lightning",
-   "uuid": "Compendium.sw25-library.spells.Item.YAUc5xUsmODzROst",
    "sourceUrl": "https://sw25.wikidot.com/spell:lightning",
    "note": null,
    "mechanics": [
@@ -11849,7 +11494,6 @@
   {
    "key": "bless ii",
    "name": "Bless II",
-   "uuid": "Compendium.sw25-library.spells.Item.YBrY9m2WZDc73XMU",
    "sourceUrl": "https://sw25.wikidot.com/spell:bless-ii",
    "note": null,
    "mechanics": [
@@ -11920,7 +11564,6 @@
   {
    "key": "skyship",
    "name": "Skyship",
-   "uuid": "Compendium.sw25-library.spells.Item.YKLJxRB907CZXw4j",
    "sourceUrl": "https://sw25.wikidot.com/spell:skyship",
    "note": null,
    "mechanics": [
@@ -11941,7 +11584,6 @@
   {
    "key": "savage discord",
    "name": "Savage Discord",
-   "uuid": "Compendium.sw25-library.spells.Item.YKfyEu4Ua3kcg0TP",
    "sourceUrl": "https://sw25.wikidot.com/spell:savage-discord",
    "note": null,
    "mechanics": [
@@ -11960,7 +11602,6 @@
   {
    "key": "blood mist",
    "name": "Blood Mist",
-   "uuid": "Compendium.sw25-library.spells.Item.YOvjFIiYmlXnrUsz",
    "sourceUrl": "https://sw25.wikidot.com/spell:blood-mist",
    "note": null,
    "mechanics": [
@@ -12028,7 +11669,6 @@
   {
    "key": "charm",
    "name": "Charm",
-   "uuid": "Compendium.sw25-library.spells.Item.YWBqxktaXb5IHzXd",
    "sourceUrl": "https://sw25.wikidot.com/spell:charm",
    "note": null,
    "mechanics": [
@@ -12074,7 +11714,6 @@
   {
    "key": "re-command",
    "name": "⏩Re-Command",
-   "uuid": "Compendium.sw25-library.spells.Item.Ydw3EPzexGOEY4VH",
    "sourceUrl": "https://sw25.wikidot.com/spell:re-command",
    "note": null,
    "mechanics": [
@@ -12111,7 +11750,6 @@
   {
    "key": "shield circle",
    "name": "Shield Circle",
-   "uuid": "Compendium.sw25-library.spells.Item.Ye8xymSGBXDnmuqf",
    "sourceUrl": "https://sw25.wikidot.com/spell:shield-circle",
    "note": null,
    "mechanics": [
@@ -12168,7 +11806,6 @@
   {
    "key": "fake memory",
    "name": "Fake Memory",
-   "uuid": "Compendium.sw25-library.spells.Item.YoI9nbgDxlPhwh8b",
    "sourceUrl": "https://sw25.wikidot.com/spell:fake-memory",
    "note": null,
    "mechanics": [
@@ -12215,7 +11852,6 @@
   {
    "key": "energy bolt",
    "name": "Energy Bolt",
-   "uuid": "Compendium.sw25-library.spells.Item.Yq72Co4hn4Un2FJ2",
    "sourceUrl": "https://sw25.wikidot.com/spell:energy-bolt",
    "note": null,
    "mechanics": [
@@ -12251,7 +11887,6 @@
   {
    "key": "burst shot",
    "name": "⏩Burst Shot",
-   "uuid": "Compendium.sw25-library.spells.Item.YrxVTHSBhFmxIvYg",
    "sourceUrl": "https://sw25.wikidot.com/spell:burst-shot",
    "note": null,
    "mechanics": [
@@ -12293,7 +11928,6 @@
   {
    "key": "resist bomb",
    "name": "Resist Bomb",
-   "uuid": "Compendium.sw25-library.spells.Item.YydaO00iOVXKIIUn",
    "sourceUrl": "https://sw25.wikidot.com/spell:resist-bomb",
    "note": null,
    "mechanics": [
@@ -12327,7 +11961,6 @@
   {
    "key": "dimension sword",
    "name": "Dimension Sword",
-   "uuid": "Compendium.sw25-library.spells.Item.Yyp0FlrE1V48Svq5",
    "sourceUrl": "https://sw25.wikidot.com/spell:dimension-sword",
    "note": null,
    "mechanics": [
@@ -12353,7 +11986,6 @@
   {
    "key": "quick giving",
    "name": "⏩△Quick Giving",
-   "uuid": "Compendium.sw25-library.spells.Item.ZAqOeUG21sSEq9M4",
    "sourceUrl": "https://sw25.wikidot.com/spell:quick-giving",
    "note": null,
    "mechanics": [
@@ -12372,7 +12004,6 @@
   {
    "key": "force",
    "name": "Force",
-   "uuid": "Compendium.sw25-library.spells.Item.ZBuCKsStbXSIaRV7",
    "sourceUrl": "https://sw25.wikidot.com/spell:force",
    "note": null,
    "mechanics": [
@@ -12398,7 +12029,6 @@
   {
    "key": "whisper heal",
    "name": "Whisper Heal",
-   "uuid": "Compendium.sw25-library.spells.Item.ZHXj5tnNhZfHBsD5",
    "sourceUrl": "https://sw25.wikidot.com/fspell:whisper-heal",
    "note": null,
    "mechanics": [
@@ -12419,7 +12049,6 @@
   {
    "key": "fireport",
    "name": "Fireport",
-   "uuid": "Compendium.sw25-library.spells.Item.ZHcdtmzGeV4eFayz",
    "sourceUrl": "https://sw25.wikidot.com/fspell:fireport",
    "note": null,
    "mechanics": [
@@ -12436,7 +12065,6 @@
   {
    "key": "frenzy",
    "name": "Frenzy",
-   "uuid": "Compendium.sw25-library.spells.Item.ZOvTVjohk5KyQwKD",
    "sourceUrl": "https://sw25.wikidot.com/spell:frenzy",
    "note": null,
    "mechanics": [
@@ -12473,7 +12101,6 @@
   {
    "key": "long strider",
    "name": "⏩Long Strider",
-   "uuid": "Compendium.sw25-library.spells.Item.ZY691sUoLdOOmikE",
    "sourceUrl": "https://sw25.wikidot.com/spell:long-strider",
    "note": null,
    "mechanics": [
@@ -12507,7 +12134,6 @@
   {
    "key": "daemons' spread",
    "name": "⏩△Daemons' Spread",
-   "uuid": "Compendium.sw25-library.spells.Item.ZiSncPdrxjofXgh2",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-spread",
    "note": null,
    "mechanics": [
@@ -12556,7 +12182,6 @@
   {
    "key": "auto guard ii",
    "name": "⏩Auto Guard II",
-   "uuid": "Compendium.sw25-library.spells.Item.Zkj9EpeVl9i7eb1R",
    "sourceUrl": "https://sw25.wikidot.com/spell:auto-guard-ii",
    "note": null,
    "mechanics": [
@@ -12595,7 +12220,6 @@
   {
    "key": "cornucopia",
    "name": "Cornucopia",
-   "uuid": "Compendium.sw25-library.spells.Item.Zl1izDD99URj1uO7",
    "sourceUrl": "https://sw25.wikidot.com/spell:cornucopia",
    "note": null,
    "mechanics": [
@@ -12619,7 +12243,6 @@
   {
    "key": "extended healing",
    "name": "Extended Healing",
-   "uuid": "Compendium.sw25-library.spells.Item.ZlNGSERvomuAaNOP",
    "sourceUrl": "https://sw25.wikidot.com/fspell:extended-healing",
    "note": null,
    "mechanics": [
@@ -12640,7 +12263,6 @@
   {
    "key": "chill rain",
    "name": "Chill Rain",
-   "uuid": "Compendium.sw25-library.spells.Item.ZwXV86ZPnmCedYvn",
    "sourceUrl": "https://sw25.wikidot.com/fspell:chill-rain",
    "note": null,
    "mechanics": [
@@ -12666,7 +12288,6 @@
   {
    "key": "shining spot",
    "name": "Shining Spot",
-   "uuid": "Compendium.sw25-library.spells.Item.aAMXo2NoN6WfatyS",
    "sourceUrl": "https://sw25.wikidot.com/spell:shining-spot",
    "note": null,
    "mechanics": [
@@ -12703,7 +12324,6 @@
   {
    "key": "flash shield",
    "name": "Flash Shield",
-   "uuid": "Compendium.sw25-library.spells.Item.aBmTsLziAogKTnT8",
    "sourceUrl": "https://sw25.wikidot.com/spell:flash-shield",
    "note": null,
    "mechanics": [
@@ -12727,7 +12347,6 @@
   {
    "key": "automobile ii",
    "name": "Automobile II",
-   "uuid": "Compendium.sw25-library.spells.Item.aCAqrs0oCSWckgXQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:automobile-ii",
    "note": null,
    "mechanics": [
@@ -12758,7 +12377,6 @@
   {
    "key": "big defender/sea serpent",
    "name": "⏩△Big Defender/Sea Serpent",
-   "uuid": "Compendium.sw25-library.spells.Item.aDqKJa9q8jInaMWu",
    "sourceUrl": "https://sw25.wikidot.com/spell:big-defender-sea-serpent",
    "note": null,
    "mechanics": [
@@ -12783,7 +12401,6 @@
   {
    "key": "illusion",
    "name": "Illusion",
-   "uuid": "Compendium.sw25-library.spells.Item.aHL6N88KMBbfZdFT",
    "sourceUrl": "https://sw25.wikidot.com/spell:illusion",
    "note": null,
    "mechanics": [
@@ -12802,7 +12419,6 @@
   {
    "key": "translate",
    "name": "Translate",
-   "uuid": "Compendium.sw25-library.spells.Item.aJsFuuUdT6F7AKZ0",
    "sourceUrl": "https://sw25.wikidot.com/spell:translate",
    "note": null,
    "mechanics": [
@@ -12821,7 +12437,6 @@
   {
    "key": "search daemon",
    "name": "Search Daemon",
-   "uuid": "Compendium.sw25-library.spells.Item.aLX016OwLC1FEzO9",
    "sourceUrl": "https://sw25.wikidot.com/spell:search-daemon",
    "note": null,
    "mechanics": [
@@ -12848,7 +12463,6 @@
   {
    "key": "rescue",
    "name": "Rescue",
-   "uuid": "Compendium.sw25-library.spells.Item.aScswdtKpDLWbPo8",
    "sourceUrl": "https://sw25.wikidot.com/spell:rescue",
    "note": null,
    "mechanics": [
@@ -12887,7 +12501,6 @@
   {
    "key": "berserk",
    "name": "⏩Berserk",
-   "uuid": "Compendium.sw25-library.spells.Item.afpjvfv2Rj1sKRQU",
    "sourceUrl": "https://sw25.wikidot.com/spell:berserk",
    "note": null,
    "mechanics": [
@@ -12999,7 +12612,6 @@
   {
    "key": "wing flyer ii",
    "name": "⏩△Wing Flyer II",
-   "uuid": "Compendium.sw25-library.spells.Item.b06ksO3PUdcQ2lNF",
    "sourceUrl": "https://sw25.wikidot.com/spell:wing-flyer-ii",
    "note": null,
    "mechanics": [
@@ -13018,7 +12630,6 @@
   {
    "key": "three storms",
    "name": "Three Storms",
-   "uuid": "Compendium.sw25-library.spells.Item.b1axLZkXLDcshZN6",
    "sourceUrl": "https://sw25.wikidot.com/spell:three-storms",
    "note": null,
    "mechanics": [
@@ -13044,7 +12655,6 @@
   {
    "key": "maelstrom",
    "name": "Maelstrom",
-   "uuid": "Compendium.sw25-library.spells.Item.b40ONAjxzn228y7m",
    "sourceUrl": "https://sw25.wikidot.com/fspell:maelstrom",
    "note": null,
    "mechanics": [
@@ -13080,7 +12690,6 @@
   {
    "key": "summon fairy vi",
    "name": "Summon Fairy VI",
-   "uuid": "Compendium.sw25-library.spells.Item.b5yrUqeyrbja4aqf",
    "sourceUrl": "https://sw25.wikidot.com/fspell:summon-fairy-vi",
    "note": null,
    "mechanics": [
@@ -13099,7 +12708,6 @@
   {
    "key": "sterile tent",
    "name": "Sterile Tent",
-   "uuid": "Compendium.sw25-library.spells.Item.bHdJm6NfXKluASZj",
    "sourceUrl": "https://sw25.wikidot.com/spell:sterile-tent",
    "note": null,
    "mechanics": [
@@ -13136,7 +12744,6 @@
   {
    "key": "life signal",
    "name": "Life Signal",
-   "uuid": "Compendium.sw25-library.spells.Item.bNTywfgw1g4kcU5G",
    "sourceUrl": "https://sw25.wikidot.com/spell:life-signal",
    "note": null,
    "mechanics": [
@@ -13187,7 +12794,6 @@
   {
    "key": "missile protection",
    "name": "Missile Protection",
-   "uuid": "Compendium.sw25-library.spells.Item.bjaaFKnj8HF6orVJ",
    "sourceUrl": "https://sw25.wikidot.com/fspell:missile-protection",
    "note": null,
    "mechanics": [
@@ -13206,7 +12812,6 @@
   {
    "key": "distress reading",
    "name": "Distress Reading",
-   "uuid": "Compendium.sw25-library.spells.Item.blds75BkDYcpUiF1",
    "sourceUrl": "https://sw25.wikidot.com/spell:distress-reading",
    "note": null,
    "mechanics": [
@@ -13225,7 +12830,6 @@
   {
    "key": "technical trap",
    "name": "Technical Trap",
-   "uuid": "Compendium.sw25-library.spells.Item.bmlqc7mv8ng2M3vi",
    "sourceUrl": "https://sw25.wikidot.com/spell:technical-trap",
    "note": null,
    "mechanics": [
@@ -13250,7 +12854,6 @@
   {
    "key": "fire weapon",
    "name": "Fire Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.boAr9FtdJUSeVCOW",
    "sourceUrl": "https://sw25.wikidot.com/spell:fire-weapon",
    "note": null,
    "mechanics": [
@@ -13283,7 +12886,6 @@
   {
    "key": "escape",
    "name": "Escape",
-   "uuid": "Compendium.sw25-library.spells.Item.cBnuNRKpP37SqNQj",
    "sourceUrl": "https://sw25.wikidot.com/spell:escape",
    "note": null,
    "mechanics": [
@@ -13308,7 +12910,6 @@
   {
    "key": "virtual toughness ii",
    "name": "Virtual Toughness II",
-   "uuid": "Compendium.sw25-library.spells.Item.cDRPuoPxMQDsyUI5",
    "sourceUrl": "https://sw25.wikidot.com/fspell:virtual-toughness-ii",
    "note": null,
    "mechanics": [
@@ -13327,7 +12928,6 @@
   {
    "key": "mana house",
    "name": "Mana House",
-   "uuid": "Compendium.sw25-library.spells.Item.cI7zfSYgH38K0kq0",
    "sourceUrl": "https://sw25.wikidot.com/spell:mana-house",
    "note": null,
    "mechanics": [
@@ -13348,7 +12948,6 @@
   {
    "key": "evil dream",
    "name": "Evil Dream",
-   "uuid": "Compendium.sw25-library.spells.Item.cJhdqoxrdhNzxZS4",
    "sourceUrl": "https://sw25.wikidot.com/fspell:evil-dream",
    "note": null,
    "mechanics": [
@@ -13403,7 +13002,6 @@
   {
    "key": "life sensor",
    "name": "Life Sensor",
-   "uuid": "Compendium.sw25-library.spells.Item.cJpPsCtWsPq1nJsl",
    "sourceUrl": "https://sw25.wikidot.com/spell:life-sensor",
    "note": null,
    "mechanics": [
@@ -13420,7 +13018,6 @@
   {
    "key": "down burst",
    "name": "Down Burst",
-   "uuid": "Compendium.sw25-library.spells.Item.cMNCFAJEXHPHMkNn",
    "sourceUrl": "https://sw25.wikidot.com/fspell:down-burst",
    "note": null,
    "mechanics": [
@@ -13439,7 +13036,6 @@
   {
    "key": "ray",
    "name": "Ray",
-   "uuid": "Compendium.sw25-library.spells.Item.cO9BRYCFadrrummY",
    "sourceUrl": "https://sw25.wikidot.com/spell:ray",
    "note": null,
    "mechanics": [
@@ -13481,7 +13077,6 @@
   {
    "key": "machine repair",
    "name": "Machine Repair",
-   "uuid": "Compendium.sw25-library.spells.Item.cUIzS3nMijV0mtK7",
    "sourceUrl": "https://sw25.wikidot.com/spell:machine-repair",
    "note": null,
    "mechanics": [
@@ -13502,7 +13097,6 @@
   {
    "key": "daemon's blade",
    "name": "⏩△Daemon's Blade",
-   "uuid": "Compendium.sw25-library.spells.Item.cc1NNKtmVjikDJJS",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-blade",
    "note": null,
    "mechanics": [
@@ -13543,7 +13137,6 @@
   {
    "key": "evil silhouette",
    "name": "Evil Silhouette",
-   "uuid": "Compendium.sw25-library.spells.Item.ceQgxw8nSm98RztC",
    "sourceUrl": "https://sw25.wikidot.com/spell:evil-silhouette",
    "note": null,
    "mechanics": [
@@ -13598,7 +13191,6 @@
   {
    "key": "atrophy",
    "name": "△Atrophy",
-   "uuid": "Compendium.sw25-library.spells.Item.cj6fqudY9bqU0vEd",
    "sourceUrl": "https://sw25.wikidot.com/spell:atrophy",
    "note": null,
    "mechanics": [
@@ -13640,7 +13232,6 @@
   {
    "key": "†erase soulscar",
    "name": "†Erase Soulscar",
-   "uuid": "Compendium.sw25-library.spells.Item.cj73pMJaA3jHPedL",
    "sourceUrl": "https://sw25.wikidot.com/spell:erase-soulscar",
    "note": null,
    "mechanics": [
@@ -13661,7 +13252,6 @@
   {
    "key": "peaceful nature",
    "name": "Peaceful Nature",
-   "uuid": "Compendium.sw25-library.spells.Item.cqTUU7snh3AgtKaQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:peaceful-nature",
    "note": null,
    "mechanics": [
@@ -13680,7 +13270,6 @@
   {
    "key": "handle fairy",
    "name": "Handle Fairy",
-   "uuid": "Compendium.sw25-library.spells.Item.cqcQYROzgLfqjVJd",
    "sourceUrl": "https://sw25.wikidot.com/fspell:handle-fairy",
    "note": null,
    "mechanics": [
@@ -13704,7 +13293,6 @@
   {
    "key": "machina greaves",
    "name": "⏩Machina Greaves",
-   "uuid": "Compendium.sw25-library.spells.Item.cxQaMFdCBATuaL1F",
    "sourceUrl": "https://sw25.wikidot.com/spell:machina-greaves",
    "note": null,
    "mechanics": [
@@ -13729,7 +13317,6 @@
   {
    "key": "explore abyss",
    "name": "Explore Abyss",
-   "uuid": "Compendium.sw25-library.spells.Item.cxTHhh8Sc3caNzXe",
    "sourceUrl": "https://sw25.wikidot.com/spell:explore-abyss",
    "note": null,
    "mechanics": [
@@ -13761,7 +13348,6 @@
   {
    "key": "holography",
    "name": "Holography",
-   "uuid": "Compendium.sw25-library.spells.Item.d1XwHYpcbv0LUABT",
    "sourceUrl": "https://sw25.wikidot.com/spell:holography",
    "note": null,
    "mechanics": [
@@ -13780,7 +13366,6 @@
   {
    "key": "abyssal legion",
    "name": "Abyssal Legion",
-   "uuid": "Compendium.sw25-library.spells.Item.dHksbaCIht5rNScm",
    "sourceUrl": "https://sw25.wikidot.com/spell:abyssal-legion",
    "note": null,
    "mechanics": [
@@ -13860,7 +13445,6 @@
   {
    "key": "timer clock",
    "name": "⏩Timer Clock",
-   "uuid": "Compendium.sw25-library.spells.Item.dLZZX5fSadV25u3v",
    "sourceUrl": "https://sw25.wikidot.com/spell:timer-clock",
    "note": null,
    "mechanics": [
@@ -13879,7 +13463,6 @@
   {
    "key": "avoid healing",
    "name": "Avoid Healing",
-   "uuid": "Compendium.sw25-library.spells.Item.dOXwNah6CmqAKMdv",
    "sourceUrl": "https://sw25.wikidot.com/spell:avoid-healing",
    "note": null,
    "mechanics": [
@@ -13918,7 +13501,6 @@
   {
    "key": "forget",
    "name": "Forget",
-   "uuid": "Compendium.sw25-library.spells.Item.dOthpBDuSCTo7dEx",
    "sourceUrl": "https://sw25.wikidot.com/fspell:forget",
    "note": null,
    "mechanics": [
@@ -13937,7 +13519,6 @@
   {
    "key": "protection",
    "name": "Protection",
-   "uuid": "Compendium.sw25-library.spells.Item.dUPQPXBQhBpBBPmx",
    "sourceUrl": "https://sw25.wikidot.com/spell:protection",
    "note": null,
    "mechanics": [
@@ -14001,7 +13582,6 @@
   {
    "key": "sense enemy",
    "name": "Sense Enemy",
-   "uuid": "Compendium.sw25-library.spells.Item.dc48PvGPUzcfDMLX",
    "sourceUrl": "https://sw25.wikidot.com/spell:sense-enemy",
    "note": null,
    "mechanics": [
@@ -14018,7 +13598,6 @@
   {
    "key": "water screen",
    "name": "Water Screen",
-   "uuid": "Compendium.sw25-library.spells.Item.dfBAn0pm8GACLcCx",
    "sourceUrl": "https://sw25.wikidot.com/fspell:water-screen",
    "note": null,
    "mechanics": [
@@ -14042,7 +13621,6 @@
   {
    "key": "revenge force",
    "name": "⏩△Revenge Force",
-   "uuid": "Compendium.sw25-library.spells.Item.dpAFk6HJAFTcuDLP",
    "sourceUrl": "https://sw25.wikidot.com/spell:revenge-force",
    "note": null,
    "mechanics": [
@@ -14079,7 +13657,6 @@
   {
    "key": "resurrection",
    "name": "Resurrection",
-   "uuid": "Compendium.sw25-library.spells.Item.ds0bZmNEVl4oCryU",
    "sourceUrl": "https://sw25.wikidot.com/spell:resurrection",
    "note": null,
    "mechanics": [
@@ -14096,7 +13673,6 @@
   {
    "key": "signal bullet",
    "name": "⏩Signal Bullet",
-   "uuid": "Compendium.sw25-library.spells.Item.dxDZh8jIDkw51FAa",
    "sourceUrl": "https://sw25.wikidot.com/spell:signal-bullet",
    "note": null,
    "mechanics": [
@@ -14387,7 +13963,6 @@
   {
    "key": "flare",
    "name": "Flare",
-   "uuid": "Compendium.sw25-library.spells.Item.dy5cuRBIyOXlVXn1",
    "sourceUrl": "https://sw25.wikidot.com/fspell:flare",
    "note": null,
    "mechanics": [
@@ -14406,7 +13981,6 @@
   {
    "key": "dimension gate",
    "name": "Dimension Gate",
-   "uuid": "Compendium.sw25-library.spells.Item.dyOBqlAAiIYSpGaK",
    "sourceUrl": "https://sw25.wikidot.com/spell:dimension-gate",
    "note": null,
    "mechanics": [
@@ -14425,7 +13999,6 @@
   {
    "key": "grace of lumiere",
    "name": "Grace of Lumiere",
-   "uuid": "Compendium.sw25-library.spells.Item.eVfLV8NzwY1goYFe",
    "sourceUrl": "https://sw25.wikidot.com/spell:grace-of-lumiere",
    "note": null,
    "mechanics": [
@@ -14444,7 +14017,6 @@
   {
    "key": "enchant weapon",
    "name": "Enchant Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.efhY0auJiQgnrAWX",
    "sourceUrl": "https://sw25.wikidot.com/spell:enchant-weapon",
    "note": null,
    "mechanics": [
@@ -14477,7 +14049,6 @@
   {
    "key": "homing laser",
    "name": "⏩Homing Laser",
-   "uuid": "Compendium.sw25-library.spells.Item.er4kBaicNWczRsRG",
    "sourceUrl": "https://sw25.wikidot.com/spell:homing-laser",
    "note": null,
    "mechanics": [
@@ -14502,7 +14073,6 @@
   {
    "key": "daemon's flight",
    "name": "Daemon's Flight",
-   "uuid": "Compendium.sw25-library.spells.Item.ezIZSnLGcCQYgQGl",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-flight",
    "note": null,
    "mechanics": [
@@ -14550,7 +14120,6 @@
   {
    "key": "balance time",
    "name": "Balance Time",
-   "uuid": "Compendium.sw25-library.spells.Item.f5BxfWeyXewTBKfo",
    "sourceUrl": "https://sw25.wikidot.com/spell:balance-time",
    "note": null,
    "mechanics": [
@@ -14567,7 +14136,6 @@
   {
    "key": "grenade",
    "name": "Grenade",
-   "uuid": "Compendium.sw25-library.spells.Item.fDawmSGNhaB5fF8J",
    "sourceUrl": "https://sw25.wikidot.com/spell:grenade",
    "note": null,
    "mechanics": [
@@ -14593,7 +14161,6 @@
   {
    "key": "change fraud",
    "name": "Change Fraud",
-   "uuid": "Compendium.sw25-library.spells.Item.fFE7MOkFkRLekfuy",
    "sourceUrl": "https://sw25.wikidot.com/spell:change-fraud",
    "note": null,
    "mechanics": [
@@ -14610,7 +14177,6 @@
   {
    "key": "lightning march",
    "name": "Lightning March",
-   "uuid": "Compendium.sw25-library.spells.Item.fJW5nIw4Cx5teWvo",
    "sourceUrl": "https://sw25.wikidot.com/spell:lightning-march",
    "note": null,
    "mechanics": [
@@ -14656,7 +14222,6 @@
   {
    "key": "glider cloak",
    "name": "⏩Glider Cloak",
-   "uuid": "Compendium.sw25-library.spells.Item.fJoX4SgEw0VWHoQl",
    "sourceUrl": "https://sw25.wikidot.com/spell:glider-cloak",
    "note": null,
    "mechanics": [
@@ -14685,7 +14250,6 @@
   {
    "key": "blindness",
    "name": "Blindness",
-   "uuid": "Compendium.sw25-library.spells.Item.fKjQEF8GCFcpIYBL",
    "sourceUrl": "https://sw25.wikidot.com/spell:blindness",
    "note": null,
    "mechanics": [
@@ -14704,7 +14268,6 @@
   {
    "key": "create weapon",
    "name": "Create Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.fW7oJAuOwdwLWSLI",
    "sourceUrl": "https://sw25.wikidot.com/spell:create-weapon",
    "note": null,
    "mechanics": [
@@ -14731,7 +14294,6 @@
   {
    "key": "pile shooter",
    "name": "⏩Pile Shooter",
-   "uuid": "Compendium.sw25-library.spells.Item.fZ7wMNk7p0WCFGe3",
    "sourceUrl": "https://sw25.wikidot.com/spell:pile-shooter",
    "note": null,
    "mechanics": [
@@ -14798,7 +14360,6 @@
   {
    "key": "poisonous attacker",
    "name": "⏩Poisonous Attacker",
-   "uuid": "Compendium.sw25-library.spells.Item.fashzBNNwXcVpj1O",
    "sourceUrl": "https://sw25.wikidot.com/spell:poisonous-attacker",
    "note": null,
    "mechanics": [
@@ -14840,7 +14401,6 @@
   {
    "key": "soul drain",
    "name": "Soul Drain",
-   "uuid": "Compendium.sw25-library.spells.Item.foUMh5ow2XySlYhy",
    "sourceUrl": "https://sw25.wikidot.com/spell:soul-drain",
    "note": null,
    "mechanics": [
@@ -14908,7 +14468,6 @@
   {
    "key": "cure injury",
    "name": "Cure Injury",
-   "uuid": "Compendium.sw25-library.spells.Item.fskHTgh4Fa7Xayxs",
    "sourceUrl": "https://sw25.wikidot.com/spell:cure-injury",
    "note": null,
    "mechanics": [
@@ -14956,7 +14515,6 @@
   {
    "key": "light trapper",
    "name": "Light Trapper",
-   "uuid": "Compendium.sw25-library.spells.Item.fxA046JN5k5paVNP",
    "sourceUrl": "https://sw25.wikidot.com/spell:light-trapper",
    "note": null,
    "mechanics": [
@@ -14975,7 +14533,6 @@
   {
    "key": "panic run",
    "name": "Panic Run",
-   "uuid": "Compendium.sw25-library.spells.Item.g1fsWd1iAh0khqp1",
    "sourceUrl": "https://sw25.wikidot.com/fspell:panic-run",
    "note": null,
    "mechanics": [
@@ -14994,7 +14551,6 @@
   {
    "key": "fire javelin",
    "name": "Fire Javelin",
-   "uuid": "Compendium.sw25-library.spells.Item.g4SyLjOi41z4YjCq",
    "sourceUrl": "https://sw25.wikidot.com/fspell:fire-javelin",
    "note": null,
    "mechanics": [
@@ -15020,7 +14576,6 @@
   {
    "key": "take the lead ii",
    "name": "△Take The Lead II",
-   "uuid": "Compendium.sw25-library.spells.Item.g6K8yQEADQAcPnNd",
    "sourceUrl": "https://sw25.wikidot.com/spell:take-the-lead-ii",
    "note": null,
    "mechanics": [
@@ -15053,7 +14608,6 @@
   {
    "key": "piercer",
    "name": "⏩Piercer",
-   "uuid": "Compendium.sw25-library.spells.Item.gFq8T9VhWAM72NXW",
    "sourceUrl": "https://sw25.wikidot.com/spell:piercer",
    "note": null,
    "mechanics": [
@@ -15072,7 +14626,6 @@
   {
    "key": "vampiric weapon",
    "name": "Vampiric Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.gIuubc5kmCfk6CXF",
    "sourceUrl": "https://sw25.wikidot.com/spell:vampiric-weapon",
    "note": null,
    "mechanics": [
@@ -15099,7 +14652,6 @@
   {
    "key": "summon fairy vii",
    "name": "Summon Fairy VII",
-   "uuid": "Compendium.sw25-library.spells.Item.gKAbGhK8AXMgQQYI",
    "sourceUrl": "https://sw25.wikidot.com/fspell:summon-fairy-vii",
    "note": null,
    "mechanics": [
@@ -15118,7 +14670,6 @@
   {
    "key": "barrier circle",
    "name": "Barrier Circle",
-   "uuid": "Compendium.sw25-library.spells.Item.gNBwwX3cHN5PIN3y",
    "sourceUrl": "https://sw25.wikidot.com/spell:barrier-circle",
    "note": null,
    "mechanics": [
@@ -15145,7 +14696,6 @@
   {
    "key": "chaos explosion",
    "name": "Chaos Explosion",
-   "uuid": "Compendium.sw25-library.spells.Item.gOziOdKd4MbWQmiG",
    "sourceUrl": "https://sw25.wikidot.com/fspell:chaos-explosion",
    "note": null,
    "mechanics": [
@@ -15171,7 +14721,6 @@
   {
    "key": "reproducer/living tree",
    "name": "⏩Reproducer/Living Tree",
-   "uuid": "Compendium.sw25-library.spells.Item.gPXOE4ezuVCSWAE2",
    "sourceUrl": "https://sw25.wikidot.com/spell:reproducer-living-tree",
    "note": null,
    "mechanics": [
@@ -15192,7 +14741,6 @@
   {
    "key": "dull weapon",
    "name": "Dull Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.gbaFWjzBQKuIJSX4",
    "sourceUrl": "https://sw25.wikidot.com/spell:dull-weapon",
    "note": null,
    "mechanics": [
@@ -15216,7 +14764,6 @@
   {
    "key": "whirlwind",
    "name": "Whirlwind",
-   "uuid": "Compendium.sw25-library.spells.Item.giHPf7AvK9EGGYpM",
    "sourceUrl": "https://sw25.wikidot.com/fspell:whirlwind",
    "note": null,
    "mechanics": [
@@ -15233,7 +14780,6 @@
   {
    "key": "slow",
    "name": "Slow",
-   "uuid": "Compendium.sw25-library.spells.Item.gkM02xYtUncuwOs5",
    "sourceUrl": "https://sw25.wikidot.com/spell:slow",
    "note": null,
    "mechanics": [
@@ -15270,7 +14816,6 @@
   {
    "key": "jealousy",
    "name": "Jealousy",
-   "uuid": "Compendium.sw25-library.spells.Item.grVfeldWIKKfj5Rf",
    "sourceUrl": "https://sw25.wikidot.com/spell:jealousy",
    "note": null,
    "mechanics": [
@@ -15287,7 +14832,6 @@
   {
    "key": "mind blank",
    "name": "Mind Blank",
-   "uuid": "Compendium.sw25-library.spells.Item.grncXBaamAaMcUPa",
    "sourceUrl": "https://sw25.wikidot.com/fspell:mind-blank",
    "note": null,
    "mechanics": [
@@ -15306,7 +14850,6 @@
   {
    "key": "weather forecast",
    "name": "Weather Forecast",
-   "uuid": "Compendium.sw25-library.spells.Item.gtK7uUFg0pmafH8T",
    "sourceUrl": "https://sw25.wikidot.com/spell:weather-forecast",
    "note": null,
    "mechanics": [
@@ -15326,7 +14869,6 @@
   {
    "key": "unsummon gate",
    "name": "Unsummon Gate",
-   "uuid": "Compendium.sw25-library.spells.Item.gu4pUkkunZFAOgwj",
    "sourceUrl": "https://sw25.wikidot.com/spell:unsummon-gate",
    "note": null,
    "mechanics": [
@@ -15355,7 +14897,6 @@
   {
    "key": "counter magic",
    "name": "Counter Magic",
-   "uuid": "Compendium.sw25-library.spells.Item.guZcFHiewBWXUzDL",
    "sourceUrl": "https://sw25.wikidot.com/spell:counter-magic",
    "note": null,
    "mechanics": [
@@ -15395,7 +14936,6 @@
   {
    "key": "abyssal zone",
    "name": "Abyssal Zone",
-   "uuid": "Compendium.sw25-library.spells.Item.gzEMqVGrFj9AX92x",
    "sourceUrl": "https://sw25.wikidot.com/spell:abyssal-zone",
    "note": null,
    "mechanics": [
@@ -15430,7 +14970,6 @@
   {
    "key": "protection iii",
    "name": "Protection III",
-   "uuid": "Compendium.sw25-library.spells.Item.h5mkgjGgzh5ezPAJ",
    "sourceUrl": "https://sw25.wikidot.com/spell:protection-iii",
    "note": null,
    "mechanics": [
@@ -15502,7 +15041,6 @@
   {
    "key": "tongues",
    "name": "Tongues",
-   "uuid": "Compendium.sw25-library.spells.Item.hCGklI5XeLkaTnzq",
    "sourceUrl": "https://sw25.wikidot.com/spell:tongues",
    "note": null,
    "mechanics": [
@@ -15519,7 +15057,6 @@
   {
    "key": "ice storm",
    "name": "Ice Storm",
-   "uuid": "Compendium.sw25-library.spells.Item.hJhr4B8C3z9GkW3T",
    "sourceUrl": "https://sw25.wikidot.com/fspell:ice-storm",
    "note": null,
    "mechanics": [
@@ -15555,7 +15092,6 @@
   {
    "key": "air walking",
    "name": "Air Walking",
-   "uuid": "Compendium.sw25-library.spells.Item.hPjF3UTQEqmdBkTC",
    "sourceUrl": "https://sw25.wikidot.com/fspell:air-walking",
    "note": null,
    "mechanics": [
@@ -15574,7 +15110,6 @@
   {
    "key": "skybike",
    "name": "Skybike",
-   "uuid": "Compendium.sw25-library.spells.Item.hUkYAe0mx8BBbnQ8",
    "sourceUrl": "https://sw25.wikidot.com/spell:skybike",
    "note": null,
    "mechanics": [
@@ -15605,7 +15140,6 @@
   {
    "key": "steal mind",
    "name": "Steal Mind",
-   "uuid": "Compendium.sw25-library.spells.Item.hebt1kSa61jOWrQe",
    "sourceUrl": "https://sw25.wikidot.com/spell:steal-mind",
    "note": null,
    "mechanics": [
@@ -15651,7 +15185,6 @@
   {
    "key": "adiposity",
    "name": "Adiposity",
-   "uuid": "Compendium.sw25-library.spells.Item.hgvCvEf2PO0rTZK8",
    "sourceUrl": "https://sw25.wikidot.com/spell:adiposity",
    "note": null,
    "mechanics": [
@@ -15693,7 +15226,6 @@
   {
    "key": "scape doll",
    "name": "Scape Doll",
-   "uuid": "Compendium.sw25-library.spells.Item.hnFejbqZffT1ERYf",
    "sourceUrl": "https://sw25.wikidot.com/spell:scape-doll",
    "note": null,
    "mechanics": [
@@ -15710,7 +15242,6 @@
   {
    "key": "emergency arrival",
    "name": "Emergency Arrival",
-   "uuid": "Compendium.sw25-library.spells.Item.hypsCH4OvG6N6Bx2",
    "sourceUrl": "https://sw25.wikidot.com/spell:emergency-arrival",
    "note": null,
    "mechanics": [
@@ -15727,7 +15258,6 @@
   {
    "key": "possession",
    "name": "Possession",
-   "uuid": "Compendium.sw25-library.spells.Item.i8KDq4JkFv7XhFot",
    "sourceUrl": "https://sw25.wikidot.com/spell:possession",
    "note": null,
    "mechanics": [
@@ -15746,7 +15276,6 @@
   {
    "key": "natural power ii",
    "name": "Natural Power II",
-   "uuid": "Compendium.sw25-library.spells.Item.iFx63bWFcz44t3DQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:natural-power-ii",
    "note": null,
    "mechanics": [
@@ -15781,7 +15310,6 @@
   {
    "key": "awaken",
    "name": "Awaken",
-   "uuid": "Compendium.sw25-library.spells.Item.iK6611Ch77ZHOii9",
    "sourceUrl": "https://sw25.wikidot.com/spell:awaken",
    "note": null,
    "mechanics": [
@@ -15848,7 +15376,6 @@
   {
    "key": "mental boost",
    "name": "Mental Boost",
-   "uuid": "Compendium.sw25-library.spells.Item.iRnXd27WXubES6M8",
    "sourceUrl": "https://sw25.wikidot.com/spell:mental-boost",
    "note": null,
    "mechanics": [
@@ -15908,7 +15435,6 @@
   {
    "key": "natural haven",
    "name": "Natural Haven",
-   "uuid": "Compendium.sw25-library.spells.Item.iUPVbrGdNEkt05Lk",
    "sourceUrl": "https://sw25.wikidot.com/spell:natural-haven",
    "note": null,
    "mechanics": [
@@ -15943,7 +15469,6 @@
   {
    "key": "quick resurrection",
    "name": "Quick Resurrection",
-   "uuid": "Compendium.sw25-library.spells.Item.iVhp7xaoqRNRGWNw",
    "sourceUrl": "https://sw25.wikidot.com/spell:quick-resurrection",
    "note": null,
    "mechanics": [
@@ -15970,7 +15495,6 @@
   {
    "key": "wing flyer",
    "name": "⏩△Wing Flyer",
-   "uuid": "Compendium.sw25-library.spells.Item.iWc4rS3gU1wJwMkJ",
    "sourceUrl": "https://sw25.wikidot.com/spell:wing-flyer",
    "note": null,
    "mechanics": [
@@ -15989,7 +15513,6 @@
   {
    "key": "laser bullet",
    "name": "⏩Laser Bullet",
-   "uuid": "Compendium.sw25-library.spells.Item.iYgY8o9uLOwogbxI",
    "sourceUrl": "https://sw25.wikidot.com/spell:laser-bullet",
    "note": null,
    "mechanics": [
@@ -16038,7 +15561,6 @@
   {
    "key": "stone wall",
    "name": "Stone Wall",
-   "uuid": "Compendium.sw25-library.spells.Item.ikW0sMD2H6ncvHXZ",
    "sourceUrl": "https://sw25.wikidot.com/fspell:stone-wall",
    "note": null,
    "mechanics": [
@@ -16075,7 +15597,6 @@
   {
    "key": "defense master",
    "name": "Defense Master",
-   "uuid": "Compendium.sw25-library.spells.Item.ikciQJrHvNAe8Ila",
    "sourceUrl": "https://sw25.wikidot.com/spell:defense-master",
    "note": null,
    "mechanics": [
@@ -16094,7 +15615,6 @@
   {
    "key": "summon fairy ii",
    "name": "Summon Fairy II",
-   "uuid": "Compendium.sw25-library.spells.Item.inlOrMTs6p9bnaIv",
    "sourceUrl": "https://sw25.wikidot.com/fspell:summon-fairy-ii",
    "note": null,
    "mechanics": [
@@ -16113,7 +15633,6 @@
   {
    "key": "cure blindness",
    "name": "Cure Blindness",
-   "uuid": "Compendium.sw25-library.spells.Item.ipf8fGkm2ovSjvuv",
    "sourceUrl": "https://sw25.wikidot.com/spell:cure-blindness",
    "note": null,
    "mechanics": [
@@ -16142,7 +15661,6 @@
   {
    "key": "healing bullet",
    "name": "⏩Healing Bullet",
-   "uuid": "Compendium.sw25-library.spells.Item.iphtFDfzHwwymYAf",
    "sourceUrl": "https://sw25.wikidot.com/spell:healing-bullet",
    "note": null,
    "mechanics": [
@@ -16175,7 +15693,6 @@
   {
    "key": "crimson fang",
    "name": "Crimson Fang",
-   "uuid": "Compendium.sw25-library.spells.Item.itrbGe1UaL0zPbzg",
    "sourceUrl": "https://sw25.wikidot.com/spell:crimson-fang",
    "note": null,
    "mechanics": [
@@ -16214,7 +15731,6 @@
   {
    "key": "preservation",
    "name": "Preservation",
-   "uuid": "Compendium.sw25-library.spells.Item.iuXCbG1uEkbldhsW",
    "sourceUrl": "https://sw25.wikidot.com/spell:preservation",
    "note": null,
    "mechanics": [
@@ -16233,7 +15749,6 @@
   {
    "key": "immortal image",
    "name": "Immortal Image",
-   "uuid": "Compendium.sw25-library.spells.Item.ixI7s1cnHTZkVveQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:immortal-image",
    "note": null,
    "mechanics": [
@@ -16292,7 +15807,6 @@
   {
    "key": "minimum leap",
    "name": "⏩△Minimum Leap",
-   "uuid": "Compendium.sw25-library.spells.Item.jCCPbkEb9aSmZ4rV",
    "sourceUrl": "https://sw25.wikidot.com/spell:minimum-leap",
    "note": null,
    "mechanics": [
@@ -16317,7 +15831,6 @@
   {
    "key": "counter sense",
    "name": "Counter Sense",
-   "uuid": "Compendium.sw25-library.spells.Item.jRn2MhM9A7E6twyK",
    "sourceUrl": "https://sw25.wikidot.com/spell:counter-sense",
    "note": null,
    "mechanics": [
@@ -16334,7 +15847,6 @@
   {
    "key": "summon insects",
    "name": "Summon Insects",
-   "uuid": "Compendium.sw25-library.spells.Item.jnM335TbUuA7bLnr",
    "sourceUrl": "https://sw25.wikidot.com/spell:summon-insects",
    "note": null,
    "mechanics": [
@@ -16368,7 +15880,6 @@
   {
    "key": "purification",
    "name": "Purification",
-   "uuid": "Compendium.sw25-library.spells.Item.joVXfP9PoBFRSRCd",
    "sourceUrl": "https://sw25.wikidot.com/fspell:purification",
    "note": null,
    "mechanics": [
@@ -16387,7 +15898,6 @@
   {
    "key": "nap",
    "name": "Nap",
-   "uuid": "Compendium.sw25-library.spells.Item.jvdrc9EDWzocmo0D",
    "sourceUrl": "https://sw25.wikidot.com/spell:nap",
    "note": null,
    "mechanics": [
@@ -16426,7 +15936,6 @@
   {
    "key": "unlock",
    "name": "Unlock",
-   "uuid": "Compendium.sw25-library.spells.Item.kAdoZ6YTcR0yMpQV",
    "sourceUrl": "https://sw25.wikidot.com/spell:unlock",
    "note": null,
    "mechanics": [
@@ -16465,7 +15974,6 @@
   {
    "key": "blink",
    "name": "⏩△Blink",
-   "uuid": "Compendium.sw25-library.spells.Item.kGCJvqVFuGSd0IL0",
    "sourceUrl": "https://sw25.wikidot.com/spell:blink",
    "note": null,
    "mechanics": [
@@ -16494,7 +16002,6 @@
   {
    "key": "sneak",
    "name": "Sneak",
-   "uuid": "Compendium.sw25-library.spells.Item.kPkRbyXjMDil483D",
    "sourceUrl": "https://sw25.wikidot.com/spell:sneak",
    "note": null,
    "mechanics": [
@@ -16513,7 +16020,6 @@
   {
    "key": "nightwalker",
    "name": "Nightwalker",
-   "uuid": "Compendium.sw25-library.spells.Item.ka9TUFGgJlp8yoGg",
    "sourceUrl": "https://sw25.wikidot.com/spell:nightwalker",
    "note": null,
    "mechanics": [
@@ -16538,7 +16044,6 @@
   {
    "key": "sense magic",
    "name": "Sense Magic",
-   "uuid": "Compendium.sw25-library.spells.Item.kbEUYbK8Cpeom2I8",
    "sourceUrl": "https://sw25.wikidot.com/spell:sense-magic",
    "note": null,
    "mechanics": [
@@ -16555,7 +16060,6 @@
   {
    "key": "disclose daemons",
    "name": "△Disclose Daemons",
-   "uuid": "Compendium.sw25-library.spells.Item.kjiw0j6ECfPUtsOz",
    "sourceUrl": "https://sw25.wikidot.com/spell:disclose-daemons",
    "note": null,
    "mechanics": [
@@ -16582,7 +16086,6 @@
   {
    "key": "earthquake",
    "name": "Earthquake",
-   "uuid": "Compendium.sw25-library.spells.Item.kryajAM9eA72VKI5",
    "sourceUrl": "https://sw25.wikidot.com/fspell:earthquake",
    "note": null,
    "mechanics": [
@@ -16633,7 +16136,6 @@
   {
    "key": "mana absorb",
    "name": "Mana Absorb",
-   "uuid": "Compendium.sw25-library.spells.Item.kswT0HjdWiPtn8cA",
    "sourceUrl": "https://sw25.wikidot.com/spell:mana-absorb",
    "note": null,
    "mechanics": [
@@ -16684,7 +16186,6 @@
   {
    "key": "haste",
    "name": "Haste",
-   "uuid": "Compendium.sw25-library.spells.Item.kun89GyLttzlLehy",
    "sourceUrl": "https://sw25.wikidot.com/spell:haste",
    "note": null,
    "mechanics": [
@@ -16711,7 +16212,6 @@
   {
    "key": "fast pain",
    "name": "⏩Fast Pain",
-   "uuid": "Compendium.sw25-library.spells.Item.kvbHr8bpbbCf1bAW",
    "sourceUrl": "https://sw25.wikidot.com/spell:fast-pain",
    "note": null,
    "mechanics": [
@@ -16746,7 +16246,6 @@
   {
    "key": "noisy disturbance",
    "name": "Noisy Disturbance",
-   "uuid": "Compendium.sw25-library.spells.Item.l4uXPjcJSDdeUgqm",
    "sourceUrl": "https://sw25.wikidot.com/spell:noisy-disturbance",
    "note": null,
    "mechanics": [
@@ -16800,7 +16299,6 @@
   {
    "key": "cold protector",
    "name": "⏩△Cold Protector",
-   "uuid": "Compendium.sw25-library.spells.Item.l65PxDEDzrFNVGrn",
    "sourceUrl": "https://sw25.wikidot.com/spell:cold-protector",
    "note": null,
    "mechanics": [
@@ -16819,7 +16317,6 @@
   {
    "key": "cryo bolt",
    "name": "Cryo Bolt",
-   "uuid": "Compendium.sw25-library.spells.Item.l84ykssjx1X4hwFE",
    "sourceUrl": "https://sw25.wikidot.com/spell:cryo-bolt",
    "note": null,
    "mechanics": [
@@ -16845,7 +16342,6 @@
   {
    "key": "counter daemon",
    "name": "Counter Daemon",
-   "uuid": "Compendium.sw25-library.spells.Item.lOiOTcGLSDGwkUJy",
    "sourceUrl": "https://sw25.wikidot.com/spell:counter-daemon",
    "note": null,
    "mechanics": [
@@ -16882,7 +16378,6 @@
   {
    "key": "cremation",
    "name": "Cremation",
-   "uuid": "Compendium.sw25-library.spells.Item.lrY1MHRY3hZtxovY",
    "sourceUrl": "https://sw25.wikidot.com/spell:cremation",
    "note": null,
    "mechanics": [
@@ -16942,7 +16437,6 @@
   {
    "key": "fairy wish ii",
    "name": "Fairy Wish II",
-   "uuid": "Compendium.sw25-library.spells.Item.lrySXaxWCPLN6Gey",
    "sourceUrl": "https://sw25.wikidot.com/fspell:fairy-wish-ii",
    "note": null,
    "mechanics": [
@@ -16962,7 +16456,6 @@
   {
    "key": "fireball",
    "name": "Fireball",
-   "uuid": "Compendium.sw25-library.spells.Item.lwxcb1yeFr21PBsS",
    "sourceUrl": "https://sw25.wikidot.com/spell:fireball",
    "note": null,
    "mechanics": [
@@ -16988,7 +16481,6 @@
   {
    "key": "weak point",
    "name": "Weak Point",
-   "uuid": "Compendium.sw25-library.spells.Item.m3f3pqZ9D6uqiFop",
    "sourceUrl": "https://sw25.wikidot.com/spell:weak-point",
    "note": null,
    "mechanics": [
@@ -17016,7 +16508,6 @@
   {
    "key": "exhaustive sucking",
    "name": "Exhaustive Sucking",
-   "uuid": "Compendium.sw25-library.spells.Item.mDpudC42w9bQn59H",
    "sourceUrl": "https://sw25.wikidot.com/spell:exhaustive-sucking",
    "note": null,
    "mechanics": [
@@ -17055,7 +16546,6 @@
   {
    "key": "pigeon form",
    "name": "Pigeon Form",
-   "uuid": "Compendium.sw25-library.spells.Item.mFt9Oxu128ZsavVz",
    "sourceUrl": "https://sw25.wikidot.com/spell:pigeon-form",
    "note": null,
    "mechanics": [
@@ -17074,7 +16564,6 @@
   {
    "key": "holy light ii",
    "name": "Holy Light II",
-   "uuid": "Compendium.sw25-library.spells.Item.mHrnfK9WbR8D2uLp",
    "sourceUrl": "https://sw25.wikidot.com/spell:holy-light-ii",
    "note": null,
    "mechanics": [
@@ -17138,7 +16627,6 @@
   {
    "key": "marsavra smash",
    "name": "Marsavra Smash",
-   "uuid": "Compendium.sw25-library.spells.Item.mS8jWP9OtnBWytSQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:marsavra-smash",
    "note": null,
    "mechanics": [
@@ -17202,7 +16690,6 @@
   {
    "key": "conceal self",
    "name": "Conceal Self",
-   "uuid": "Compendium.sw25-library.spells.Item.mV01AU6Ra9OsXqL9",
    "sourceUrl": "https://sw25.wikidot.com/spell:conceal-self",
    "note": null,
    "mechanics": [
@@ -17227,7 +16714,6 @@
   {
    "key": "summon aetherbeast",
    "name": "Summon Aetherbeast",
-   "uuid": "Compendium.sw25-library.spells.Item.mXfTvyA4QEPMBqrn",
    "sourceUrl": "https://sw25.wikidot.com/spell:summon-aetherbeast",
    "note": null,
    "mechanics": [
@@ -17256,7 +16742,6 @@
   {
    "key": "daemon's sense",
    "name": "Daemon's Sense",
-   "uuid": "Compendium.sw25-library.spells.Item.mb4u9X5GW7P6JqSs",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-sense",
    "note": null,
    "mechanics": [
@@ -17309,7 +16794,6 @@
   {
    "key": "holy tree",
    "name": "Holy Tree",
-   "uuid": "Compendium.sw25-library.spells.Item.mfrPOt1tabfdVSYV",
    "sourceUrl": "https://sw25.wikidot.com/spell:holy-tree",
    "note": null,
    "mechanics": [
@@ -17396,7 +16880,6 @@
   {
    "key": "fire blast",
    "name": "Fire Blast",
-   "uuid": "Compendium.sw25-library.spells.Item.mhRbXLgQZg1lxovr",
    "sourceUrl": "https://sw25.wikidot.com/fspell:fire-blast",
    "note": null,
    "mechanics": [
@@ -17422,7 +16905,6 @@
   {
    "key": "protection ii",
    "name": "Protection II",
-   "uuid": "Compendium.sw25-library.spells.Item.mj1TctqLLITKByJH",
    "sourceUrl": "https://sw25.wikidot.com/spell:protection-ii",
    "note": null,
    "mechanics": [
@@ -17494,7 +16976,6 @@
   {
    "key": "firestorm",
    "name": "Firestorm",
-   "uuid": "Compendium.sw25-library.spells.Item.mkPTZutReh7USSZw",
    "sourceUrl": "https://sw25.wikidot.com/fspell:firestorm",
    "note": null,
    "mechanics": [
@@ -17530,7 +17011,6 @@
   {
    "key": "detect enemy",
    "name": "Detect Enemy",
-   "uuid": "Compendium.sw25-library.spells.Item.msoFfgCKMUrd6p5i",
    "sourceUrl": "https://sw25.wikidot.com/spell:detect-enemy",
    "note": null,
    "mechanics": [
@@ -17547,7 +17027,6 @@
   {
    "key": "remove curse",
    "name": "Remove Curse",
-   "uuid": "Compendium.sw25-library.spells.Item.mtHyWP5k7ObjZRlp",
    "sourceUrl": "https://sw25.wikidot.com/spell:remove-curse",
    "note": null,
    "mechanics": [
@@ -17574,7 +17053,6 @@
   {
    "key": "free flight",
    "name": "Free Flight",
-   "uuid": "Compendium.sw25-library.spells.Item.mu9Q3kCFHKa3pOSf",
    "sourceUrl": "https://sw25.wikidot.com/spell:free-flight",
    "note": null,
    "mechanics": [
@@ -17593,7 +17071,6 @@
   {
    "key": "absorb magic",
    "name": "Absorb Magic",
-   "uuid": "Compendium.sw25-library.spells.Item.mxiBPPxRyQzU4aBL",
    "sourceUrl": "https://sw25.wikidot.com/spell:absorb-magic",
    "note": null,
    "mechanics": [
@@ -17622,7 +17099,6 @@
   {
    "key": "completion",
    "name": "⏩△Completion",
-   "uuid": "Compendium.sw25-library.spells.Item.mzBiI8vCiyRGbBcf",
    "sourceUrl": "https://sw25.wikidot.com/spell:completion",
    "note": null,
    "mechanics": [
@@ -17649,7 +17125,6 @@
   {
    "key": "instant undead",
    "name": "Instant Undead",
-   "uuid": "Compendium.sw25-library.spells.Item.mzTfzEGAxcuTxaoD",
    "sourceUrl": "https://sw25.wikidot.com/spell:instant-undead",
    "note": null,
    "mechanics": [
@@ -17680,7 +17155,6 @@
   {
    "key": "scapegoat",
    "name": "Scapegoat",
-   "uuid": "Compendium.sw25-library.spells.Item.n4TOuWWeKjd35W1C",
    "sourceUrl": "https://sw25.wikidot.com/spell:scapegoat",
    "note": null,
    "mechanics": [
@@ -17699,7 +17173,6 @@
   {
    "key": "spirit domination",
    "name": "Spirit Domination",
-   "uuid": "Compendium.sw25-library.spells.Item.nAFEbdAaI1MjKGpO",
    "sourceUrl": "https://sw25.wikidot.com/spell:spirit-domination",
    "note": null,
    "mechanics": [
@@ -17726,7 +17199,6 @@
   {
    "key": "wind voice",
    "name": "Wind Voice",
-   "uuid": "Compendium.sw25-library.spells.Item.nC7NZ21RfE6vbKDs",
    "sourceUrl": "https://sw25.wikidot.com/fspell:wind-voice",
    "note": null,
    "mechanics": [
@@ -17745,7 +17217,6 @@
   {
    "key": "‡vice field",
    "name": "‡Vice Field",
-   "uuid": "Compendium.sw25-library.spells.Item.nK2hmtIZiM7VlkTQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:vice-field",
    "note": null,
    "mechanics": [
@@ -17782,7 +17253,6 @@
   {
    "key": "imitating shadow",
    "name": "Imitating Shadow",
-   "uuid": "Compendium.sw25-library.spells.Item.nLaHFch0k55NCzYJ",
    "sourceUrl": "https://sw25.wikidot.com/spell:imitating-shadow",
    "note": null,
    "mechanics": [
@@ -17842,7 +17312,6 @@
   {
    "key": "double stomp",
    "name": "Double Stomp",
-   "uuid": "Compendium.sw25-library.spells.Item.nPZxPR1KrO1e6Pra",
    "sourceUrl": "https://sw25.wikidot.com/spell:double-stomp",
    "note": null,
    "mechanics": [
@@ -17891,7 +17360,6 @@
   {
    "key": "multitarget",
    "name": "⏩Multitarget",
-   "uuid": "Compendium.sw25-library.spells.Item.np6Jrt6nN2Acwrt8",
    "sourceUrl": "https://sw25.wikidot.com/spell:multitarget",
    "note": null,
    "mechanics": [
@@ -17908,7 +17376,6 @@
   {
    "key": "analyze enchantment",
    "name": "Analyze Enchantment",
-   "uuid": "Compendium.sw25-library.spells.Item.nruaJc13L1iJUC1M",
    "sourceUrl": "https://sw25.wikidot.com/spell:analyze-enchantment",
    "note": null,
    "mechanics": [
@@ -17927,7 +17394,6 @@
   {
    "key": "great snare",
    "name": "Great Snare",
-   "uuid": "Compendium.sw25-library.spells.Item.nwaO3seInesPwgkY",
    "sourceUrl": "https://sw25.wikidot.com/fspell:great-snare",
    "note": null,
    "mechanics": [
@@ -17946,7 +17412,6 @@
   {
    "key": "fire wall",
    "name": "Fire Wall",
-   "uuid": "Compendium.sw25-library.spells.Item.o1GjEn1ansgO7PWq",
    "sourceUrl": "https://sw25.wikidot.com/fspell:fire-wall",
    "note": null,
    "mechanics": [
@@ -18020,7 +17485,6 @@
   {
    "key": "abyssal leap",
    "name": "Abyssal Leap",
-   "uuid": "Compendium.sw25-library.spells.Item.oOQ4rV9PkjT1RSW0",
    "sourceUrl": "https://sw25.wikidot.com/spell:abyssal-leap",
    "note": null,
    "mechanics": [
@@ -18068,7 +17532,6 @@
   {
    "key": "energy javelin",
    "name": "Energy Javelin",
-   "uuid": "Compendium.sw25-library.spells.Item.oUnqw8vpvFlfFs4Y",
    "sourceUrl": "https://sw25.wikidot.com/spell:energy-javelin",
    "note": null,
    "mechanics": [
@@ -18094,7 +17557,6 @@
   {
    "key": "avenger",
    "name": "Avenger",
-   "uuid": "Compendium.sw25-library.spells.Item.obe11ILeg0KJmOcp",
    "sourceUrl": "https://sw25.wikidot.com/spell:avenger",
    "note": null,
    "mechanics": [
@@ -18148,7 +17610,6 @@
   {
    "key": "windcutter",
    "name": "Windcutter",
-   "uuid": "Compendium.sw25-library.spells.Item.okodr8F2F2N8NtBh",
    "sourceUrl": "https://sw25.wikidot.com/fspell:windcutter",
    "note": null,
    "mechanics": [
@@ -18184,7 +17645,6 @@
   {
    "key": "execution",
    "name": "Execution",
-   "uuid": "Compendium.sw25-library.spells.Item.otzm7FlV1JeDtCFT",
    "sourceUrl": "https://sw25.wikidot.com/spell:execution",
    "note": null,
    "mechanics": [
@@ -18201,7 +17661,6 @@
   {
    "key": "detect faith",
    "name": "Detect Faith",
-   "uuid": "Compendium.sw25-library.spells.Item.p20Jr2ihLprULPX5",
    "sourceUrl": "https://sw25.wikidot.com/spell:detect-faith",
    "note": null,
    "mechanics": [
@@ -18218,7 +17677,6 @@
   {
    "key": "detect true coin",
    "name": "Detect True Coin",
-   "uuid": "Compendium.sw25-library.spells.Item.p3DLlWd5jYVtEIAF",
    "sourceUrl": "https://sw25.wikidot.com/spell:detect-true-coin",
    "note": null,
    "mechanics": [
@@ -18235,7 +17693,6 @@
   {
    "key": "boar rush",
    "name": "Boar Rush",
-   "uuid": "Compendium.sw25-library.spells.Item.p4by2zO3Xv1GuZr6",
    "sourceUrl": "https://sw25.wikidot.com/spell:bohr-rush",
    "note": null,
    "mechanics": [
@@ -18284,7 +17741,6 @@
   {
    "key": "daemon's legion",
    "name": "Daemon's Legion",
-   "uuid": "Compendium.sw25-library.spells.Item.p88HIsk3xLfwZwl3",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-legion",
    "note": null,
    "mechanics": [
@@ -18311,7 +17767,6 @@
   {
    "key": "hide in nature",
    "name": "Hide in Nature",
-   "uuid": "Compendium.sw25-library.spells.Item.pMZkZfKE71TH7wHk",
    "sourceUrl": "https://sw25.wikidot.com/spell:hide-in-nature",
    "note": null,
    "mechanics": [
@@ -18338,7 +17793,6 @@
   {
    "key": "death ray",
    "name": "Death Ray",
-   "uuid": "Compendium.sw25-library.spells.Item.pOqRJRICBPmQN9JC",
    "sourceUrl": "https://sw25.wikidot.com/spell:death-ray",
    "note": null,
    "mechanics": [
@@ -18364,7 +17818,6 @@
   {
    "key": "completed trap",
    "name": "Completed Trap",
-   "uuid": "Compendium.sw25-library.spells.Item.pcV0vzv6NVcEy7EG",
    "sourceUrl": "https://sw25.wikidot.com/spell:completed-trap",
    "note": null,
    "mechanics": [
@@ -18383,7 +17836,6 @@
   {
    "key": "another's knowledge",
    "name": "⏩△Another's Knowledge",
-   "uuid": "Compendium.sw25-library.spells.Item.pkOm6ZA9dCHDK50t",
    "sourceUrl": "https://sw25.wikidot.com/spell:anothers-knowledge",
    "note": null,
    "mechanics": [
@@ -18420,7 +17872,6 @@
   {
    "key": "search abyss",
    "name": "Search Abyss",
-   "uuid": "Compendium.sw25-library.spells.Item.pnUqAtQ3WKEbJ4Rz",
    "sourceUrl": "https://sw25.wikidot.com/spell:search-abyss",
    "note": null,
    "mechanics": [
@@ -18455,7 +17906,6 @@
   {
    "key": "kong smash",
    "name": "Kong Smash",
-   "uuid": "Compendium.sw25-library.spells.Item.ppyxRSJRTN1konkj",
    "sourceUrl": "https://sw25.wikidot.com/spell:kong-smash",
    "note": null,
    "mechanics": [
@@ -18504,7 +17954,6 @@
   {
    "key": "‡vice weapon",
    "name": "‡Vice Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.psP3Ci6rLU02vUbC",
    "sourceUrl": "https://sw25.wikidot.com/spell:vice-weapon",
    "note": null,
    "mechanics": [
@@ -18549,7 +17998,6 @@
   {
    "key": "magician",
    "name": "Magician",
-   "uuid": "Compendium.sw25-library.spells.Item.pvpZsM8bHAzTuciW",
    "sourceUrl": "https://sw25.wikidot.com/spell:magician",
    "note": null,
    "mechanics": [
@@ -18568,7 +18016,6 @@
   {
    "key": "sniper range",
    "name": "⏩Sniper Range",
-   "uuid": "Compendium.sw25-library.spells.Item.pz06PASHNqSR7Dy4",
    "sourceUrl": "https://sw25.wikidot.com/spell:sniper-range",
    "note": null,
    "mechanics": [
@@ -18587,7 +18034,6 @@
   {
    "key": "healing image",
    "name": "Healing Image",
-   "uuid": "Compendium.sw25-library.spells.Item.q3T6LFv9mP4NrLMV",
    "sourceUrl": "https://sw25.wikidot.com/spell:healing-image",
    "note": null,
    "mechanics": [
@@ -18616,7 +18062,6 @@
   {
    "key": "hold portal",
    "name": "Hold Portal",
-   "uuid": "Compendium.sw25-library.spells.Item.q4kdAxpe19APRZeR",
    "sourceUrl": "https://sw25.wikidot.com/spell:hold-portal",
    "note": null,
    "mechanics": [
@@ -18635,7 +18080,6 @@
   {
    "key": "quick loader",
    "name": "⏩Quick Loader",
-   "uuid": "Compendium.sw25-library.spells.Item.q7noUBxWL37ZaOh5",
    "sourceUrl": "https://sw25.wikidot.com/spell:quick-loader",
    "note": null,
    "mechanics": [
@@ -18654,7 +18098,6 @@
   {
    "key": "observe the abyss",
    "name": "Observe the Abyss",
-   "uuid": "Compendium.sw25-library.spells.Item.qCE4qCwfUbbUh4KW",
    "sourceUrl": "https://sw25.wikidot.com/spell:observe-the-abyss",
    "note": null,
    "mechanics": [
@@ -18691,7 +18134,6 @@
   {
    "key": "recall soul",
    "name": "Recall Soul",
-   "uuid": "Compendium.sw25-library.spells.Item.qOxVGwXA14TnQIPv",
    "sourceUrl": "https://sw25.wikidot.com/spell:recall-soul",
    "note": null,
    "mechanics": [
@@ -18744,7 +18186,6 @@
   {
    "key": "mist hide",
    "name": "Mist Hide",
-   "uuid": "Compendium.sw25-library.spells.Item.qPYXcZoY9p6eaa44",
    "sourceUrl": "https://sw25.wikidot.com/fspell:mist-hide",
    "note": null,
    "mechanics": [
@@ -18768,7 +18209,6 @@
   {
    "key": "big flight",
    "name": "Big Flight",
-   "uuid": "Compendium.sw25-library.spells.Item.qlSdnuhYiyfR2KeB",
    "sourceUrl": "https://sw25.wikidot.com/spell:big-flight",
    "note": null,
    "mechanics": [
@@ -18795,7 +18235,6 @@
   {
    "key": "blood marker",
    "name": "Blood Marker",
-   "uuid": "Compendium.sw25-library.spells.Item.qnsUqr7zELHDVcSd",
    "sourceUrl": "https://sw25.wikidot.com/spell:blood-marker",
    "note": null,
    "mechanics": [
@@ -18824,7 +18263,6 @@
   {
    "key": "leap to gate",
    "name": "Leap to Gate",
-   "uuid": "Compendium.sw25-library.spells.Item.qsIXSVQMA7w27la0",
    "sourceUrl": "https://sw25.wikidot.com/spell:leap-to-gate",
    "note": null,
    "mechanics": [
@@ -18851,7 +18289,6 @@
   {
    "key": "minor illusion",
    "name": "Minor Illusion",
-   "uuid": "Compendium.sw25-library.spells.Item.r63hwyyz9Gy0T0N5",
    "sourceUrl": "https://sw25.wikidot.com/spell:minor-illusion",
    "note": null,
    "mechanics": [
@@ -18880,7 +18317,6 @@
   {
    "key": "clipping weapon",
    "name": "Clipping Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.rBIDe7IpxUbDLnfD",
    "sourceUrl": "https://sw25.wikidot.com/spell:clipping-weapon",
    "note": null,
    "mechanics": [
@@ -18909,7 +18345,6 @@
   {
    "key": "cold rain",
    "name": "Cold Rain",
-   "uuid": "Compendium.sw25-library.spells.Item.rGSkYxYwdRQ2IaOK",
    "sourceUrl": "https://sw25.wikidot.com/spell:cold-rain",
    "note": null,
    "mechanics": [
@@ -18976,7 +18411,6 @@
   {
    "key": "daemonic skin",
    "name": "Daemonic Skin",
-   "uuid": "Compendium.sw25-library.spells.Item.rGacpkoEdO7V0ghf",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemonic-skin",
    "note": null,
    "mechanics": [
@@ -19005,7 +18439,6 @@
   {
    "key": "slash image",
    "name": "Slash Image",
-   "uuid": "Compendium.sw25-library.spells.Item.rHoBNsNbRgmXGOMQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:slash-image",
    "note": null,
    "mechanics": [
@@ -19047,7 +18480,6 @@
   {
    "key": "floating eye",
    "name": "Floating Eye",
-   "uuid": "Compendium.sw25-library.spells.Item.rKv7Bx6xHc8hAg5q",
    "sourceUrl": "https://sw25.wikidot.com/spell:floating-eye",
    "note": null,
    "mechanics": [
@@ -19066,7 +18498,6 @@
   {
    "key": "presage disaster",
    "name": "⏩Presage Disaster",
-   "uuid": "Compendium.sw25-library.spells.Item.rROCLgQs86jTyFtS",
    "sourceUrl": "https://sw25.wikidot.com/spell:presage-disaster",
    "note": null,
    "mechanics": [
@@ -19085,7 +18516,6 @@
   {
    "key": "fine weather",
    "name": "Fine Weather",
-   "uuid": "Compendium.sw25-library.spells.Item.rc6cEaJNALv5TmFL",
    "sourceUrl": "https://sw25.wikidot.com/spell:fine-weather",
    "note": null,
    "mechanics": [
@@ -19104,7 +18534,6 @@
   {
    "key": "snare",
    "name": "Snare",
-   "uuid": "Compendium.sw25-library.spells.Item.reD9cipUG3kxgKY3",
    "sourceUrl": "https://sw25.wikidot.com/fspell:snare",
    "note": null,
    "mechanics": [
@@ -19123,7 +18552,6 @@
   {
    "key": "revenge trigger",
    "name": "Revenge Trigger",
-   "uuid": "Compendium.sw25-library.spells.Item.rhF5xu4C8iv2tPXz",
    "sourceUrl": "https://sw25.wikidot.com/spell:revenge-trigger",
    "note": null,
    "mechanics": [
@@ -19152,7 +18580,6 @@
   {
    "key": "holy light",
    "name": "Holy Light",
-   "uuid": "Compendium.sw25-library.spells.Item.rhvRaqLXcGaO1AeR",
    "sourceUrl": "https://sw25.wikidot.com/spell:holy-light",
    "note": null,
    "mechanics": [
@@ -19178,7 +18605,6 @@
   {
    "key": "invisible storage",
    "name": "Invisible Storage",
-   "uuid": "Compendium.sw25-library.spells.Item.rie1stdaVKY26iIP",
    "sourceUrl": "https://sw25.wikidot.com/spell:invisible-storage",
    "note": null,
    "mechanics": [
@@ -19213,7 +18639,6 @@
   {
    "key": "brave heart",
    "name": "Brave Heart",
-   "uuid": "Compendium.sw25-library.spells.Item.rk36ADRMugrTbvh7",
    "sourceUrl": "https://sw25.wikidot.com/fspell:brave-heart",
    "note": null,
    "mechanics": [
@@ -19232,7 +18657,6 @@
   {
    "key": "force explosion",
    "name": "Force Explosion",
-   "uuid": "Compendium.sw25-library.spells.Item.rmYXvvWODJBc760F",
    "sourceUrl": "https://sw25.wikidot.com/spell:force-explosion",
    "note": null,
    "mechanics": [
@@ -19258,7 +18682,6 @@
   {
    "key": "restoration",
    "name": "Restoration",
-   "uuid": "Compendium.sw25-library.spells.Item.rnZf6lYBlFuvofWW",
    "sourceUrl": "https://sw25.wikidot.com/spell:restoration",
    "note": null,
    "mechanics": [
@@ -19279,7 +18702,6 @@
   {
    "key": "copy doll",
    "name": "Copy Doll",
-   "uuid": "Compendium.sw25-library.spells.Item.rqKjs3LDk7JyqZpW",
    "sourceUrl": "https://sw25.wikidot.com/spell:copy-doll",
    "note": null,
    "mechanics": [
@@ -19328,7 +18750,6 @@
   {
    "key": "suppressing gaze",
    "name": "Suppressing Gaze",
-   "uuid": "Compendium.sw25-library.spells.Item.rvvMutPYdVoGGEsX",
    "sourceUrl": "https://sw25.wikidot.com/spell:suppressing-gaze",
    "note": null,
    "mechanics": [
@@ -19612,7 +19033,6 @@
   {
    "key": "crescent shine",
    "name": "Crescent Shine",
-   "uuid": "Compendium.sw25-library.spells.Item.s92bu5DQk2kCXgHg",
    "sourceUrl": "https://sw25.wikidot.com/spell:crescent-shine",
    "note": null,
    "mechanics": [
@@ -19641,7 +19061,6 @@
   {
    "key": "fist of god",
    "name": "Fist of God",
-   "uuid": "Compendium.sw25-library.spells.Item.sFdUJh6DsqLGNtFM",
    "sourceUrl": "https://sw25.wikidot.com/spell:fist-of-god",
    "note": null,
    "mechanics": [
@@ -19690,7 +19109,6 @@
   {
    "key": "critical preparation",
    "name": "⏩Critical Preparation",
-   "uuid": "Compendium.sw25-library.spells.Item.sHbOkWUomC5tLJN9",
    "sourceUrl": "https://sw25.wikidot.com/spell:critical-preparation",
    "note": null,
    "mechanics": [
@@ -19742,7 +19160,6 @@
   {
    "key": "remote doll",
    "name": "Remote Doll",
-   "uuid": "Compendium.sw25-library.spells.Item.sKWeDOMqVxEBKZlf",
    "sourceUrl": "https://sw25.wikidot.com/spell:remote-doll",
    "note": null,
    "mechanics": [
@@ -19769,7 +19186,6 @@
   {
    "key": "dark soul",
    "name": "Dark Soul",
-   "uuid": "Compendium.sw25-library.spells.Item.sLoN5vKNNwAVWaMl",
    "sourceUrl": "https://sw25.wikidot.com/spell:dark-soul",
    "note": null,
    "mechanics": [
@@ -19824,7 +19240,6 @@
   {
    "key": "analyze",
    "name": "⏩△Analyze",
-   "uuid": "Compendium.sw25-library.spells.Item.sMKE7Lcwk9Fqtesr",
    "sourceUrl": "https://sw25.wikidot.com/spell:analyze",
    "note": null,
    "mechanics": [
@@ -19843,7 +19258,6 @@
   {
    "key": "blade barrier",
    "name": "Blade Barrier",
-   "uuid": "Compendium.sw25-library.spells.Item.sNQB5AOIwWdOhxGN",
    "sourceUrl": "https://sw25.wikidot.com/spell:blade-barrier",
    "note": null,
    "mechanics": [
@@ -19896,7 +19310,6 @@
   {
    "key": "virtual toughness",
    "name": "Virtual Toughness",
-   "uuid": "Compendium.sw25-library.spells.Item.sVCv5qR9anPyFoB4",
    "sourceUrl": "https://sw25.wikidot.com/fspell:virtual-toughness",
    "note": null,
    "mechanics": [
@@ -19915,7 +19328,6 @@
   {
    "key": "fanaticism",
    "name": "Fanaticism",
-   "uuid": "Compendium.sw25-library.spells.Item.skt4CPW2kQFJRrXy",
    "sourceUrl": "https://sw25.wikidot.com/spell:fanaticism",
    "note": null,
    "mechanics": [
@@ -19956,7 +19368,6 @@
   {
    "key": "go the way",
    "name": "Go the Way",
-   "uuid": "Compendium.sw25-library.spells.Item.t0LJE6tZiUx6AeYw",
    "sourceUrl": "https://sw25.wikidot.com/spell:go-the-way",
    "note": null,
    "mechanics": [
@@ -19993,7 +19404,6 @@
   {
    "key": "mitigate fairy",
    "name": "Mitigate Fairy",
-   "uuid": "Compendium.sw25-library.spells.Item.t4jD9qh0xcnfwfbs",
    "sourceUrl": "https://sw25.wikidot.com/fspell:mitigate-fairy",
    "note": null,
    "mechanics": [
@@ -20028,7 +19438,6 @@
   {
    "key": "telekinesis",
    "name": "Telekinesis",
-   "uuid": "Compendium.sw25-library.spells.Item.tCZQ3eLvtQXAobSo",
    "sourceUrl": "https://sw25.wikidot.com/spell:telekinesis",
    "note": null,
    "mechanics": [
@@ -20045,7 +19454,6 @@
   {
    "key": "drive away",
    "name": "Drive Away",
-   "uuid": "Compendium.sw25-library.spells.Item.tHvoyhTUXMGv76ZC",
    "sourceUrl": "https://sw25.wikidot.com/spell:drive-away",
    "note": null,
    "mechanics": [
@@ -20084,7 +19492,6 @@
   {
    "key": "perfect cancellation",
    "name": "Perfect Cancellation",
-   "uuid": "Compendium.sw25-library.spells.Item.tPOUogg0zO5RNL1I",
    "sourceUrl": "https://sw25.wikidot.com/spell:perfect-cancellation",
    "note": null,
    "mechanics": [
@@ -20101,7 +19508,6 @@
   {
    "key": "‡instant soulscar",
    "name": "‡Instant Soulscar",
-   "uuid": "Compendium.sw25-library.spells.Item.tSRBj6yCSbaBumG4",
    "sourceUrl": "https://sw25.wikidot.com/spell:instant-soulscar",
    "note": null,
    "mechanics": [
@@ -20118,7 +19524,6 @@
   {
    "key": "sink",
    "name": "Sink",
-   "uuid": "Compendium.sw25-library.spells.Item.tSxyumTMNYZ1LjAD",
    "sourceUrl": "https://sw25.wikidot.com/fspell:sink",
    "note": null,
    "mechanics": [
@@ -20137,7 +19542,6 @@
   {
    "key": "delicious satisfaction",
    "name": "Delicious Satisfaction",
-   "uuid": "Compendium.sw25-library.spells.Item.tUDz9USKH3aTXAj9",
    "sourceUrl": "https://sw25.wikidot.com/spell:delicious-satisfaction",
    "note": null,
    "mechanics": [
@@ -20156,7 +19560,6 @@
   {
    "key": "violent storm",
    "name": "Violent Storm",
-   "uuid": "Compendium.sw25-library.spells.Item.tWuIK1xibiiefJ55",
    "sourceUrl": "https://sw25.wikidot.com/spell:violent-storm",
    "note": null,
    "mechanics": [
@@ -20185,7 +19588,6 @@
   {
    "key": "mind sending",
    "name": "Mind Sending",
-   "uuid": "Compendium.sw25-library.spells.Item.tYg8NOWkKKIwB1t5",
    "sourceUrl": "https://sw25.wikidot.com/spell:mind-sending",
    "note": null,
    "mechanics": [
@@ -20204,7 +19606,6 @@
   {
    "key": "wishing star",
    "name": "Wishing Star",
-   "uuid": "Compendium.sw25-library.spells.Item.tZWljpg8dOq7pcZa",
    "sourceUrl": "https://sw25.wikidot.com/spell:wishing-star",
    "note": null,
    "mechanics": [
@@ -20223,7 +19624,6 @@
   {
    "key": "retry",
    "name": "Retry",
-   "uuid": "Compendium.sw25-library.spells.Item.tbcSt3k3sQfgybG1",
    "sourceUrl": "https://sw25.wikidot.com/spell:retry",
    "note": null,
    "mechanics": [
@@ -20242,7 +19642,6 @@
   {
    "key": "rare runner",
    "name": "⏩△Rare Runner",
-   "uuid": "Compendium.sw25-library.spells.Item.tdeGekGAt9PJZVXE",
    "sourceUrl": "https://sw25.wikidot.com/spell:rare-runner",
    "note": null,
    "mechanics": [
@@ -20266,7 +19665,6 @@
   {
    "key": "sound pocket",
    "name": "Sound Pocket",
-   "uuid": "Compendium.sw25-library.spells.Item.tjyBmaEKXQ0mlIFo",
    "sourceUrl": "https://sw25.wikidot.com/fspell:sound-pocket",
    "note": null,
    "mechanics": [
@@ -20295,7 +19693,6 @@
   {
    "key": "soul eater",
    "name": "Soul Eater",
-   "uuid": "Compendium.sw25-library.spells.Item.tkbWfDYTnjAdOhhu",
    "sourceUrl": "https://sw25.wikidot.com/spell:soul-eater",
    "note": null,
    "mechanics": [
@@ -20334,7 +19731,6 @@
   {
    "key": "accurate hits",
    "name": "⏩Accurate Hits",
-   "uuid": "Compendium.sw25-library.spells.Item.tpKzwmJfKX6kE4zn",
    "sourceUrl": "https://sw25.wikidot.com/spell:accurate-hits",
    "note": null,
    "mechanics": [
@@ -20368,7 +19764,6 @@
   {
    "key": "war spirit",
    "name": "War Spirit",
-   "uuid": "Compendium.sw25-library.spells.Item.twBywKp0WCouDJrK",
    "sourceUrl": "https://sw25.wikidot.com/spell:war-spirit",
    "note": null,
    "mechanics": [
@@ -20424,7 +19819,6 @@
   {
    "key": "tear gas bullet",
    "name": "⏩Tear Gas Bullet",
-   "uuid": "Compendium.sw25-library.spells.Item.tyoNf8iptWiGSknM",
    "sourceUrl": "https://sw25.wikidot.com/spell:tear-gas-bullet",
    "note": null,
    "mechanics": [
@@ -20455,7 +19849,6 @@
   {
    "key": "steal memory",
    "name": "Steal Memory",
-   "uuid": "Compendium.sw25-library.spells.Item.tzjZRXIiSANNT1hF",
    "sourceUrl": "https://sw25.wikidot.com/spell:steal-memory",
    "note": null,
    "mechanics": [
@@ -20474,7 +19867,6 @@
   {
    "key": "bad steam",
    "name": "Bad Steam",
-   "uuid": "Compendium.sw25-library.spells.Item.u13xKpYdYfbMI8v4",
    "sourceUrl": "https://sw25.wikidot.com/spell:bad-steam",
    "note": null,
    "mechanics": [
@@ -20511,7 +19903,6 @@
   {
    "key": "seabed walk",
    "name": "Seabed Walk",
-   "uuid": "Compendium.sw25-library.spells.Item.u1lglJJ78vFin1Ih",
    "sourceUrl": "https://sw25.wikidot.com/fspell:seabed-walk",
    "note": null,
    "mechanics": [
@@ -20530,7 +19921,6 @@
   {
    "key": "ideal costume",
    "name": "⏩△Ideal Costume",
-   "uuid": "Compendium.sw25-library.spells.Item.u2dLeBEyruphuQ81",
    "sourceUrl": "https://sw25.wikidot.com/spell:ideal-costume",
    "note": null,
    "mechanics": [
@@ -20547,7 +19937,6 @@
   {
    "key": "flight",
    "name": "Flight",
-   "uuid": "Compendium.sw25-library.spells.Item.u7490uzTTvJDY9mJ",
    "sourceUrl": "https://sw25.wikidot.com/spell:flight",
    "note": null,
    "mechanics": [
@@ -20591,7 +19980,6 @@
   {
    "key": "shoot arrow",
    "name": "Shoot Arrow",
-   "uuid": "Compendium.sw25-library.spells.Item.uEpkKqiPsY0Lpwxe",
    "sourceUrl": "https://sw25.wikidot.com/fspell:shoot-arrow",
    "note": null,
    "mechanics": [
@@ -20636,7 +20024,6 @@
   {
    "key": "beam strike",
    "name": "Beam Strike",
-   "uuid": "Compendium.sw25-library.spells.Item.uMs1QF25zsa8UBEQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:beam-strike",
    "note": null,
    "mechanics": [
@@ -20662,7 +20049,6 @@
   {
    "key": "precognition",
    "name": "⏩△Precognition",
-   "uuid": "Compendium.sw25-library.spells.Item.uSXJ1aEhHvZ8wYmX",
    "sourceUrl": "https://sw25.wikidot.com/spell:precognition",
    "note": null,
    "mechanics": [
@@ -20681,7 +20067,6 @@
   {
    "key": "water edge",
    "name": "Water Edge",
-   "uuid": "Compendium.sw25-library.spells.Item.uY46gHXis6z3TmnF",
    "sourceUrl": "https://sw25.wikidot.com/fspell:water-edge",
    "note": null,
    "mechanics": [
@@ -20707,7 +20092,6 @@
   {
    "key": "purification wave",
    "name": "Purification Wave",
-   "uuid": "Compendium.sw25-library.spells.Item.uZM4DCrg1Ra6mH0t",
    "sourceUrl": "https://sw25.wikidot.com/spell:purification-wave",
    "note": null,
    "mechanics": [
@@ -20744,7 +20128,6 @@
   {
    "key": "holy blessing",
    "name": "Holy Blessing",
-   "uuid": "Compendium.sw25-library.spells.Item.uxryQ47xyh47OyZB",
    "sourceUrl": "https://sw25.wikidot.com/spell:holy-blessing",
    "note": null,
    "mechanics": [
@@ -20763,7 +20146,6 @@
   {
    "key": "big defender/hydra",
    "name": "⏩△Big Defender/Hydra",
-   "uuid": "Compendium.sw25-library.spells.Item.uzuqqbq2vpDXTUMj",
    "sourceUrl": "https://sw25.wikidot.com/spell:big-defender-hydra",
    "note": null,
    "mechanics": [
@@ -20782,7 +20164,6 @@
   {
    "key": "great capture",
    "name": "Great Capture",
-   "uuid": "Compendium.sw25-library.spells.Item.vAGhMpWQPnfUzdh3",
    "sourceUrl": "https://sw25.wikidot.com/fspell:great-capture",
    "note": null,
    "mechanics": [
@@ -20801,7 +20182,6 @@
   {
    "key": "daemon's tail",
    "name": "⏩Daemon's Tail",
-   "uuid": "Compendium.sw25-library.spells.Item.vDlQnssXUHfcmXxQ",
    "sourceUrl": "https://sw25.wikidot.com/spell:daemons-tail",
    "note": null,
    "mechanics": [
@@ -20835,7 +20215,6 @@
   {
    "key": "anaconda constrictor",
    "name": "Anaconda Constrictor",
-   "uuid": "Compendium.sw25-library.spells.Item.vE74lJZAHdmV4r5r",
    "sourceUrl": "https://sw25.wikidot.com/spell:anaconda-constrictor",
    "note": null,
    "mechanics": [
@@ -20903,7 +20282,6 @@
   {
    "key": "fairy lord",
    "name": "Fairy Lord",
-   "uuid": "Compendium.sw25-library.spells.Item.vgyVEyt86e2jPusI",
    "sourceUrl": "https://sw25.wikidot.com/fspell:fairy-lord",
    "note": null,
    "mechanics": [
@@ -20930,7 +20308,6 @@
   {
    "key": "vital force",
    "name": "⏩Vital Force",
-   "uuid": "Compendium.sw25-library.spells.Item.vhdtYGKJZIuGzOFr",
    "sourceUrl": "https://sw25.wikidot.com/fspell:vital-force",
    "note": null,
    "mechanics": [
@@ -20951,7 +20328,6 @@
   {
    "key": "†sacred weapon",
    "name": "†Sacred Weapon",
-   "uuid": "Compendium.sw25-library.spells.Item.vpOsGl1VDIFzUX9p",
    "sourceUrl": "https://sw25.wikidot.com/spell:sacred-weapon",
    "note": null,
    "mechanics": [
@@ -21004,7 +20380,6 @@
   {
    "key": "mindread",
    "name": "Mindread",
-   "uuid": "Compendium.sw25-library.spells.Item.vxGLDIUJ6w8bxxpb",
    "sourceUrl": "https://sw25.wikidot.com/fspell:mindread",
    "note": null,
    "mechanics": [
@@ -21023,7 +20398,6 @@
   {
    "key": "seal enchantment",
    "name": "Seal Enchantment",
-   "uuid": "Compendium.sw25-library.spells.Item.w12Yi0oJpDppiZgX",
    "sourceUrl": "https://sw25.wikidot.com/spell:seal-enchantment",
    "note": null,
    "mechanics": [
@@ -21040,7 +20414,6 @@
   {
    "key": "plant regrowth",
    "name": "Plant Regrowth",
-   "uuid": "Compendium.sw25-library.spells.Item.w5wrBt2bNXgEdwYG",
    "sourceUrl": "https://sw25.wikidot.com/spell:plant-regrowth",
    "note": null,
    "mechanics": [
@@ -21059,7 +20432,6 @@
   {
    "key": "field resistance",
    "name": "Field Resistance",
-   "uuid": "Compendium.sw25-library.spells.Item.wOQ8EkrIWYIJ2ZUY",
    "sourceUrl": "https://sw25.wikidot.com/spell:field-resistance",
    "note": null,
    "mechanics": [
@@ -21120,7 +20492,6 @@
   {
    "key": "vitality",
    "name": "Vitality",
-   "uuid": "Compendium.sw25-library.spells.Item.wRjGonOAcUH7OMip",
    "sourceUrl": "https://sw25.wikidot.com/spell:vitality",
    "note": null,
    "mechanics": [
@@ -21144,7 +20515,6 @@
   {
    "key": "refresh image",
    "name": "Refresh Image",
-   "uuid": "Compendium.sw25-library.spells.Item.whNDCYkFzOiIUWc8",
    "sourceUrl": "https://sw25.wikidot.com/spell:refresh-image",
    "note": null,
    "mechanics": [
@@ -21191,7 +20561,6 @@
   {
    "key": "mental healing",
    "name": "Mental Healing",
-   "uuid": "Compendium.sw25-library.spells.Item.wuUl3T6s7Fj5P119",
    "sourceUrl": "https://sw25.wikidot.com/spell:mental-healing",
    "note": null,
    "mechanics": [
@@ -21210,7 +20579,6 @@
   {
    "key": "poison spread",
    "name": "Poison Spread",
-   "uuid": "Compendium.sw25-library.spells.Item.wzuGKU9UbUJAHZyt",
    "sourceUrl": "https://sw25.wikidot.com/spell:poison-spread",
    "note": null,
    "mechanics": [
@@ -21246,7 +20614,6 @@
   {
    "key": "magic reflection",
    "name": "Magic Reflection",
-   "uuid": "Compendium.sw25-library.spells.Item.x03qAoNPhEU0g13r",
    "sourceUrl": "https://sw25.wikidot.com/spell:magic-reflection",
    "note": null,
    "mechanics": [
@@ -21265,7 +20632,6 @@
   {
    "key": "wind circulation",
    "name": "Wind Circulation",
-   "uuid": "Compendium.sw25-library.spells.Item.x6EBHgnBA8tHYRFg",
    "sourceUrl": "https://sw25.wikidot.com/spell:wind-circulation",
    "note": null,
    "mechanics": [
@@ -21284,7 +20650,6 @@
   {
    "key": "mana sink",
    "name": "Mana Sink",
-   "uuid": "Compendium.sw25-library.spells.Item.xSRvSufR9zJNBcrZ",
    "sourceUrl": "https://sw25.wikidot.com/spell:mana-sink",
    "note": null,
    "mechanics": [
@@ -21320,7 +20685,6 @@
   {
    "key": "dexterous fingers",
    "name": "Dexterous Fingers",
-   "uuid": "Compendium.sw25-library.spells.Item.xY3ulvyjECy3jSMG",
    "sourceUrl": "https://sw25.wikidot.com/spell:dexterous-fingers",
    "note": null,
    "mechanics": [
@@ -21340,7 +20704,6 @@
   {
    "key": "fatal explosion",
    "name": "Fatal Explosion",
-   "uuid": "Compendium.sw25-library.spells.Item.xcdY7RYcFoxVYP6s",
    "sourceUrl": "https://sw25.wikidot.com/spell:fatal-explosion",
    "note": null,
    "mechanics": [
@@ -21376,7 +20739,6 @@
   {
    "key": "chaos shot",
    "name": "Chaos Shot",
-   "uuid": "Compendium.sw25-library.spells.Item.xqUNlEwhyNnccmbO",
    "sourceUrl": "https://sw25.wikidot.com/fspell:chaos-shot",
    "note": null,
    "mechanics": [
@@ -21402,7 +20764,6 @@
   {
    "key": "teleoperate doll",
    "name": "Teleoperate Doll",
-   "uuid": "Compendium.sw25-library.spells.Item.xxRsZVxTVJB7Mwgy",
    "sourceUrl": "https://sw25.wikidot.com/spell:teleoperate-doll",
    "note": null,
    "mechanics": [
@@ -21421,7 +20782,6 @@
   {
    "key": "war cry",
    "name": "War Cry",
-   "uuid": "Compendium.sw25-library.spells.Item.y2LDFqKQTDUdemUT",
    "sourceUrl": "https://sw25.wikidot.com/spell:war-cry",
    "note": null,
    "mechanics": [
@@ -21472,7 +20832,6 @@
   {
    "key": "sacred aura",
    "name": "⏩Sacred Aura",
-   "uuid": "Compendium.sw25-library.spells.Item.yNcrrRYXIkVrxQan",
    "sourceUrl": "https://sw25.wikidot.com/spell:sacred-aura",
    "note": null,
    "mechanics": [
@@ -21489,7 +20848,6 @@
   {
    "key": "sunlight",
    "name": "Sunlight",
-   "uuid": "Compendium.sw25-library.spells.Item.yOJ85aHR0hh2nGg0",
    "sourceUrl": "https://sw25.wikidot.com/spell:sunlight",
    "note": null,
    "mechanics": [
@@ -21516,7 +20874,6 @@
   {
    "key": "affirmation of faith",
    "name": "Affirmation of Faith",
-   "uuid": "Compendium.sw25-library.spells.Item.yQfpfmy0vQi9tA12",
    "sourceUrl": "https://sw25.wikidot.com/spell:affirmation-of-faith",
    "note": null,
    "mechanics": [
@@ -21535,7 +20892,6 @@
   {
    "key": "sphere shed",
    "name": "Sphere Shed",
-   "uuid": "Compendium.sw25-library.spells.Item.ySJLFrzxdbFLtTuj",
    "sourceUrl": "https://sw25.wikidot.com/spell:sphere-shed",
    "note": null,
    "mechanics": [
@@ -21554,7 +20910,6 @@
   {
    "key": "thermal illusion",
    "name": "Thermal Illusion",
-   "uuid": "Compendium.sw25-library.spells.Item.ygs4SizqPEKUfC1X",
    "sourceUrl": "https://sw25.wikidot.com/spell:thermal-illusion",
    "note": null,
    "mechanics": [
@@ -21573,7 +20928,6 @@
   {
    "key": "shock",
    "name": "Shock",
-   "uuid": "Compendium.sw25-library.spells.Item.yqPbbh5hCdIzJ0ln",
    "sourceUrl": "https://sw25.wikidot.com/spell:shock",
    "note": null,
    "mechanics": [
@@ -21609,7 +20963,6 @@
   {
    "key": "forbid magic",
    "name": "Forbid Magic",
-   "uuid": "Compendium.sw25-library.spells.Item.ysRvlzC2Z6emDRf0",
    "sourceUrl": "https://sw25.wikidot.com/spell:forbid-magic",
    "note": null,
    "mechanics": [
@@ -21626,7 +20979,6 @@
   {
    "key": "confusion",
    "name": "Confusion",
-   "uuid": "Compendium.sw25-library.spells.Item.ywHTK82XLohD4x6t",
    "sourceUrl": "https://sw25.wikidot.com/spell:confusion",
    "note": null,
    "mechanics": [
@@ -21645,7 +20997,6 @@
   {
    "key": "shadow body",
    "name": "Shadow Body",
-   "uuid": "Compendium.sw25-library.spells.Item.z1Klj6CwyjD7BIVU",
    "sourceUrl": "https://sw25.wikidot.com/spell:shadow-body",
    "note": null,
    "mechanics": [
@@ -21669,7 +21020,6 @@
   {
    "key": "abyss corridor",
    "name": "Abyss Corridor",
-   "uuid": "Compendium.sw25-library.spells.Item.zFTPRFEUh8tih4hO",
    "sourceUrl": "https://sw25.wikidot.com/spell:abyss-corridor",
    "note": "2026-11-29 reclassification (user decision): corridor creation, character movement and the Shallow-to-Shallow connection stay GM-managed (M10 creationClass C — excluded from automation); the M11 (zone/environment) and M13 (dispel) associations were removed. The only system artifact is a duration-only reminder marker (SPELL_EFFECT_CHANGES entry with empty changes): duration 10 minutes = 60 rounds (printed entry Abyss Breaker p. 25; spell duration field \"10 minutes (60 rounds)\"). No attribute changes, no mechanical states, no automatic movement/connections. Phase 2 (2026-12-08): the duration-only reminder marker now lives as the spell's M04 binding with changes: [] (rule-validated) instead of a SPELL_EFFECT_CHANGES registry entry; behavior unchanged.",
    "mechanics": [
@@ -21706,7 +21056,6 @@
   {
    "key": "wind guard",
    "name": "Wind Guard",
-   "uuid": "Compendium.sw25-library.spells.Item.zKhRb2tRmBgUZ8WS",
    "sourceUrl": "https://sw25.wikidot.com/fspell:wind-guard",
    "note": null,
    "mechanics": [
@@ -21748,7 +21097,6 @@
   {
    "key": "grease",
    "name": "Grease",
-   "uuid": "Compendium.sw25-library.spells.Item.zM1DQWiMB84WOfgw",
    "sourceUrl": "https://sw25.wikidot.com/spell:grease",
    "note": null,
    "mechanics": [
@@ -21767,7 +21115,6 @@
   {
    "key": "control train",
    "name": "Control Train",
-   "uuid": "Compendium.sw25-library.spells.Item.zVw4Jv3dmJlCpJa8",
    "sourceUrl": "https://sw25.wikidot.com/spell:control-train",
    "note": null,
    "mechanics": [
@@ -21786,7 +21133,6 @@
   {
    "key": "auto guard",
    "name": "⏩Auto Guard",
-   "uuid": "Compendium.sw25-library.spells.Item.ziL4fFsZG24tMMmA",
    "sourceUrl": "https://sw25.wikidot.com/spell:auto-guard",
    "note": null,
    "mechanics": [
@@ -21825,7 +21171,6 @@
   {
    "key": "cyclone",
    "name": "Cyclone",
-   "uuid": "Compendium.sw25-library.spells.Item.zoT9jFYlstnN8bnd",
    "sourceUrl": "https://sw25.wikidot.com/spell:cyclone",
    "note": null,
    "mechanics": [
@@ -21861,7 +21206,6 @@
   {
    "key": "air walk",
    "name": "Air Walk",
-   "uuid": "Compendium.sw25-library.spells.Item.ztjWaLfiHdHHr03s",
    "sourceUrl": "https://sw25.wikidot.com/spell:air-walk",
    "note": null,
    "mechanics": [

@@ -1,7 +1,7 @@
 {
- "version": 1,
+ "version": 2,
  "generated": "2026-11-28",
- "source": "reports/sw25-taka/2026-11-28-spell-mechanics-map.json (Compendium sw25-library.spells, world kkk, 656 documents) + reports/sw25-taka/2026-11-28-spell-mechanics-audit.md (rule refs)",
+ "source": "Project spell audit corpus (2026-11-28; 656 spell entries) and rule-reference audit; historical provenance only, no compendium dependency",
  "reviewStates": [
   "auto",
   "reviewed",

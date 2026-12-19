@@ -1,21 +1,33 @@
-// Phase 0 integrity suite for the spell-mechanics catalogue (plan:
+// Integrity suite for the spell-mechanics catalogue (plan:
 // docs/superpowers/plans/2026-11-28-spell-mechanics-catalogue-implementation.md).
+//
+// SELF-CONTAINED / PORTABLE: this suite reads only a repo-internal frozen
+// fixture (scripts/fixtures/spell-mechanics-integrity.json). It never reads
+// workspace reports/ledgers outside the repo, never touches Foundry, and never
+// requires any content module or compendium pack.
 //
 // INTEGRITY/CONSISTENCY ONLY — by design this suite must NEVER report an
 // "auto" binding as mechanically verified. It asserts structure and
-// consistency between the three generated artifacts and the source map:
+// consistency between the generated artifacts:
 //   module/data/spell-mechanics-catalog.json
 //   module/data/spell-mechanics-bindings.json
-//   reports/sw25-taka/2026-11-28-spell-mechanics-review-ledger.json
-// and the lookup helpers in module/rules/spell-mechanics-catalog.mjs.
+// and the archived integrity fixture + lookup helpers in
+// module/rules/spell-mechanics-catalog.mjs:
+//   - spell identity is key/name/sourceUrl (never a compendium UUID),
+//   - bindings preserve the frozen key/name/sourceUrl/mechanics/params/reviewState,
+//   - bindings carry no `uuid` property,
+//   - metadata provenance strings are neutral (no package identifier).
+//
+// Historical review reports/ledgers remain under reports/sw25-taka/ as
+// history only; they are not a build/test dependency.
 //
 // The run PRINTS the counts per reviewState so a green run can never be
 // misread as rule validation (e.g. "auto: N / reviewed: 0 / rule-validated: 0").
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import catalogJson from "../module/data/spell-mechanics-catalog.json" with { type: "json" };
 import bindingsJson from "../module/data/spell-mechanics-bindings.json" with { type: "json" };
+import integrityFixture from "./fixtures/spell-mechanics-integrity.json" with { type: "json" };
 import { canonicalSpellName } from "../module/rules/spell-data.mjs";
 import {
   SPELL_MECHANICS_CATALOG,
@@ -24,6 +36,7 @@ import {
   PROVISIONAL_MECHANICS,
   SW25_SPELL_EFFECT_TYPES,
   SPELL_MECHANIC_BINDINGS,
+  SPELL_MECHANICS_CATALOG_VERSION,
   mechanicById,
   bindingsForSpell,
   bindingsForSourceUrl,
@@ -31,13 +44,21 @@ import {
   bindingCounts
 } from "../module/rules/spell-mechanics-catalog.mjs";
 
-const map = JSON.parse(await readFile(new URL("../../../reports/sw25-taka/2026-11-28-spell-mechanics-map.json", import.meta.url), "utf8"));
-const ledger = JSON.parse(await readFile(new URL("../../../reports/sw25-taka/2026-11-28-spell-mechanics-review-ledger.json", import.meta.url), "utf8"));
-
 // Same canonicalization as spell-cast.mjs's canonicalSpellKey.
 const canonicalKey = name => canonicalSpellName(name ?? "").name.trim().toLocaleLowerCase();
 
-// ── 1. Catalogue integrity ──────────────────────────────────────────────────
+// ── 0. Schema/provenance hygiene (no external package/UUID coupling) ────────
+assert.equal(SPELL_MECHANICS_CATALOG_VERSION, 2, "catalogue schema version is 2 (neutral identity/provenance)");
+assert.equal(catalogJson.version, 2, "catalog JSON version is 2");
+assert.equal(bindingsJson.version, 2, "bindings JSON version is 2 (no compendium UUID fields)");
+for (const [label, source] of [["catalog", catalogJson.source], ["bindings", bindingsJson.source]]) {
+  assert.equal(source, integrityFixture.provenanceSource, `${label} provenance source matches the neutral repo fixture`);
+}
+for (const spell of bindingsJson.spells) {
+  assert.equal(Object.hasOwn(spell, "uuid"), false, `${spell.key}: binding carries no uuid property`);
+}
+
+// ── 1. Catalogue integrity vs the frozen repo fixture ───────────────────────
 assert.equal(SPELL_MECHANICS_CATALOG.length, 29, "catalogue holds exactly the 29 mechanics");
 assert.deepEqual(
   SPELL_MECHANICS_CATALOG.map(m => m.id),
@@ -45,48 +66,55 @@ assert.deepEqual(
   "mechanic ids are exactly M01..M29 in order"
 );
 assert.equal(new Set(SPELL_MECHANICS_CATALOG.map(m => m.id)).size, 29, "mechanic ids unique");
-for (const mech of SPELL_MECHANICS_CATALOG) {
+assert.equal(integrityFixture.catalog.mechanics.length, 29, "fixture holds 29 mechanics");
+for (let i = 0; i < SPELL_MECHANICS_CATALOG.length; i++) {
+  const mech = SPELL_MECHANICS_CATALOG[i];
+  const expected = integrityFixture.catalog.mechanics[i];
+  assert.equal(mech.id, expected.id, `mechanic #${i} id matches fixture order`);
+  assert.equal(mech.name, expected.name, `${mech.id} name matches fixture`);
+  assert.deepEqual(mech.params, expected.params, `${mech.id} params text matches fixture`);
+  assert.deepEqual(mech.paramKeys, expected.paramKeys, `${mech.id} paramKeys match fixture`);
+  assert.deepEqual(mech.ruleRefs, expected.ruleRefs, `${mech.id} ruleRefs match fixture`);
+  assert.equal(mech.spellCount, expected.spellCount, `${mech.id} spellCount matches fixture`);
   assert.ok(typeof mech.name === "string" && mech.name.length > 0, `${mech.id} has a name`);
   assert.ok(Array.isArray(mech.params) && mech.params.length > 0, `${mech.id} declares human-readable params`);
-  assert.ok(Array.isArray(mech.paramKeys), `${mech.id} declares structured paramKeys (may be empty until review fills them)`);
+  assert.ok(Array.isArray(mech.paramKeys), `${mech.id} declares structured paramKeys`);
   assert.ok(Array.isArray(mech.ruleRefs) && mech.ruleRefs.length > 0, `${mech.id} carries rule references`);
   assert.ok(mech.ruleRefs.every(ref => typeof ref === "string" && ref.length > 0), `${mech.id} rule refs non-empty`);
-  const mapEntry = map.catalogue[mech.id];
-  assert.ok(mapEntry, `${mech.id} exists in the source map catalogue`);
-  assert.equal(mech.spellCount, mapEntry.spellCount, `${mech.id} spellCount matches the map`);
-  assert.deepEqual(mech.params, mapEntry.params, `${mech.id} params text matches the map`);
 }
 assert.equal(MECHANIC_BY_ID.size, 29);
 assert.equal(mechanicById("M01")?.id, "M01");
 assert.equal(mechanicById("M99"), null);
 assert.equal(mechanicById(undefined), null);
 
-// ── 2. Binding integrity vs the map ─────────────────────────────────────────
+// ── 2. Binding integrity vs the frozen repo fixture ─────────────────────────
 const bindings = bindingsJson.spells;
-assert.equal(bindings.length, 656, "all 656 compendium spells are bound");
+assert.equal(bindings.length, 656, "all 656 project spell entries are bound");
+assert.equal(integrityFixture.spells.length, 656, "fixture holds 656 spell entries");
 assert.equal(new Set(bindings.map(s => s.key)).size, 656, "canonical keys unique across all 656 spells (marker stripping injective)");
-
-const mapByKey = new Map(map.spells.map(s => [canonicalKey(s.name), s]));
-assert.equal(mapByKey.size, 656, "map canonical keys unique");
 
 let totalBindings = 0;
 const observedParamKeys = new Map(SPELL_MECHANICS_CATALOG.map(m => [m.id, new Set()]));
-for (const spell of bindings) {
+for (let i = 0; i < bindings.length; i++) {
+  const spell = bindings[i];
+  const expected = integrityFixture.spells[i];
+  assert.equal(spell.key, expected.key, `#${i}: binding key matches fixture`);
   assert.equal(spell.key, canonicalKey(spell.name), `${spell.name}: stored key is the canonical key`);
-  const mapSpell = mapByKey.get(spell.key);
-  assert.ok(mapSpell, `${spell.key}: resolves to a map entry`);
-  assert.equal(spell.uuid, mapSpell.uuid);
-  assert.equal(spell.sourceUrl, mapSpell.sourceUrl);
-  assert.equal(spell.mechanics.length, mapSpell.mechanics.length, `${spell.key}: same number of mechanics as the map`);
-  for (let i = 0; i < spell.mechanics.length; i++) {
-    const binding = spell.mechanics[i];
-    const mapMech = mapSpell.mechanics[i];
+  assert.equal(spell.name, expected.name, `${spell.key}: name matches fixture`);
+  assert.equal(spell.sourceUrl, expected.sourceUrl, `${spell.key}: sourceUrl matches fixture`);
+  assert.equal(spell.note ?? null, expected.note ?? null, `${spell.key}: spell-level note matches fixture`);
+  assert.equal(Object.hasOwn(spell, "uuid"), false, `${spell.key}: no uuid property`);
+  assert.equal(spell.mechanics.length, expected.mechanics.length, `${spell.key}: same number of mechanics as fixture`);
+  for (let j = 0; j < spell.mechanics.length; j++) {
+    const binding = spell.mechanics[j];
+    const expectedMech = expected.mechanics[j];
     totalBindings += 1;
-    assert.equal(binding.id, mapMech.id, `${spell.key}: mechanic id matches map order`);
-    // Review may ADD param keys/notes, never silently alter the heuristic values:
-    for (const [paramKey, value] of Object.entries(mapMech.params ?? {})) {
-      assert.deepEqual(binding.params?.[paramKey], value, `${spell.key}/${binding.id}: map param "${paramKey}" preserved verbatim`);
-    }
+    assert.equal(binding.id, expectedMech.id, `${spell.key}: mechanic id/order matches fixture`);
+    assert.deepEqual(binding.params, expectedMech.params, `${spell.key}/${binding.id}: params match fixture verbatim`);
+    assert.equal(binding.reviewState, expectedMech.reviewState, `${spell.key}/${binding.id}: reviewState matches fixture`);
+    assert.equal(binding.provisional, expectedMech.provisional, `${spell.key}/${binding.id}: provisional flag matches fixture`);
+    assert.equal(binding.ruleCitation ?? null, expectedMech.ruleCitation ?? null, `${spell.key}/${binding.id}: ruleCitation matches fixture`);
+    assert.equal(binding.note ?? null, expectedMech.note ?? null, `${spell.key}/${binding.id}: note matches fixture`);
     const mech = MECHANIC_BY_ID.get(binding.id);
     assert.ok(mech, `${spell.key}: mechanic id ${binding.id} exists in the catalogue`);
     for (const paramKey of Object.keys(binding.params ?? {})) {
@@ -123,8 +151,8 @@ for (const mechId of PROVISIONAL_MECHANICS) {
 
 // ── 3. Lookup helpers (same canonicalization as the cast flow) ──────────────
 assert.equal(SPELL_MECHANIC_BINDINGS.size, 656);
-const minorSpell = map.spells.find(s => s.name.startsWith("⏩"));
-assert.ok(minorSpell, "the map has at least one ⏩ minor-action spell");
+const minorSpell = bindings.find(s => s.name.startsWith("⏩"));
+assert.ok(minorSpell, "the bindings have at least one ⏩ minor-action spell");
 assert.equal(bindingsForSpell(minorSpell.name), bindingsForSpell(canonicalSpellName(minorSpell.name).name), "⏩-prefixed and stripped names resolve to the same entry");
 assert.equal(bindingsForSpell("no such spell at all"), null);
 const sample = bindings[0];
@@ -140,41 +168,7 @@ assert.ok(SW25_SPELL_EFFECT_TYPES.includes("curse"), "curse matches the existing
 assert.ok(SW25_SPELL_EFFECT_TYPES.every(t => /^[a-z]+$/.test(t)), "effect types are lowercase closed ids");
 assert.deepEqual([...REVIEW_STATES], ["auto", "reviewed", "rule-validated"]);
 
-// ── 5. Review ledger integrity ──────────────────────────────────────────────
-assert.ok(Array.isArray(ledger.rows) && ledger.rows.length === totalBindings, `ledger has one row per binding (${totalBindings})`);
-for (const row of ledger.rows) {
-  assert.ok(REVIEW_STATES.includes(row.reviewState), "ledger reviewState valid");
-  if (row.provisional) assert.notEqual(row.reviewState, "rule-validated", "provisional rows are never rule-validated");
-  if (row.reviewState !== "auto") assert.ok(typeof row.reviewer === "string" && row.reviewer.length > 0, "a promoted row records its reviewer");
-  if (row.ruleCitation) assert.notEqual(row.reviewState, "auto", "a ruleCitation requires a promoted reviewState");
-  if (row.reviewState === "rule-validated") {
-    assert.ok(row.ruleCitation && row.ruleCitation.length > 0, "rule-validated requires a non-empty rule citation");
-    assert.equal(row.provisional, false, "a rule-validated row is no longer provisional");
-  }
-  assert.ok(MECHANIC_BY_ID.has(row.mechanicId), `ledger mechanic ${row.mechanicId} exists`);
-}
-
-// Ledger and bindings must agree per spell (same multiset of mechanic states).
-const ledgerBySpell = new Map();
-for (const row of ledger.rows) {
-  if (!ledgerBySpell.has(row.spellKey)) ledgerBySpell.set(row.spellKey, []);
-  ledgerBySpell.get(row.spellKey).push(`${row.mechanicId}::${row.reviewState}::${row.provisional}::${row.ruleCitation ?? ""}`);
-}
-for (const spell of bindings) {
-  const bindingStates = spell.mechanics.map(m => `${m.id}::${m.reviewState}::${m.provisional}::${m.ruleCitation ?? ""}`).sort();
-  assert.deepEqual(bindingStates, [...(ledgerBySpell.get(spell.key) ?? [])].sort(), `${spell.key}: bindings and ledger rows agree`);
-}
-assert.ok(Array.isArray(ledger.metamagicFeats) && ledger.metamagicFeats.length >= 13, "ledger carries the metamagic-feat inventory (all feats, no exclusions)");
-for (const feat of ledger.metamagicFeats) {
-  assert.ok(feat.name && feat.document && feat.printedPage, `feat ${feat.name} has document + printed page`);
-  assert.ok(["pending-review", "reviewed", "rule-validated", "referenced-only"].includes(feat.status), `feat ${feat.name} status is a known value`);
-  if (feat.status === "rule-validated") assert.ok(feat.mechanicalEffect && feat.mechanicalEffect.length > 0, `rule-validated feat ${feat.name} records its mechanical effect`);
-}
-const timeFeat = ledger.metamagicFeats.find(f => f.name === "Metamagic/Time");
-assert.ok(timeFeat && /Core Rulebook I/.test(timeFeat.document) && timeFeat.printedPage === "261", "Metamagic/Time cited to CR I p. 261");
-assert.ok(ledger.metamagicFeats.some(f => f.name === "Metamagic/Number" && /Core Rulebook III/.test(f.document)), "supplement feat Metamagic/Number included (CR III p. 392)");
-
-// ── 6. Counts printed — a green run must never read as rule validation ──────
+// ── 5. Counts printed — a green run must never read as rule validation ──────
 const counts = bindingCounts();
 const provisionalByMechanic = {};
 for (const spell of bindings) for (const m of spell.mechanics) if (m.provisional) provisionalByMechanic[m.id] = (provisionalByMechanic[m.id] ?? 0) + 1;
@@ -184,3 +178,5 @@ assert.equal(counts.spells, 656);
 assert.equal(counts.auto + counts.reviewed + counts.ruleValidated, counts.total, "every binding has exactly one reviewState");
 assert.ok(counts.provisional <= 177, "provisional count only shrinks as reviews promote bindings");
 assert.equal(counts.provisional, bindings.reduce((n, s) => n + s.mechanics.filter(m => m.provisional).length, 0), "counts match the bindings");
+
+console.log("PASS: spell-mechanics catalogue integrity (self-contained fixture; integrity only, not rule validation)");

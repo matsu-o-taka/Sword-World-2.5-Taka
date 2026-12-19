@@ -83,11 +83,15 @@ const trimmedText = value => (typeof value === "string" ? value.trim() : "");
  *   - `mode` required iff `facet` is "move": "immobile" or "limited".
  *   - `moveLimitMeters` required (finite number > 0) iff `mode` is "limited";
  *     forbidden in every other combination (it is a MOVEMENT budget).
+ *   - `spellTag` optional kebab-case school slug (trimmed, lowercase, matched
+ *     against `^[a-z0-9]+(?:-[a-z0-9]+)*$`); absent -> not echoed. The tag
+ *     scopes a payload to casts whose class-derived school matches; it never
+ *     introduces a `mode` outside `move`.
  *   - `note` optional string, echoed when it carries text after trimming.
  *
  * Error codes (closed set):
  *   - "invalid-restriction": the value is not an object with payload
- *                            properties.
+ *                            properties, or `spellTag` is malformed.
  *   - "unknown-facet":       facet missing, not a string or not approved.
  *   - "invalid-mode":        mode missing/unknown on "move", mode present on
  *                            another facet, or a limit present outside the
@@ -98,7 +102,8 @@ const trimmedText = value => (typeof value === "string" ? value.trim() : "");
  * @param {unknown} value The authored payload (object with payload
  *   properties expected; the prototype is not checked).
  * @returns {{ok: true, payload: {facet: string, mode?: string,
- *   moveLimitMeters?: number, note?: string}} | {ok: false, code: string}}
+ *   moveLimitMeters?: number, spellTag?: string, note?: string}} |
+ *   {ok: false, code: string}}
  */
 export function validateSw25RestrictionPayload(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -135,6 +140,21 @@ export function validateSw25RestrictionPayload(value) {
   const payload = { facet };
   if (mode !== "") payload.mode = mode;
   if (mode === "limited") payload.moveLimitMeters = value.moveLimitMeters;
+
+  // Optional school tag: present values are normalized slugs; absent values
+  // are never echoed. `null` is present and therefore malformed on the write
+  // path (the read path strips schema-initial nulls before validating).
+  if (value.spellTag !== undefined) {
+    if (typeof value.spellTag !== "string") {
+      return { ok: false, code: "invalid-restriction" };
+    }
+    const spellTag = value.spellTag.trim().toLowerCase();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(spellTag)) {
+      return { ok: false, code: "invalid-restriction" };
+    }
+    payload.spellTag = spellTag;
+  }
+
   const note = trimmedText(value.note);
   if (note !== "") payload.note = note;
   return { ok: true, payload };
@@ -272,15 +292,18 @@ function readStoredRestrictionPayload(stored) {
  * Payload-derived candidates plus the repair report entries for skipped
  * malformed payloads. Absent (`undefined`/`null`) payloads are the ordinary
  * "no restriction" case and are skipped silently; a present but invalid
- * payload never throws and never restricts.
+ * payload never throws and never restricts. A payload carrying a valid
+ * `spellTag` is eligible only when `options.spellTag` is a non-blank string
+ * strictly equal to it; untagged payloads stay always eligible.
  * @param {object} actor
+ * @param {{spellTag?: string|null}} [options]
  * @returns {{candidates: Array<object>, problems: Array<{sourceId: string|null,
  *   problem: string}>}}
  */
-function payloadRestrictionSources(actor) {
+function payloadRestrictionSources(actor, options = {}) {
   const candidates = [];
   const problems = [];
-  // No sw25Effect subtype filter — deliberate, matches the sw25ConditionIds convention; native effects carry no system.restriction.
+  // No sw25Effect subtype filter - deliberate, matches the sw25ConditionIds convention; native effects carry no system.restriction.
   for (const effect of actorEffectList(actor)) {
     if (!effect || effect.disabled === true) continue;
     const stored = effect?.system?.restriction;
@@ -294,6 +317,12 @@ function payloadRestrictionSources(actor) {
       continue;
     }
     const payload = validation.payload;
+    if (payload.spellTag !== undefined) {
+      const requested = options?.spellTag;
+      if (typeof requested !== "string" || requested.trim() === "" || requested !== payload.spellTag) {
+        continue;
+      }
+    }
     candidates.push({
       facet: payload.facet,
       reason: effectReason(effect),
@@ -328,18 +357,21 @@ export function sw25ActionRestrictionsEnabled() {
  *
  * @param {object} actor - Actor document or plain stub exposing `effects`
  *   (array, Map, or Collection with `contents`).
+ * @param {{spellTag?: string|null}} [options] - Optional school tag filter:
+ *   tagged stored payloads are eligible only for an equal tag; untagged
+ *   payloads and conditions remain always eligible.
  * @returns {Record<string, null | {facet: string, reason: string,
  *   sourceId: string|null, mode?: string, moveLimitMeters?: number}>}
  *   One key per approved facet (SW25_RESTRICTION_FACETS): the active
  *   restriction, or null when the facet is unrestricted. With the
  *   `enforceActionRestrictions` setting OFF every facet is null.
  */
-export function sw25ActorRestrictions(actor) {
+export function sw25ActorRestrictions(actor, options = {}) {
   const result = {};
   for (const facet of SW25_RESTRICTION_FACETS) result[facet] = null;
   if (!sw25ActionRestrictionsEnabled()) return result;
 
-  const { candidates: payloadCandidates } = payloadRestrictionSources(actor);
+  const { candidates: payloadCandidates } = payloadRestrictionSources(actor, options);
   const candidates = [...conditionRestrictionCandidates(actor), ...payloadCandidates];
   for (const candidate of candidates) {
     const facet = candidate.facet;

@@ -578,6 +578,9 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
         moveLimitMeters: new fields.NumberField({
           required: false, nullable: true, initial: null, min: 0
         }),
+        spellTag: new fields.StringField({
+          required: false, nullable: true, blank: false, initial: null
+        }),
         note: new fields.StringField({
           required: false, nullable: true, blank: false, initial: null
         })
