@@ -22,6 +22,16 @@
 // lazily as fallbacks when called outside a headless test.
 
 import { canonicalSpellName } from "../rules/spell-data.mjs";
+import { resolveSw25CasterAnchor } from "../rules/spell-effects.mjs";
+import {
+  applySw25Effect,
+  removeSw25Effect,
+  sw25WriteSw25EffectLinked
+} from "../effects/effect-service.mjs";
+import {
+  registerSw25EntityOperationHandler,
+  requestSw25EntityOperation
+} from "./entity-relay.mjs";
 import {
   SW25_ACTOR_SEARCH_INDEX_FIELDS,
   sw25FindLocalActorCandidates,
@@ -450,4 +460,189 @@ export function sw25SummonFairyApplication({
     application.sourceDuration = { unit: "seconds", amount: rounds * 10 };
   }
   return application;
+}
+
+// �� GM execution + cast dispatch (Phase 7 Task 7) ���������������������������
+
+async function rollbackSummon(created) {
+  if (!created) return;
+  try {
+    if (created.token && typeof created.token.delete === "function") await created.token.delete();
+  } catch {
+    // Best-effort rollback; never masks the primary failure.
+  }
+  await rollbackActor(created.actor);
+}
+
+/**
+ * The GM-side executor for a declared Summon Fairy (the relay's
+ * "summon-fairy" handler): resolves the caster + caster token + scene,
+ * imports the summon through the Task 5 service, applies the owning effect
+ * through the EffectService (the DEC-36 authorized write), finds the created
+ * effect document, links the created Token + Actor UUIDs through the
+ * service-owned linked write and rolls EVERYTHING back on any failure.
+ * Out-of-combat casts carry no anchor: the effect uses the manual seconds
+ * identity (3 rounds x 10 s), exactly like every other generic-flow effect.
+ *
+ * @param {{casterUuid: string, casterTokenUuid: string|null, sourceUuid: string,
+ *   spellUuid?: string|null, successValue: number, successValueSource?: string|null,
+ *   castId?: string|null}} request
+ * @param {{requesterId?: string|null, notify?: boolean}} [options]
+ * @param {object} [env] { fromUuid?, createSummonedFairy?, applyEffect?,
+ *   removeEffect?, writeLinked?, anchor?, notice? }
+ * @returns {Promise<{ok: boolean, code?: string, effectId?: string,
+ *   effectUuid?: string|null, actorId?: string, actorUuid?: string|null,
+ *   tokenId?: string, tokenUuid?: string|null, error?: string}>}
+ */
+export async function sw25ExecuteSummonFairy(request, { requesterId = null, notify = false } = {}, env = {}) {
+  const scope = env ?? {};
+  const fromUuid = typeof scope.fromUuid === "function"
+    ? scope.fromUuid
+    : (typeof foundry !== "undefined" ? foundry?.utils?.fromUuid ?? null : null);
+  const resolve = async uuid => {
+    if (typeof fromUuid !== "function") return null;
+    try {
+      return await fromUuid(uuid);
+    } catch {
+      return null;
+    }
+  };
+
+  const caster = request?.casterUuid ? await resolve(request.casterUuid) : null;
+  const casterToken = request?.casterTokenUuid ? await resolve(request.casterTokenUuid) : null;
+  const scene = casterToken?.parent ?? casterToken?.scene ?? null;
+  if (!caster || !casterToken || !scene) {
+    warn(scope, "Summon Fairy needs the caster's token on the active scene.");
+    return { ok: false, code: "no-context" };
+  }
+
+  // The requesting PLAYER becomes the summon Actor's OWNER (the GM does not
+  // need a grant - the GM owns everything already).
+  const requesterIsPlayer = Boolean(requesterId)
+    && globalThis.game?.users?.get?.(requesterId)?.isGM !== true;
+  const casterUserId = requesterIsPlayer ? requesterId : null;
+
+  const createSummonedFairy = typeof scope.createSummonedFairy === "function"
+    ? scope.createSummonedFairy
+    : sw25CreateSummonedFairy;
+  const created = await createSummonedFairy(
+    { sourceUuid: request.sourceUuid, casterUserId, scene, casterToken },
+    scope
+  );
+  if (!created || !created.actor || !created.token) {
+    return { ok: false, code: "create-failed" };
+  }
+
+  // Casting-spell provenance is best-effort: a stale spell UUID never
+  // prevents the summon from being applied (origin falls back to null).
+  const spell = request.spellUuid ? await resolve(request.spellUuid) : null;
+  const anchor = scope.anchor !== undefined
+    ? scope.anchor
+    : resolveSw25CasterAnchor(caster.uuid);
+  const application = sw25SummonFairyApplication({
+    spell,
+    caster,
+    successValue: request.successValue,
+    successValueSource: request.successValueSource ?? null,
+    anchor,
+    castId: request.castId ?? null
+  });
+
+  const applyEffect = typeof scope.applyEffect === "function" ? scope.applyEffect : applySw25Effect;
+  let applied;
+  try {
+    applied = await applyEffect(caster, application);
+  } catch (error) {
+    applied = { ok: false, code: "apply-failed", error: String(error?.message ?? error) };
+  }
+  if (!applied?.ok) {
+    await rollbackSummon(created);
+    warn(scope, `Summon Fairy: the summon effect could not be applied (${applied?.code ?? "apply-failed"}); the summon was rolled back.`);
+    return { ok: false, code: applied?.code ?? "apply-failed" };
+  }
+
+  const effect = [...(caster.effects ?? [])].find(entry =>
+    entry?.id === applied.effectId && entry?.type === "sw25Effect") ?? null;
+  if (!effect) {
+    const removeEffect = typeof scope.removeEffect === "function" ? scope.removeEffect : removeSw25Effect;
+    try {
+      await removeEffect(caster, applied.effectId);
+    } catch {
+      // Best-effort: the effect document already vanished from the caster.
+    }
+    await rollbackSummon(created);
+    warn(scope, "Summon Fairy: the applied effect could not be found on the caster; the summon was rolled back.");
+    return { ok: false, code: "effect-missing" };
+  }
+
+  const writeLinked = typeof scope.writeLinked === "function" ? scope.writeLinked : sw25WriteSw25EffectLinked;
+  await writeLinked(effect, current => ({
+    ...(current ?? {}),
+    walls: Array.isArray(current?.walls) ? current.walls : [],
+    regions: Array.isArray(current?.regions) ? current.regions : [],
+    tokens: [...(Array.isArray(current?.tokens) ? current.tokens : []), created.token.uuid],
+    actors: [...(Array.isArray(current?.actors) ? current.actors : []), created.actor.uuid]
+  }));
+
+  return {
+    ok: true,
+    effectId: applied.effectId,
+    effectUuid: effect.uuid ?? null,
+    actorId: created.actor.id,
+    actorUuid: created.actor.uuid ?? null,
+    tokenId: created.token.id,
+    tokenUuid: created.token.uuid ?? null
+  };
+}
+
+// Module-load registration: the relay's "summon-fairy" operation executes
+// through this service (idempotent - the registry is a Map assignment).
+registerSw25EntityOperationHandler("summon-fairy", sw25ExecuteSummonFairy);
+
+/**
+ * The cast-flow entry (Task 9 wiring): requires the pre-cost declaration,
+ * builds the relay request from the casting context and transports it (GM
+ * clients execute locally; players need the connected GM). One notice on a
+ * failed transport, then the relay result verbatim - never a throw for data
+ * conditions, never a partial local fallback.
+ *
+ * @param {{actor: object, spell: object|null, scene?: object|null,
+ *   casterToken?: object|null, successValue: number,
+ *   successValueSource?: string|null, castId?: string|null,
+ *   summonDeclaration?: {sourceUuid: string, name?: string}|null}} context
+ * @param {object} [env] { applySummon?, notice? }
+ * @returns {Promise<{ok: boolean, code?: string, ...}>}
+ */
+export async function sw25DispatchSummonFairy(context, env = {}) {
+  const scope = env ?? {};
+  const declaration = context?.summonDeclaration;
+  if (!declaration || typeof declaration.sourceUuid !== "string" || declaration.sourceUuid === "") {
+    warn(scope, "Summon Fairy: no fairy was declared for this cast; the summon was not created.");
+    return { ok: false, code: "no-declaration" };
+  }
+  const request = {
+    casterUuid: context.actor?.uuid ?? null,
+    casterTokenUuid: context.casterToken?.uuid ?? null,
+    sourceUuid: declaration.sourceUuid,
+    spellUuid: context.spell?.uuid ?? null,
+    successValue: context.successValue,
+    successValueSource: context.successValueSource ?? null,
+    castId: context.castId ?? null
+  };
+  const transport = typeof scope.applySummon === "function"
+    ? scope.applySummon
+    : (requestPayload, options) => requestSw25EntityOperation("summon-fairy", requestPayload, options);
+  let result;
+  try {
+    result = await transport(request, { notify: false });
+  } catch (error) {
+    result = { ok: false, code: "relay-failed", error: String(error?.message ?? error) };
+  }
+  if (!result?.ok) {
+    const reason = result?.code === "no-gm"
+      ? "No GM is connected; the summon could not be created."
+      : `Summon Fairy: the summon could not be created (${result?.code ?? "unknown"}).`;
+    warn(scope, reason);
+  }
+  return result ?? { ok: false, code: "relay-failed" };
 }
