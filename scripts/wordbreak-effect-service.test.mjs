@@ -596,14 +596,15 @@ async function attemptRemoval(overrides = {}, configure = () => {}) {
 }
 
 {
-  // Drift safety with the REAL lookup (seam reset): `Cure Poison` is an auto
-  // M13 binding in the shipped data, so it authorizes nothing until promoted.
+  // Drift safety with the REAL lookup (seam reset): `Poison Cloud` carries an
+  // AUTO M13 binding in the shipped data, so it authorizes nothing until its
+  // row is promoted (Cure Poison and Calm ARE promoted now and DO authorize).
   resetWorld();
   target.ownership = { default: 2, "gm-user": 3 };
   caster.items.push({
-    name: "Cure Poison",
+    name: "Poison Cloud",
     type: "spell",
-    system: { sourceUrl: "https://sw25.wikidot.com/spell:cure-poison" }
+    system: { sourceUrl: "https://sw25.wikidot.com/spell:poison-cloud" }
   });
   const selected = addEffect(target, "removal-auto", { effectType: "poison", successValue: 10 });
   currentUser.id = "player-1";
