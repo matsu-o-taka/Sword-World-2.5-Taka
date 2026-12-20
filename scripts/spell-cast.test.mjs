@@ -2921,5 +2921,94 @@ console.log("=== cast card routing: M02 healing behavior owns the action block (
   assert.equal(carrier.system.trigger?.castingClassId, "cls-sorcerer", "the minor flow threads the casting class as well");
 }
 
+// ── 22. Cure Poison: type-removal exemplar (Phase 8, M13) ──────────────────
+//
+// The promoted binding (poison, contested, scope one — CR I p. 233) drives a
+// Major-Action cast: the poison effect is declared BEFORE the MP cost, one
+// Spellcasting check is made, and the per-effect contested comparison runs
+// through the authoritative relay. Curse/psychic effects are never offered.
+
+const curePoison = SPELL("cure-poison", "Cure Poison", {
+  mpCost: 3,
+  hasPowerTable: false,
+  metadata: "Target: 1 Character\nDuration: Instant\nResistance: Optional",
+  target: "character",
+  duration: "Instant",
+  resistance: "optional"
+});
+
+{
+  clearCombat();
+  const target = monsterOf("cure-poison-a", "Poisoned Target", "1 (1)");
+  addProbeEffect(target, "probe-venom", { name: "Venom Probe", system: { effectType: "poison", successValue: 10 } });
+  addProbeEffect(target, "probe-terror", { name: "Terror Probe", system: { effectType: "psychic", successValue: 2 } });
+  addProbeEffect(target, "probe-hex", { name: "Hex Probe", system: { effectType: "Curse", successValue: 2 } });
+  caster.system.mp.value = 20;
+  gameTargets = [{ actor: target }];
+  rollQueue = [[4, 4]]; // natural 8 + Magic Power 7 = SV 15
+  chatCreations.length = 0;
+  const result = await castSpellAsMajor({ actor: caster, spell: curePoison, dialogs });
+  assert.equal(result.cast, true);
+  assert.equal(result.check.successValue, 15);
+  assert.equal(caster.system.mp.value, 17, "the MP cost is deducted (declaration happened before it)");
+  assert.equal(target.effects.length, 2, "only the poison effect was removed");
+  assert.ok(target.effects.some(effect => effect.id === "probe-terror"), "psychic effects are never removal candidates");
+  assert.ok(target.effects.some(effect => effect.id === "probe-hex"), "Curse effects are never removal candidates (CR I p. 174)");
+  const card = lastCastCard();
+  assert.ok(card.includes("Venom Probe"), "the removed effect is named");
+  assert.ok(card.includes("SV 15 exceeds the effect's SV 10"), "the contested comparison is explained");
+  assert.equal(rollQueue.length, 0, "no creature resistance roll was made");
+  record("case 22a: Cure Poison — the poison effect is declared, contested and removed by type");
+}
+
+{
+  // A cancelled declaration aborts BEFORE the MP cost (declaration-before-cost
+  // convention, same as Dispel Magic's).
+  clearCombat();
+  const target = monsterOf("cure-poison-b", "Poisoned Target B", "1 (1)");
+  addProbeEffect(target, "probe-venom", { name: "Venom Probe", system: { effectType: "poison", successValue: 10 } });
+  caster.system.mp.value = 20;
+  gameTargets = [{ actor: target }];
+  rollQueue = [[4, 4]];
+  chatCreations.length = 0;
+  const result = await castSpellAsMajor({
+    actor: caster,
+    spell: curePoison,
+    dialogs: { ...dialogs, declareEffect: async () => ({ cancelled: true }) }
+  });
+  assert.equal(result.cast, false);
+  assert.equal(result.cancelled, true);
+  assert.equal(result.mpSpent, 0);
+  assert.equal(caster.system.mp.value, 20, "a cancelled declaration never reaches the MP cost");
+  assert.equal(rollQueue.length, 1, "the check was never rolled");
+  record("case 22b: Cure Poison — a cancelled declaration aborts before any cost");
+}
+
+{
+  // Defense in depth: a removal spell can never resolve through the no-check
+  // modalities (⏩/△), even if a fixture marks it minor-action.
+  clearCombat();
+  const target = monsterOf("cure-poison-c", "Poisoned Target C", "1 (1)");
+  addProbeEffect(target, "probe-venom", { name: "Venom Probe", system: { effectType: "poison", successValue: 10 } });
+  const marked = SPELL("cure-poison-fast", "⏩Cure Poison", {
+    mpCost: 3,
+    hasPowerTable: false,
+    minorAction: true,
+    metadata: "Target: 1 Character\nDuration: Instant\nResistance: Optional",
+    target: "character",
+    duration: "Instant",
+    resistance: "optional"
+  });
+  caster.system.mp.value = 20;
+  gameTargets = [{ actor: target }];
+  chatCreations.length = 0;
+  const result = await castSpellAsMinor({ actor: caster, spell: marked, dialogs });
+  assert.equal(result.cast, false, "a removal spell is refused in the no-check flow");
+  assert.equal(result.mpSpent, 0);
+  assert.equal(caster.system.mp.value, 20, "no MP is spent");
+  assert.equal(target.effects.length, 1, "nothing is removed");
+  record("case 22c: Cure Poison — the no-check modalities refuse a removal spell");
+}
+
 console.log("Spellcasting flow: all cases passed.");
 process.exit(0);
