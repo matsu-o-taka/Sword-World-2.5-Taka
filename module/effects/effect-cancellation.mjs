@@ -40,8 +40,14 @@
 
 import { SW25_EFFECT_SUBTYPE } from "./effect-model.mjs";
 
-/** Approved cancellation mechanisms (DEC-7/§55 `cancel(ctx).mechanism`). */
-export const SW25_CANCELLATION_MECHANISMS = ["dispel", "wordbreak"];
+/**
+ * Approved cancellation mechanisms (DEC-7/§55 `cancel(ctx).mechanism`).
+ * `removal` (Phase 8, M13) is the type-removal family: Cure Poison (CR I
+ * p. 233) and Calm (CR II p. 178) remove effects BY TYPE through per-effect
+ * contested checks; the threshold variant is the Antidote precedent (CR I
+ * p. 294: "success value of 15 or less", no roll).
+ */
+export const SW25_CANCELLATION_MECHANISMS = ["dispel", "wordbreak", "removal"];
 
 /**
  * Effect Type value that marks a Curse (DEC-7/§9; CR I p. 174): NEITHER
@@ -168,28 +174,56 @@ export function wordbreakDurationEligibility(system, { instantX = false } = {}) 
  * duration or effect type.
  *
  * @param {object} system - Effect `system.*` payload.
- * @param {"dispel"|"wordbreak"} mechanism - Cancellation mechanism.
- * @param {{instantX?: boolean}} [options] - Wordbreak's Instant/X exception.
+ * @param {"dispel"|"wordbreak"|"removal"} mechanism - Cancellation mechanism.
+ * @param {{instantX?: boolean, removalTypes?: string[]|null,
+ *   maxSuccessValue?: number|null}} [options] - Wordbreak's Instant/X
+ *   exception; the removal mechanism's type list and optional no-roll
+ *   threshold (CR I p. 294 precedent).
  * @returns {{mechanism: string, eligible: boolean, reasons: string[]}}
  */
-export function effectCancellationEligibility(system, mechanism, { instantX = false } = {}) {
+export function effectCancellationEligibility(system, mechanism, { instantX = false, removalTypes = null, maxSuccessValue = null } = {}) {
   if (!SW25_CANCELLATION_MECHANISMS.includes(mechanism)) {
     return { mechanism: String(mechanism), eligible: false, reasons: [`Unknown cancellation mechanism "${String(mechanism)}".`] };
   }
+  const mechanismLabel = mechanism === "dispel" ? "Dispel Magic"
+    : mechanism === "wordbreak" ? "Wordbreak" : "Type-removal spells";
   const reasons = [];
   if (isCurseEffect(system)) {
-    reasons.push(`${mechanism === "dispel" ? "Dispel Magic" : "Wordbreak"} cannot remove Curse effects: only [Remove Curse] can (CR I p. 174).`);
+    reasons.push(`${mechanismLabel} cannot remove Curse effects: only [Remove Curse] can (CR I p. 174).`);
   }
   if (mechanism === "dispel") {
     if (system?.isMagical !== true) {
       reasons.push("Dispel Magic only removes effects explicitly classified as magical (DEC-7).");
     }
-  } else {
+  } else if (mechanism === "wordbreak") {
     if (isPhysicalStateEffect(system)) {
       reasons.push("Wordbreak cannot remove continuous physical conditions such as prone or grabbed/immobile states (CR I p. 264).");
     }
     const duration = wordbreakDurationEligibility(system, { instantX });
     if (!duration.eligible) reasons.push(duration.reason);
+  } else {
+    // removal (M13): the persisted `effectType` must be one of the spell's
+    // removable types (CR I p. 233 / CR II p. 178). Curse is already excluded
+    // above (CR I p. 174). The threshold variant (Antidote precedent, CR I
+    // p. 294) additionally requires a RECORDED SV at or below the threshold —
+    // an unrecorded SV is never assumed (CR I p. 167).
+    const requested = (Array.isArray(removalTypes) ? removalTypes : [])
+      .map(type => String(type ?? "").trim().toLowerCase())
+      .filter(type => type !== "");
+    const effectType = normalizeText(system?.effectType);
+    if (!effectType) {
+      reasons.push("The effect does not carry a stored effect type, so a type-removal spell cannot target it.");
+    } else if (!requested.includes(effectType)) {
+      reasons.push(`The effect's type (${String(system.effectType)}) is not among the spell's removable types.`);
+    }
+    if (Number.isInteger(maxSuccessValue) && maxSuccessValue >= 0) {
+      const recorded = effectRecordedSuccessValue(system);
+      if (recorded === null) {
+        reasons.push("The effect's original Success Value is not recorded, so a threshold removal cannot verify it; the GM must determine it first (CR I p. 167).");
+      } else if (recorded > maxSuccessValue) {
+        reasons.push(`The effect's SV ${recorded} exceeds the removal threshold ${maxSuccessValue} (CR I p. 294).`);
+      }
+    }
   }
   return { mechanism, eligible: reasons.length === 0, reasons };
 }
@@ -247,13 +281,16 @@ export function effectRecordedSuccessValue(system) {
  * active-side automatic success needs no passive value and cancels directly.
  *
  * @param {object} input
- * @param {"dispel"|"wordbreak"} input.mechanism - Cancellation mechanism.
+ * @param {"dispel"|"wordbreak"|"removal"} input.mechanism - Cancellation mechanism.
  * @param {number} input.attemptSuccessValue - Canceller's Success Value.
  * @param {object} input.system - Effect `system.*` payload.
  * @param {boolean} [input.automaticSuccess=false] - Natural double 6.
  * @param {boolean} [input.instantX=false] - Wordbreak Instant/X exception.
  * @param {number|null} [input.effectSuccessValue] - Re-determined passive SV
  *   (the CR I p. 167 fallback), used instead of the unrecorded stored one.
+ * @param {string[]|null} [input.removalTypes] - Removal mechanism type list.
+ * @param {number|null} [input.maxSuccessValue] - Removal no-roll threshold
+ *   (CR I p. 294 precedent).
  * @returns {{eligible: boolean, cancelled: boolean, reasons: string[],
  *   attemptSuccessValue: number, effectSuccessValue: number|null,
  *   automaticSuccess: boolean, needsSuccessValue: boolean, reason: string}}
@@ -264,9 +301,11 @@ export function resolveCancellationAttempt({
   system,
   automaticSuccess = false,
   instantX = false,
-  effectSuccessValue = undefined
+  effectSuccessValue = undefined,
+  removalTypes = null,
+  maxSuccessValue = null
 } = {}) {
-  const eligibility = effectCancellationEligibility(system, mechanism, { instantX });
+  const eligibility = effectCancellationEligibility(system, mechanism, { instantX, removalTypes, maxSuccessValue });
   const reDetermined = Number.isInteger(effectSuccessValue) && effectSuccessValue >= 0 ? effectSuccessValue : null;
   const passive = reDetermined ?? effectRecordedSuccessValue(system);
   const base = {
@@ -292,6 +331,19 @@ export function resolveCancellationAttempt({
       cancelled: true,
       needsSuccessValue: false,
       reason: "Automatic success (natural double 6): the effect is cancelled (CR I p. 166)."
+    };
+  }
+  if (mechanism === "removal" && Number.isInteger(maxSuccessValue) && maxSuccessValue >= 0 && passive !== null) {
+    // Threshold removal (Antidote precedent, CR I p. 294): the printed rule
+    // removes effects "with a success value of 15 or less" — no check is
+    // made, so eligibility (recorded SV <= threshold) IS the verdict.
+    return {
+      ...base,
+      reasons: [],
+      eligible: true,
+      cancelled: true,
+      needsSuccessValue: false,
+      reason: `The effect's SV ${passive} is within the removal threshold ${maxSuccessValue}: removed without a check (CR I p. 294).`
     };
   }
   if (passive === null) {
@@ -327,13 +379,14 @@ export function resolveCancellationAttempt({
  * or their Success Values. The GM view passes `includeGmOnly: true`.
  *
  * @param {Actor} actor - Effect owner.
- * @param {"dispel"|"wordbreak"} mechanism - Cancellation mechanism.
+ * @param {"dispel"|"wordbreak"|"removal"} mechanism - Cancellation mechanism.
  * @param {(effect: object) => boolean} [instantXFor] - Optional Instant/X
  *   resolver for Wordbreak (derived from the effect's origin).
- * @param {{includeGmOnly?: boolean}} [options]
+ * @param {{includeGmOnly?: boolean, removalTypes?: string[]|null,
+ *   maxSuccessValue?: number|null}} [options]
  * @returns {Array<{effect: object, eligibility: object}>}
  */
-export function collectCancellationCandidates(actor, mechanism, instantXFor = undefined, { includeGmOnly = false } = {}) {
+export function collectCancellationCandidates(actor, mechanism, instantXFor = undefined, { includeGmOnly = false, removalTypes = null, maxSuccessValue = null } = {}) {
   const effects = [...(actor?.effects ?? [])]
     .filter(effect => effect?.type === SW25_EFFECT_SUBTYPE)
     .filter(effect => includeGmOnly === true || effect.system?.gmOnly !== true);
@@ -342,7 +395,11 @@ export function collectCancellationCandidates(actor, mechanism, instantXFor = un
     eligibility: effectCancellationEligibility(
       effect.system,
       mechanism,
-      { instantX: typeof instantXFor === "function" ? instantXFor(effect) === true : false }
+      {
+        instantX: typeof instantXFor === "function" ? instantXFor(effect) === true : false,
+        removalTypes,
+        maxSuccessValue
+      }
     )
   }));
 }

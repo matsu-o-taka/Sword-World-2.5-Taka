@@ -48,7 +48,7 @@ const record = label => console.log(`  ${label}`);
 // ── Mechanism identity (explicit identity, never parsed descriptions) ──────
 
 {
-  assert.deepEqual(SW25_CANCELLATION_MECHANISMS, ["dispel", "wordbreak"]);
+  assert.deepEqual(SW25_CANCELLATION_MECHANISMS, ["dispel", "wordbreak", "removal"]);
   assert.equal(isDispelMagicSpell({ name: "Dispel Magic", system: {} }), true);
   assert.equal(isDispelMagicSpell({ name: "  dispel magic  ", system: {} }), true);
   assert.equal(isDispelMagicSpell({ name: "Dispel Magic", system: { sourceUrl: "https://sw25.wikidot.com/spell:dispel-magic" } }), true);
@@ -345,6 +345,68 @@ const record = label => console.log(`  ${label}`);
   assert.equal(wordbreak[1].eligibility.eligible, true, "e3 is Instant/X through the supplied origin resolver");
 
   record("candidate collection: system subtype only, mechanism-specific eligibility");
+}
+
+// ── Phase 8: the removal mechanism (M13 type-removal) ──────────────────────
+//
+// Cure Poison (CR I p. 233): "Dispels a Poison-type spell or effect on the
+// target. This requires a contested check." Calm (CR II p. 178): "Removes all
+// psychic-type effects from the target. Contested checks are needed for each
+// such effect." Threshold precedent Antidote (CR I p. 294): "Removes all
+// effects of poison type with a success value of 15 or less" — no roll.
+// Curse stays exclusive to [Remove Curse] (CR I p. 174); an unrecorded SV is
+// never assumed (CR I p. 167).
+
+{
+  const poison = { effectType: "Poison", isMagical: false, successValue: 10, successValueSource: "check" };
+  assert.equal(effectCancellationEligibility(poison, "removal", { removalTypes: ["poison"] }).eligible, true,
+    "removal keys on the persisted effect type; the magic flag is not a removal restriction");
+  const curseEligibility = effectCancellationEligibility(
+    { ...poison, effectType: "curse" }, "removal", { removalTypes: ["poison", "curse"] });
+  assert.equal(curseEligibility.eligible, false, "Curse effects are never removal-eligible");
+  assert.match(curseEligibility.reasons.join(" "), /Remove Curse/);
+  assert.equal(effectCancellationEligibility({ ...poison, effectType: "psychic" }, "removal", { removalTypes: ["poison"] }).eligible, false);
+  assert.equal(effectCancellationEligibility({ ...poison, effectType: "" }, "removal", { removalTypes: ["poison"] }).eligible, false);
+  assert.equal(effectCancellationEligibility(poison, "removal", { removalTypes: [] }).eligible, false);
+  assert.equal(effectCancellationEligibility(poison, "removal").eligible, false, "removal requires an explicit type list");
+  assert.equal(effectCancellationEligibility({ ...poison, effectType: "acid" }, "removal", { removalTypes: ["poison"] }).eligible, false,
+    "an unknown effect type is normalized and simply never matches");
+
+  const thresholdEligible = effectCancellationEligibility(
+    { ...poison, successValue: 15 }, "removal", { removalTypes: ["poison"], maxSuccessValue: 15 });
+  assert.equal(thresholdEligible.eligible, true, "a recorded SV at the threshold stays eligible (CR I p. 294: 15 or less)");
+  const thresholdAbove = effectCancellationEligibility(
+    { ...poison, successValue: 16 }, "removal", { removalTypes: ["poison"], maxSuccessValue: 15 });
+  assert.equal(thresholdAbove.eligible, false, "a recorded SV above the threshold is not removable by it");
+  assert.match(thresholdAbove.reasons.join(" "), /294/);
+  const thresholdUnrecorded = effectCancellationEligibility(
+    { effectType: "poison", successValue: 5, successValueSource: null }, "removal", { removalTypes: ["poison"], maxSuccessValue: 15 });
+  assert.equal(thresholdUnrecorded.eligible, false, "an unrecorded SV is never assumed at or below the threshold");
+  assert.match(thresholdUnrecorded.reasons.join(" "), /167/);
+
+  const attempt = resolveCancellationAttempt({ mechanism: "removal", attemptSuccessValue: 11, system: poison, removalTypes: ["poison"] });
+  assert.equal(attempt.eligible, true);
+  assert.equal(attempt.cancelled, true);
+  assert.equal(attempt.effectSuccessValue, 10);
+  const tie = resolveCancellationAttempt({ mechanism: "removal", attemptSuccessValue: 10, system: poison, removalTypes: ["poison"] });
+  assert.equal(tie.cancelled, false, "a tie does not cancel (CR I p. 99)");
+  const auto = resolveCancellationAttempt({ mechanism: "removal", attemptSuccessValue: 0, system: poison, removalTypes: ["poison"], automaticSuccess: true });
+  assert.equal(auto.cancelled, true, "an automatic success cancels without comparison (CR I p. 166)");
+  const withoutTypes = resolveCancellationAttempt({ mechanism: "removal", attemptSuccessValue: 99, system: poison });
+  assert.equal(withoutTypes.eligible, false, "a removal attempt without a type list is ineligible");
+
+  const actor = {
+    effects: [
+      { type: SW25_EFFECT_SUBTYPE, id: "poisoned", system: { effectType: "poison", successValue: 10, successValueSource: "check" } },
+      { type: SW25_EFFECT_SUBTYPE, id: "cursed", system: { effectType: "curse", successValue: 1, successValueSource: "check" } },
+      { type: SW25_EFFECT_SUBTYPE, id: "asleep", system: { effectType: "psychic", successValue: 1, successValueSource: "check" } }
+    ]
+  };
+  const removal = collectCancellationCandidates(actor, "removal", undefined, { removalTypes: ["poison"] });
+  assert.deepEqual(removal.filter(candidate => candidate.eligibility.eligible).map(candidate => candidate.effect.id), ["poisoned"],
+    "only the requested types are removal candidates; curse is never one");
+
+  record("Phase 8 removal: mechanism identity, type/curse/threshold eligibility, attempt and candidate passthrough");
 }
 
 console.log("Forced cancellation: all cases passed.");

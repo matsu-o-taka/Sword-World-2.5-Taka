@@ -72,6 +72,7 @@ import {
   isWordbreakFeat
 } from "./effect-cancellation.mjs";
 import { cancelSw25Effect } from "./effect-cancellation-service.mjs";
+import { sw25CasterHoldsRemovalSpell } from "../rules/spell-removal.mjs";
 
 const SYSTEM_ID = "sw25-taka";
 
@@ -268,9 +269,11 @@ const OPERATION_FIELDS = new Map([
   // E5-1: cancellation. The GM revalidates eligibility and the comparison
   // from the persisted effect; only these fields are transported. An
   // unrecorded Success Value is recovered by the GM at authorization time
-  // (CR I p. 167) — no SV value ever travels from the requester.
+  // (CR I p. 167) — no SV value ever travels from the requester. Phase 8
+  // (M13): the removal mechanism carries its type list and optional no-roll
+  // threshold (CR I p. 294 precedent); the service validates both.
   ["cancel", ["actorUuid", "effectId", "casterUuid", "mechanism",
-    "attemptSuccessValue", "automaticSuccess"]]
+    "attemptSuccessValue", "automaticSuccess", "removalTypes", "maxSuccessValue"]]
 ]);
 
 /**
@@ -510,7 +513,9 @@ async function authorizeCancellationRequest(request, sender, targetActor) {
   }
   const hasItem = [...(caster.items ?? [])].some(item => request.mechanism === "wordbreak"
     ? isWordbreakFeat(item)
-    : isDispelMagicSpell(item));
+    : request.mechanism === "removal"
+      ? sw25CasterHoldsRemovalSpell(caster, request.removalTypes)
+      : isDispelMagicSpell(item));
   if (!hasItem) {
     return { ok: false, code: "missing-mechanism-item", error: "The casting actor does not have the required feat or spell." };
   }

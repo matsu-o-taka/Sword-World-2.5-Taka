@@ -29,6 +29,7 @@ import {
 import { removeSw25Effect } from "./effect-service.mjs";
 import { effectInstantX } from "../rules/spell-effects.mjs";
 import { resolveSw25BaseActor, sw25ActorFromToken } from "../rules/actor-identity.mjs";
+import { SW25_SPELL_EFFECT_TYPES } from "../rules/spell-mechanics-catalog.mjs";
 
 /**
  * Every Actor that may hold a representation of the declared effect. Only
@@ -131,12 +132,34 @@ export async function cancelSw25Effect(
     return { ok: false, code: "invalid-request", error: "automaticSuccess is required and must be a boolean." };
   }
 
+  // Phase 8 (M13): a removal request must name the spell's removable types
+  // (the closed Phase 0 vocabulary) and may carry a no-roll threshold (CR I
+  // p. 294 precedent). Unknown fields never reach the comparison.
+  const removalOptions = {};
+  if (payload.mechanism === "removal") {
+    const requested = Array.isArray(payload.removalTypes)
+      ? [...new Set(payload.removalTypes
+        .map(type => String(type ?? "").trim().toLowerCase())
+        .filter(type => type !== ""))]
+      : null;
+    if (!requested || requested.length === 0 || requested.some(type => !SW25_SPELL_EFFECT_TYPES.includes(type))) {
+      return { ok: false, code: "invalid-request", error: "mechanism \"removal\" requires removalTypes: a non-empty array of approved effect types." };
+    }
+    removalOptions.removalTypes = requested;
+    if (payload.maxSuccessValue !== undefined && payload.maxSuccessValue !== null) {
+      if (!Number.isInteger(payload.maxSuccessValue) || payload.maxSuccessValue < 0) {
+        return { ok: false, code: "invalid-request", error: "maxSuccessValue must be a non-negative integer." };
+      }
+      removalOptions.maxSuccessValue = payload.maxSuccessValue;
+    }
+  }
+
   const effect = [...(actor?.effects ?? [])].find(candidate => candidate?.id === payload.effectId);
   if (!effect) {
     return { ok: false, code: "no-effect", error: "No effect with that id exists on the actor." };
   }
 
-  const candidate = collectCancellationCandidates(actor, payload.mechanism, effectInstantX, { includeGmOnly })
+  const candidate = collectCancellationCandidates(actor, payload.mechanism, effectInstantX, { includeGmOnly, ...removalOptions })
     .find(entry => entry.effect?.id === effect.id);
   if (!candidate) {
     // The effect exists but was excluded from the candidate list: either it is
@@ -152,7 +175,8 @@ export async function cancelSw25Effect(
     attemptSuccessValue: payload.attemptSuccessValue,
     system: effect.system,
     automaticSuccess: payload.automaticSuccess,
-    instantX: effectInstantX(effect)
+    instantX: effectInstantX(effect),
+    ...removalOptions
   });
 
   // CR I p. 167 fallback: an unrecorded original SV is determined AGAIN at
@@ -169,7 +193,8 @@ export async function cancelSw25Effect(
       system: effect.system,
       automaticSuccess: payload.automaticSuccess,
       instantX: effectInstantX(effect),
-      effectSuccessValue: recovered
+      effectSuccessValue: recovered,
+      ...removalOptions
     });
   }
 
