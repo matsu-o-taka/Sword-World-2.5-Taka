@@ -239,7 +239,8 @@
     ],
     "paramKeys": [
      "contested",
-     "effectTypes"
+     "effectTypes",
+     "scope"
     ],
     "ruleRefs": [
      "CR I p. 98 (contested checks), pp. 166-167/174 (cancellation), p. 264 (Wordbreak exclusions)"
@@ -9058,12 +9059,14 @@
     {
      "id": "M13",
      "params": {
-      "contested": true
+      "contested": true,
+      "effectTypes": "poison",
+      "scope": "one"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 233",
+     "note": "Phase 8 exemplar (2026-12-20): the CR I p. 233 entry reads \"Dispels a Poison-type spell or effect on the target. This requires a contested check.\" (MP3, Touch, Instant, Resistance Optional). Promotes the contested M13 row only; the params-less M13 row (index 2) stays auto. Removal NEVER heals already-dealt damage."
     }
    ]
   },
@@ -10274,12 +10277,14 @@
     {
      "id": "M13",
      "params": {
-      "contested": true
+      "contested": true,
+      "effectTypes": "psychic",
+      "scope": "all"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 178",
+     "note": "Phase 8 exemplar (2026-12-20): the CR II p. 178 entry reads \"Removes all psychic-type effects from the target. Contested checks are needed for each such effect.\" (MP2, Instant, Resistance Neg). This CORRECTS the master plan's earlier \"p. 231\" citation; the verified location is CR II p. 178."
     }
    ]
   },

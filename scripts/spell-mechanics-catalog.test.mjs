@@ -168,6 +168,29 @@ assert.ok(SW25_SPELL_EFFECT_TYPES.includes("curse"), "curse matches the existing
 assert.ok(SW25_SPELL_EFFECT_TYPES.every(t => /^[a-z]+$/.test(t)), "effect types are lowercase closed ids");
 assert.deepEqual([...REVIEW_STATES], ["auto", "reviewed", "rule-validated"]);
 
+// ── 4b. Phase 8 exemplars: the two promoted M13 removal bindings ────────────
+// Only PROMOTED (rule-validated) bindings may drive removal behavior; these
+// two are the approved Phase 8 exemplars (spec
+// docs/superpowers/specs/2026-12-20-phase8-removal-exemplars-design.md):
+//   - Cure Poison (CR I p. 233): poison, contested, scope one.
+//   - Calm (CR II p. 178): psychic, contested, scope all.
+{
+  const removalExemplars = [
+    ["cure poison", { contested: true, effectTypes: "poison", scope: "one" }, "CR I p. 233"],
+    ["calm", { contested: true, effectTypes: "psychic", scope: "all" }, "CR II p. 178"]
+  ];
+  for (const [key, params, citation] of removalExemplars) {
+    const spell = bindings.find(entry => entry.key === key);
+    assert.ok(spell, `${key}: the binding exists`);
+    const promoted = spell.mechanics.filter(row => row.id === "M13" && row.reviewState === "rule-validated");
+    assert.equal(promoted.length, 1, `${key}: exactly ONE rule-validated M13 row drives behavior`);
+    assert.deepEqual(promoted[0].params, params, `${key}: structured removal params`);
+    assert.equal(promoted[0].ruleCitation, citation, `${key}: source citation`);
+    assert.equal(promoted[0].provisional, false, `${key}: M13 is not provisional`);
+  }
+  console.log("  Phase 8 exemplars: Cure Poison + Calm M13 bindings are rule-validated with structured params");
+}
+
 // ── 5. Counts printed — a green run must never read as rule validation ──────
 const counts = bindingCounts();
 const provisionalByMechanic = {};
