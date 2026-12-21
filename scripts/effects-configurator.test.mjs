@@ -46,6 +46,7 @@ const {
   buildSw25DamageVulnerabilityConfiguration,
   buildSw25GenericEffectConfiguration,
   resolveSw25ControlledActor,
+  sw25CollectModifierRows,
   sw25GenericModifierTargetOptions,
   SW25_DAMAGE_VULNERABILITY_DEFAULTS,
   SW25_GENERIC_EFFECT_DEFAULTS
@@ -667,6 +668,59 @@ for (const [label, rows] of [
   });
   assert.equal(rejected.ok, false, "a forged non-add type is rejected by the descriptor");
   assert.equal(rejected.code, "invalid-changes");
+}
+
+// ── Phase 12 catch-up (2): the Numeric modifiers UI contract ───────────────
+//
+// Rows are uncontrolled DOM read at submit: the app maps FormData.getAll
+// pairs into `sw25CollectModifierRows`, which skips rows where BOTH the
+// target and the value are blank and keeps every other row verbatim (the
+// builder rejects invalid values loudly — never silently dropped). The
+// template carries the rows container and the add/remove actions.
+
+{
+  const template = await readFile(fileURLToPath(new URL("../templates/apps/effects.hbs", import.meta.url)), "utf8");
+  const application = await readFile(fileURLToPath(new URL("../module/ui/effects.mjs", import.meta.url)), "utf8");
+  for (const name of ["data-sw25-modifier-rows", "data-action=\"add-modifier-row\""]) {
+    assert.ok(template.includes(name), `the template carries ${name}`);
+  }
+  // The rows themselves are JS-built (uncontrolled DOM): the field names and
+  // the remove action live in the application source.
+  for (const name of ["select.name = \"modifierTarget\"", "input.name = \"modifierValue\"",
+    "remove-modifier-row", "data-sw25-modifier-row"]) {
+    assert.ok(application.includes(name), `the application carries ${name}`);
+  }
+  assert.match(application, /add-modifier-row/, "the application binds the add action");
+  assert.match(application, /sw25CollectModifierRows/, "the submit path collects rows through the shared helper");
+  assert.match(application, /sw25GenericModifierTargetOptions/, "the application renders the grouped destination options");
+}
+
+{
+  // Collection: both-blank rows are skipped; a target-only row is kept with
+  // its raw value (validation rejects it — never a silent drop); parallel
+  // arrays of unequal length are tolerated (missing value reads as blank).
+  const rows = sw25CollectModifierRows(
+    ["combat.defense", "", "skill.all", "combat.accuracy"],
+    ["2", "", "", "-1"]
+  );
+  assert.deepEqual(rows, [
+    { key: "combat.defense", value: "2" },
+    { key: "skill.all", value: "" },
+    { key: "combat.accuracy", value: "-1" }
+  ]);
+  assert.deepEqual(sw25CollectModifierRows([], []), []);
+  assert.deepEqual(sw25CollectModifierRows(["", ""], ["", ""]), [], "a both-blank row is skipped");
+  assert.deepEqual(sw25CollectModifierRows(["combat.defense"], []), [{ key: "combat.defense", value: "" }]);
+
+  // End-to-end: the collected rows drive the builder exactly like literal rows.
+  const built = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m04-collected",
+    name: "Collected Rows",
+    modifierRows: sw25CollectModifierRows(["combat.defense"], ["+3"])
+  });
+  assert.equal(built.ok, true, JSON.stringify(built));
+  assert.deepEqual(built.configured.changes, [{ key: "combat.defense", type: "add", value: 3 }]);
 }
 
 console.log("effects-configurator: all checks passed");

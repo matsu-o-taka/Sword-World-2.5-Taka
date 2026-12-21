@@ -214,6 +214,30 @@ function genericTriggerInput(values) {
 }
 
 /**
+ * Collect the numeric-modifier rows from the configurator form (Phase 12
+ * catch-up, M04 shape). The rows are UNCONTROLLED DOM: the application reads
+ * the parallel `FormData.getAll` arrays and maps them here. A row where BOTH
+ * the target and the value are blank is skipped; every other row is kept
+ * VERBATIM (a target with an invalid value reaches the builder and is
+ * rejected loudly — never silently dropped). The results feed
+ * `buildSw25GenericEffectConfiguration({ modifierRows })`.
+ * @param {Array<string>} targets - Parallel `modifierTarget` values.
+ * @param {Array<string>} values - Parallel `modifierValue` values.
+ * @returns {Array<{key: string, value: string}>}
+ */
+export function sw25CollectModifierRows(targets, values) {
+  const rows = [];
+  const count = Math.max(Array.isArray(targets) ? targets.length : 0, Array.isArray(values) ? values.length : 0);
+  for (let index = 0; index < count; index++) {
+    const key = String(targets?.[index] ?? "").trim();
+    const value = String(values?.[index] ?? "");
+    if (key === "" && value.trim() === "") continue;
+    rows.push({ key, value });
+  }
+  return rows;
+}
+
+/**
  * Adapt the raw Generic numeric-modifier rows (Phase 12 catch-up, M04 shape)
  * to the candidate payload the configured-effect builder validates.
  * FormData supplies strings: only strict integer text converts to a number
