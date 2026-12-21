@@ -3790,18 +3790,35 @@ form.sw25-official-sheet .weapon-table .combat-weapon-row .weapon-mods-toggle in
   background: #f6f1e5;
 }
 .sw25-effect-inspector-body { font-size: 12px; color: #3b322a; }
-.sw25-effect-inspector-banner {
-  margin: 2px 0 10px;
-  padding: 7px 10px;
-  border: 1px solid rgba(170, 51, 51, .45);
-  border-radius: 3px;
-  background: rgba(170, 51, 51, .10);
-  color: #6e1f1f;
+/* 2026-12-21 redesign: the header is the game identity — canonical name with
+   the activation state as a pill at its right. No banners, no internal dl. */
+.sw25-effect-inspector-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 8px;
 }
-.sw25-effect-inspector-banner.future-version {
-  border-color: rgba(200, 130, 20, .55);
-  background: rgba(200, 130, 20, .11);
-  color: #6b4a08;
+.sw25-effect-inspector-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: bold;
+  color: #3b322a;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sw25-effect-inspector-state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 9px;
+  border: 1px solid rgba(75, 66, 55, .5);
+  border-radius: 9px;
+  font-size: 10px;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: #4b4237;
+  background: rgba(100, 95, 85, .14);
 }
 .sw25-effect-inspector-section h3 {
   margin: 10px 0 4px;
@@ -3842,21 +3859,7 @@ form.sw25-official-sheet .weapon-table .combat-weapon-row .weapon-mods-toggle in
   color: #f2ece1;
   background: #6b3a2a;
 }
-.sw25-effect-inspector-uuid { font-size: 10px; opacity: .75; font-family: monospace; color: #55493c; }
-.sw25-effect-inspector-changes { width: 100%; border-collapse: collapse; margin-top: 2px; color: #3b322a; }
-.sw25-effect-inspector-changes th,
-.sw25-effect-inspector-changes td { border: 1px solid #b3a893; padding: 3px 8px; text-align: left; font-size: 11px; color: #3b322a; }
-.sw25-effect-inspector-changes th {
-  background: rgba(70, 55, 40, .10);
-  font-weight: bold;
-  text-transform: uppercase;
-  font-size: 10px;
-  letter-spacing: .04em;
-  color: #4b4237;
-}
 .sw25-effect-inspector-empty { margin: 2px 0; font-style: italic; color: #6b5b45; }
-.sw25-effect-inspector-findings { margin: 2px 0; padding-left: 18px; color: #6e1f1f; }
-.sw25-effect-inspector-findings li { margin: 2px 0; }
 .sw25-effect-inspector-footer {
   margin-top: 12px;
   padding-top: 6px;

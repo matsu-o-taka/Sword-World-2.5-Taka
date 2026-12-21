@@ -1,73 +1,38 @@
 <div class="sw25-effect-inspector-body">
-  {{#if effect.gmOnly}}
-  <p class="sw25-effect-inspector-banner">This effect is visible only to the GM: players never see it in the Effects tab or the inspector. (This hides presentation only — the document still replicates like any other ActiveEffect.)</p>
-  {{/if}}
-  {{#if effect.needsReview}}
-  <p class="sw25-effect-inspector-banner{{#if effect.futureVersion}} future-version{{/if}}">
-    {{#if effect.futureVersion}}This effect was written by a newer schema version: repair is refused until the system is updated. The data is intact and displayed as stored.{{else}}This effect's data needs GM review (it was kept intact, never silently corrected).{{/if}}
-  </p>
-  {{/if}}
+  <header class="sw25-effect-inspector-header">
+    <h2 class="sw25-effect-inspector-name" data-inspector-name>{{#if effect.canonicalName}}{{effect.canonicalName}}{{else}}{{#if effect.name}}{{effect.name}}{{else}}(unnamed effect){{/if}}{{/if}}</h2>
+    <span class="sw25-effect-inspector-state" data-inspector-state>{{effect.stateLabel}}</span>
+  </header>
 
   <section class="sw25-effect-inspector-section">
-    <h3>Identity</h3>
-    <dl>
-      <dt>Family</dt><dd>{{#if effect.family}}{{effect.family}}{{else}}—{{/if}}</dd>
-      <dt>Rank</dt><dd>{{effect.rankLabel}}</dd>
-      <dt>Canonical Name</dt><dd>{{#if effect.canonicalName}}{{effect.canonicalName}}{{else}}— (cannot be reconstructed from the stored data){{/if}}</dd>
-      <dt>Effect Type</dt><dd>{{#if effect.effectType}}{{effect.effectType}}{{else}}—{{/if}}</dd>
-      <dt>Document Name</dt><dd>{{#if effect.name}}{{effect.name}}{{else}}—{{/if}}</dd>
-    </dl>
+    <h3>Effect</h3>
+    <p class="sw25-effect-inspector-summary">{{effect.changesSummary}}</p>
+    {{#if effect.consequence}}<p class="sw25-effect-inspector-consequence">{{effect.consequence}}</p>{{/if}}
   </section>
 
   {{#if effect.condition}}
   <section class="sw25-effect-inspector-section">
-    <h3>Applied Condition</h3>
+    <h3>Condition</h3>
     <dl>
-      <dt>Condition</dt><dd>{{effect.condition.label}} ({{effect.condition.id}})</dd>
+      <dt>Condition</dt><dd>{{effect.condition.label}}</dd>
     </dl>
   </section>
   {{/if}}
 
   <section class="sw25-effect-inspector-section">
-    <h3>Values &amp; Duration</h3>
+    <h3>Duration</h3>
     <dl>
-      <dt>Success Value</dt><dd>{{effect.successValueLabel}}</dd>
-      <dt>Initial Duration</dt><dd>{{effect.initialDurationLabel}}</dd>
-      <dt>Remaining Duration</dt><dd>{{effect.remainingDurationLabel}}</dd>
-      <dt>Duration Mode</dt><dd>{{effect.durationMode}}</dd>
-      <dt>Duration Scale</dt><dd>{{#if effect.durationScale}}{{effect.durationScale}}{{else}}—{{/if}}</dd>
+      <dt>Duration</dt><dd>{{#if effect.durationLabel}}{{effect.durationLabel}}{{else}}—{{/if}}</dd>
+      <dt>Remaining</dt><dd>{{effect.remainingDurationLabel}}</dd>
+      {{#if effect.anchorLabel}}
+      <dt>Expires</dt><dd>{{effect.anchorLabel}}</dd>
+      {{/if}}
     </dl>
-    <section class="sw25-effect-inspector-section">
-      <h3>Effect</h3>
-      <p class="sw25-effect-inspector-summary">{{effect.changesSummary}}</p>
-      {{#if effect.consequence}}<p class="sw25-effect-inspector-consequence">{{effect.consequence}}</p>{{/if}}
-    </section>
-    {{#if effect.changes.length}}
-    <h3>Changes</h3>
-    <table class="sw25-effect-inspector-changes">
-      <thead><tr><th>Key</th><th>Target</th><th>Type</th><th>Value</th><th>Phase</th><th>Priority</th></tr></thead>
-      <tbody>
-        {{#each effect.changes as |change|}}
-        <tr>
-          <td>{{#if change.key}}{{change.key}}{{else}}—{{/if}}</td>
-          <td>{{#if change.label}}{{change.label}}{{else}}—{{/if}}</td>
-          <td>{{#if change.type}}{{change.type}}{{else}}—{{/if}}</td>
-          <td>{{#if change.signedValue}}{{change.signedValue}}{{else}}{{#if change.reserved}}special{{else}}—{{/if}}{{/if}}</td>
-          <td>{{#if change.phase}}{{change.phase}}{{else}}—{{/if}}</td>
-          <td>{{#if change.priority}}{{change.priority}}{{else}}—{{/if}}</td>
-        </tr>
-        {{/each}}
-      </tbody>
-    </table>
-    {{else}}
-    <h3>Changes</h3>
-    <p class="sw25-effect-inspector-empty">No mechanical changes stored.</p>
-    {{/if}}
   </section>
 
   {{#if timeCounter}}
   <section class="sw25-effect-inspector-section">
-    <h3>Non-Combat Time Counter</h3>
+    <h3>Time Counter</h3>
     {{#if canEditDuration}}
     <p class="sw25-effect-inspector-hint">The counter stores WHOLE MINUTES; the unit only sets how you type the amount (90 minutes = 1.5 hours, shown as "1 hour and 30 minutes"). Changing the unit converts the amount field; an amount that is not a whole number of minutes is refused.</p>
     <form class="sw25-effect-inspector-duration" data-inspector-duration-form>
@@ -84,44 +49,6 @@
     {{else}}
     <p class="sw25-effect-inspector-empty">Only the Game Master or the owning user can edit this time counter.</p>
     {{/if}}
-  </section>
-  {{/if}}
-
-  <section class="sw25-effect-inspector-section">
-    <h3>Provenance &amp; State</h3>
-    <dl>
-      <dt>State</dt><dd>{{effect.stateLabel}}</dd>
-      <dt>Temporary</dt><dd>{{#if effect.temporary}}Yes (temporary duration){{else}}{{#if (eq effect.temporary false)}}No{{else}}—{{/if}}{{/if}}</dd>
-      <dt>Transfer</dt><dd>{{#if effect.transfer}}Yes{{else}}{{#if (eq effect.transfer false)}}No{{else}}—{{/if}}{{/if}}</dd>
-      <dt>Origin (document)</dt><dd class="sw25-effect-inspector-uuid" title="{{effect.originUUID}}">{{#if effect.originUUID}}{{effect.originUUID}}{{else}}—{{/if}}</dd>
-      <dt>Origin (resolved)</dt><dd>{{#if effect.originName}}{{effect.originName}}{{else}}—{{/if}}</dd>
-      <dt>Caster</dt><dd class="sw25-effect-inspector-uuid" title="{{effect.casterUUID}}">{{#if effect.casterUUID}}{{effect.casterUUID}}{{else}}—{{/if}}</dd>
-      <dt>Caster (resolved)</dt><dd>{{#if effect.casterName}}{{effect.casterName}}{{else}}—{{/if}}</dd>
-    </dl>
-  </section>
-
-  {{#if effect.durationAnchor}}
-  <section class="sw25-effect-inspector-section">
-    <h3>Anchor</h3>
-    <dl>
-      <dt>Regime</dt><dd>{{#if effect.durationAnchor.regime}}{{effect.durationAnchor.regime}}{{else}}—{{/if}}</dd>
-      <dt>Edge</dt><dd>{{#if effect.durationAnchor.edge}}{{effect.durationAnchor.edge}}{{else}}—{{/if}}</dd>
-      <dt>Combatant</dt><dd>{{#if effect.durationAnchor.combatantId}}{{effect.durationAnchor.combatantId}}{{else}}—{{/if}}</dd>
-      <dt>Token</dt><dd>{{#if effect.durationAnchor.tokenId}}{{effect.durationAnchor.tokenId}}{{else}}—{{/if}}</dd>
-      <dt>State</dt><dd>{{#if effect.durationAnchor.state}}{{effect.durationAnchor.state}}{{else}}—{{/if}}</dd>
-      {{#if effect.anchorAvailabilityKnown}}
-      <dt>Availability</dt><dd>{{#if effect.anchorAvailable}}Available{{else}}Unavailable ({{effect.anchorUnavailableReason}}){{/if}}</dd>
-      {{/if}}
-    </dl>
-  </section>
-  {{/if}}
-
-  {{#if effect.reviewDetails.length}}
-  <section class="sw25-effect-inspector-section">
-    <h3>Review Findings</h3>
-    <ul class="sw25-effect-inspector-findings">
-      {{#each effect.reviewDetails as |detail|}}<li>{{detail}}</li>{{/each}}
-    </ul>
   </section>
   {{/if}}
 

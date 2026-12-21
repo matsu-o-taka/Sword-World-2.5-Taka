@@ -346,6 +346,21 @@ console.log("=== Effects configurator: registration and GM gates ===");
   assert.match(inspectorTemplate, /\{\{#if canRemove\}\}/);
   assert.match(inspectorTemplate, /data-inspector-remove/);
 
+  // Game-info-only view (2026-12-21 redesign): the inspector renders the
+  // canonical name + state pill, summary, condition, duration and actions —
+  // and NOTHING internal. Internal data stays in the document (console-
+  // inspectable); maintenance surfaces through console.warn, never here.
+  for (const banned of ["Canonical Name", "Provenance", "Priority", "Origin (document)",
+    "Caster", "Transfer", "Phase", "needs review", "visible only to the GM"]) {
+    assert.ok(!inspectorTemplate.includes(banned), `the template never shows ${banned}`);
+  }
+  for (const kept of ["data-inspector-name", "data-inspector-state", "changesSummary",
+    "remainingDurationLabel", "durationLabel", "anchorLabel", "data-inspector-duration-save",
+    "data-inspector-remove", "data-inspector-close"]) {
+    assert.ok(inspectorTemplate.includes(kept), `the template keeps ${kept}`);
+  }
+  assert.ok(inspectorTemplate.includes("{{effect.canonicalName}}"), "the header shows the canonical name");
+
   // E3-R/D2: Handlebars only understands helpers and subexpressions, never
   // JavaScript operators. The inspector previously used `!==` inside
   // `{{#if}}`, which is a hard parse error at render time. Guard every
@@ -364,11 +379,9 @@ console.log("=== Effects configurator: registration and GM gates ===");
       );
     }
   }
-  assert.match(
-    inspectorTemplate,
-    /\{\{#if effect\.anchorAvailabilityKnown\}\}/,
-    "the anchor availability section uses the precomputed boolean"
-  );
+  // The anchor's game phrase (`anchorLabel`) renders in the duration line;
+  // the technical regime/edge/ID fields and the availability precomputed
+  // boolean left the UI with the 2026-12-21 redesign (banned list above).
 }
 
 console.log("=== Effects configurator: generic effect wiring ===");
