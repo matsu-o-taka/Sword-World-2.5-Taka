@@ -40,6 +40,7 @@ import {
 } from "./damage-vulnerability.mjs";
 import { sw25DamageElementLabel } from "../rules/damage-elements.mjs";
 import { sw25ActorFromToken } from "../rules/actor-identity.mjs";
+import { resolveSw25EffectTargetKey } from "./targets.mjs";
 
 /**
  * Discriminator of the configured-effect drag payload.
@@ -191,6 +192,44 @@ function configuredTrigger(trigger) {
 }
 
 /**
+ * Validate a configured `changes` payload (Phase 12 catch-up, M04 shape):
+ * the numeric-modifier rows authored by the Generic creator. Only KNOWN
+ * ARITHMETIC destinations may be authored — reserved destinations
+ * (`special.*`, `condition.*`) are diagnosed and never applied by the
+ * effective-values pipeline (targets.mjs), so offering them would persist
+ * inert effects. The service re-validates the shape at the write path; this
+ * descriptor rejects early with the offending row named.
+ * @param {*} raw - The candidate `changes` payload.
+ * @returns {{ok: true, changes: Array}|{ok: false, code: string, error: string}}
+ */
+function configuredChanges(raw) {
+  if (raw === undefined || raw === null) return { ok: true, changes: [] };
+  if (!Array.isArray(raw)) {
+    return { ok: false, code: "invalid-changes", error: "changes, when present, must be an array of { key, type: \"add\", value } rows." };
+  }
+  const normalized = [];
+  for (const [index, entry] of raw.entries()) {
+    const key = typeof entry?.key === "string" ? entry.key.trim() : "";
+    const resolution = key ? resolveSw25EffectTargetKey(key) : { ok: false };
+    if (!resolution.ok || resolution.code !== "known-target" || resolution.target?.nature !== "arithmetic") {
+      return {
+        ok: false,
+        code: "invalid-changes",
+        error: `changes[${index}]: "${String(entry?.key ?? "")}" is not a known arithmetic effect target (reserved or unknown destinations cannot be authored).`
+      };
+    }
+    if (entry?.type !== "add") {
+      return { ok: false, code: "invalid-changes", error: `changes[${index}]: the type must be "add".` };
+    }
+    if (!Number.isInteger(entry?.value)) {
+      return { ok: false, code: "invalid-changes", error: `changes[${index}]: the value must be an integer.` };
+    }
+    normalized.push({ key, type: "add", value: entry.value });
+  }
+  return { ok: true, changes: normalized };
+}
+
+/**
  * Build a validated configured effect descriptor.
  *
  * A configured effect with an EMPTY rule list is a valid generic effect: it
@@ -286,6 +325,8 @@ export function buildSw25ConfiguredEffect(input) {
   }
   const trigger = configuredTrigger(input.trigger);
   if (!trigger.ok) return trigger;
+  const changes = configuredChanges(input.changes);
+  if (!changes.ok) return changes;
   return {
     ok: true,
     configured: {
@@ -309,6 +350,9 @@ export function buildSw25ConfiguredEffect(input) {
       gmOnly: input.gmOnly === true,
       condition: condition.condition,
       trigger: trigger.trigger,
+      // Phase 12 catch-up (M04): the authored numeric modifiers. Absent when
+      // there are none — the no-rows payload keeps the historical shape.
+      ...(changes.changes.length ? { changes: changes.changes } : {}),
       rules: rules.rules
     }
   };
@@ -354,6 +398,11 @@ export function configuredEffectApplication(configured) {
     // the EffectService validates it again at the write path (the service
     // stays the authority; the descriptor merely rejects early).
     trigger: configured.trigger ?? null,
+    // Phase 12 catch-up (M04): the authored numeric modifiers ride the SAME
+    // application; EffectService re-validates them at the write path.
+    ...(Array.isArray(configured.changes) && configured.changes.length
+      ? { changes: configured.changes }
+      : {}),
     flags: {
       [FLAG_SCOPE]: {
         configuredEffectId: configured.id,

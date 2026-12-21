@@ -46,12 +46,15 @@ const {
   buildSw25DamageVulnerabilityConfiguration,
   buildSw25GenericEffectConfiguration,
   resolveSw25ControlledActor,
+  sw25GenericModifierTargetOptions,
   SW25_DAMAGE_VULNERABILITY_DEFAULTS,
   SW25_GENERIC_EFFECT_DEFAULTS
 } = await import("../module/effects/effect-configurator.mjs");
 const {
   applySw25ConfiguredEffect,
+  buildSw25ConfiguredEffect,
   configuredEffectApplication,
+  readSw25ConfiguredEffectDragData,
   renderSw25ConfiguredEffectEntry,
   SW25_CONFIGURED_EFFECT_ATTRIBUTE
 } = await import("../module/effects/configured-effect.mjs");
@@ -572,6 +575,98 @@ const genericValues = (overrides = {}) => ({
   }
   assert.match(application, /SW25_GENERIC_TRIGGER_EVENT_OPTIONS/);
   assert.match(application, /sw25GenericTriggerKindOptionsFor/, "the kind choices are filtered by the selected event (review fix R5)");
+}
+
+// ── Phase 12 catch-up: the GM numeric-modifier editor (M04 shape) ──────────
+//
+// The Generic Effect creator can author `system.changes` numeric modifiers.
+// Destination authority is ONLY the targets catalog (arithmetic entries +
+// the skill family); reserved destinations (special.*/condition.*) are never
+// offered and a forged row is rejected by the descriptor (the UI is not
+// trusted). Empty-shape preservation: a no-rows effect builds exactly the
+// historical payload (no `changes` key anywhere).
+
+{
+  const options = sw25GenericModifierTargetOptions();
+  const flat = options.flatMap(group => group.options.map(option => option.id));
+  assert.ok(flat.includes("combat.defense"), "the combat group carries Defense");
+  assert.ok(flat.includes("skill.all"), "the skills group carries the all-wildcard");
+  assert.ok(flat.some(id => id.startsWith("skill.") && id !== "skill.all"), "parameterized skill checks are offered");
+  assert.equal(flat.includes("special.damageMatrix"), false, "reserved destinations are never offered");
+  assert.equal(flat.some(id => id.startsWith("condition.")), false, "condition destinations are never offered");
+  const defenseGroup = options.find(group => group.options.some(option => option.id === "combat.defense"));
+  assert.equal(defenseGroup.options.find(option => option.id === "combat.defense").label, "Defense");
+  console.log("  modifier options: grouped arithmetic + skill family, reserved never offered");
+}
+
+{
+  const built = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m04-session",
+    name: "Blessing of Defense",
+    magical: "nonmagical",
+    modifierRows: [
+      { key: "combat.defense", value: "2" },
+      { key: "skill.all", value: "-1" }
+    ]
+  });
+  assert.equal(built.ok, true, JSON.stringify(built));
+  assert.deepEqual(built.configured.changes, [
+    { key: "combat.defense", type: "add", value: 2 },
+    { key: "skill.all", type: "add", value: -1 }
+  ]);
+  const application = configuredEffectApplication(built.configured);
+  assert.deepEqual(application.changes, built.configured.changes, "the application transports the changes");
+
+  // Round-trip: the drag payload re-normalizes with the changes intact.
+  const read = readSw25ConfiguredEffectDragData({
+    dataTransfer: { getData: () => JSON.stringify(built.configured) }
+  });
+  assert.ok(read, "the drag payload normalizes");
+  assert.deepEqual(read.changes, built.configured.changes, "changes survive the descriptor round-trip");
+}
+
+{
+  // A no-rows effect preserves the historical shape: no `changes` anywhere.
+  const plain = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m04-plain",
+    name: "Plain Generic"
+  });
+  assert.equal(plain.ok, true, JSON.stringify(plain));
+  assert.equal("changes" in plain.configured, false, "the descriptor carries no changes field without rows");
+  assert.equal("changes" in configuredEffectApplication(plain.configured), false, "the application carries no changes field without rows");
+}
+
+for (const [label, rows] of [
+  ["reserved special destination", [{ key: "special.damageMatrix", value: "1" }]],
+  ["reserved condition destination", [{ key: "condition.petrified", value: "1" }]],
+  ["unknown destination", [{ key: "combat.nonexistent", value: "1" }]],
+  ["non-integer value", [{ key: "combat.defense", value: "2.5" }]],
+  ["blank value", [{ key: "combat.defense", value: "" }]],
+  ["missing key", [{ key: "", value: "1" }]]
+]) {
+  const rejected = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m04-invalid",
+    name: "Invalid Rows",
+    modifierRows: rows
+  });
+  assert.equal(rejected.ok, false, `${label}: the builder must reject the row`);
+  assert.equal(rejected.code, "invalid-changes", `${label}: the rejection code`);
+}
+
+{
+  // Defense in depth (descriptor level): a forged non-add type never
+  // normalizes, even when it slips past the rows adapter (the UI never
+  // offers a type choice; the descriptor is the last line before the
+  // service's own write validation).
+  const rejected = buildSw25ConfiguredEffect({
+    name: "Forged Type",
+    changes: [{ key: "combat.defense", type: "multiply", value: 2 }]
+  });
+  assert.equal(rejected.ok, false, "a forged non-add type is rejected by the descriptor");
+  assert.equal(rejected.code, "invalid-changes");
 }
 
 console.log("effects-configurator: all checks passed");
