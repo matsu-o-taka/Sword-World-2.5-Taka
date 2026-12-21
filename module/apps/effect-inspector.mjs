@@ -83,9 +83,22 @@ export class Sw25EffectInspector extends HandlebarsApplicationV2 {
       isOwner: this._effect?.parent?.isOwner === true,
       editableDocument
     });
+    // 2026-12-21 redesign: the window shows game information only. When the
+    // stored data carries review findings (kept intact, never silently
+    // corrected), the anomaly is reported HERE — the console — and the effect
+    // still renders exactly as stored. The Effects tab keeps the GM-side
+    // "needs review / Repair Data" notice as the actionable entry point.
+    const effect = buildSw25EffectInspection(this._effect, this._resolve, { combat: game.combat ?? null });
+    if (effect.needsReview === true) {
+      console.warn("Sword World 2.5 | Effect inspector: this effect needs GM review", {
+        name: effect.name ?? null,
+        futureVersion: effect.futureVersion === true,
+        details: effect.reviewDetails
+      });
+    }
     return {
       ...context,
-      effect: buildSw25EffectInspection(this._effect, this._resolve, { combat: game.combat ?? null }),
+      effect,
       canRemove: game?.user?.isGM === true && this._effect?.type === "sw25Effect"
         && typeof this._effect?.id === "string" && !!this._effect?.parent,
       canEditDuration: timeCounter?.canEdit === true,

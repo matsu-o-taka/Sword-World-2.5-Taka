@@ -343,6 +343,12 @@ console.log("=== Effects configurator: registration and GM gates ===");
 
   assert.match(inspector, /removeSw25Effect\(this\._effect\?\.parent, this\._effect\?\.id/);
   assert.doesNotMatch(inspector, /createEmbeddedDocuments|\.delete\s*\(/, "inspector never writes ActiveEffects directly");
+  // 2026-12-21 redesign: anomalies never render as window banners — the
+  // application reports review findings through the console (the GM is not a
+  // Foundry technician; the Effects tab keeps the repair-flow notice).
+  assert.match(inspector, /needsReview/, "the application detects review findings");
+  assert.match(inspector, /console\.warn\(/, "review findings surface through the console, not the window");
+  assert.match(inspector, /reviewDetails/, "the warn carries the stored findings");
   assert.match(inspectorTemplate, /\{\{#if canRemove\}\}/);
   assert.match(inspectorTemplate, /data-inspector-remove/);
 
