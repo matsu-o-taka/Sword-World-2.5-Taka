@@ -257,7 +257,8 @@
    ],
    "paramKeys": [
     "contested",
-    "effectTypes"
+    "effectTypes",
+    "scope"
    ],
    "ruleRefs": [
     "CR I p. 98 (contested checks), pp. 166-167/174 (cancellation), p. 264 (Wordbreak exclusions)"

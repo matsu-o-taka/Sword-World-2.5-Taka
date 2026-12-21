@@ -223,4 +223,81 @@ game.user.isGM = false;
 assert.equal((await cancel(minutes, "m", 11)).code, "not-gm");
 game.user.isGM = true;
 
+// ── Phase 8: the removal mechanism (M13) through the GM service ────────────
+//
+// The service revalidates removal eligibility from the persisted effect and
+// only then compares/removes (same orchestration as dispel/wordbreak). A
+// threshold removal (CR I p. 294 precedent) cancels without depending on the
+// attempt SV: the printed rule removes effects "with a success value of 15 or
+// less" — no check is made.
+
+{
+  const removed = [];
+  const poison = actorWith([effect("p", { effectType: "poison" })]);
+  const result = await cancelSw25Effect(poison, {
+    effectId: "p", mechanism: "removal", removalTypes: ["poison"],
+    attemptSuccessValue: 11, automaticSuccess: false
+  }, { remove: async (_owner, effectId) => { removed.push(effectId); return { ok: true, code: "removed", effectId }; } });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.code, "cancelled");
+  assert.equal(result.effectSuccessValue, 10);
+  assert.deepEqual(removed, ["p"], "the eligible, beaten poison effect is removed");
+}
+{
+  const tie = actorWith([effect("p", { effectType: "poison" })]);
+  const result = await cancelSw25Effect(tie, {
+    effectId: "p", mechanism: "removal", removalTypes: ["poison"],
+    attemptSuccessValue: 10, automaticSuccess: false
+  }, { remove: okRemove });
+  assert.equal(result.code, "resisted", "a tie never cancels (CR I p. 99)");
+}
+{
+  const auto = actorWith([effect("p", { effectType: "poison" })]);
+  const result = await cancelSw25Effect(auto, {
+    effectId: "p", mechanism: "removal", removalTypes: ["poison"],
+    attemptSuccessValue: 0, automaticSuccess: true
+  }, { remove: okRemove });
+  assert.equal(result.code, "cancelled", "an automatic success cancels regardless of SV (CR I p. 166)");
+}
+for (const removalTypes of [undefined, [], "poison", ["acid"]]) {
+  const actor = actorWith([effect("p", { effectType: "poison" })]);
+  const result = await cancelSw25Effect(actor, {
+    effectId: "p", mechanism: "removal", removalTypes,
+    attemptSuccessValue: 11, automaticSuccess: false
+  }, { remove: okRemove });
+  assert.equal(result.code, "invalid-request", `removalTypes ${JSON.stringify(removalTypes) ?? "undefined"} is rejected`);
+}
+{
+  const wrongType = actorWith([effect("p", { effectType: "psychic" })]);
+  const result = await cancelSw25Effect(wrongType, {
+    effectId: "p", mechanism: "removal", removalTypes: ["poison"],
+    attemptSuccessValue: 11, automaticSuccess: false
+  }, { remove: okRemove });
+  assert.equal(result.code, "not-eligible");
+}
+{
+  const threshold = actorWith([effect("p", { effectType: "poison", successValue: 15 })]);
+  const result = await cancelSw25Effect(threshold, {
+    effectId: "p", mechanism: "removal", removalTypes: ["poison"], maxSuccessValue: 15,
+    attemptSuccessValue: 0, automaticSuccess: false
+  }, { remove: okRemove });
+  assert.equal(result.code, "cancelled", "a threshold removal cancels without depending on the attempt SV");
+}
+{
+  const above = actorWith([effect("p", { effectType: "poison", successValue: 16 })]);
+  const result = await cancelSw25Effect(above, {
+    effectId: "p", mechanism: "removal", removalTypes: ["poison"], maxSuccessValue: 15,
+    attemptSuccessValue: 11, automaticSuccess: false
+  }, { remove: okRemove });
+  assert.equal(result.code, "not-eligible", "an SV above the threshold is not threshold-removable");
+}
+{
+  const badThreshold = actorWith([effect("p", { effectType: "poison" })]);
+  const result = await cancelSw25Effect(badThreshold, {
+    effectId: "p", mechanism: "removal", removalTypes: ["poison"], maxSuccessValue: -1,
+    attemptSuccessValue: 11, automaticSuccess: false
+  }, { remove: okRemove });
+  assert.equal(result.code, "invalid-request", "a negative threshold is rejected");
+}
+
 console.log("effect-cancellation-service.test.mjs: all cancellation service assertions passed.");

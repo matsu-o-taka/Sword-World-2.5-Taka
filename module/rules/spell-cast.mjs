@@ -113,6 +113,7 @@ import { sw25BarrierCastForSpell, sw25DispatchBarrierCast } from "../zones/barri
 import { sw25ZoneCastNotice } from "../zones/zone-notices.mjs";
 import { sw25DeclareSummonFairy, sw25DispatchSummonFairy, sw25SummonFairyCastForSpell } from "../entities/summon-fairy.mjs";
 import { sw25DispatchEscapeCast, sw25EscapeCastForSpell, sw25EscapePreCastAdvisory } from "../entities/escape-teleport.mjs";
+import { sw25DeclareRemoval, sw25ResolveRemoval, sw25SpellRemovalBinding } from "./spell-removal.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 
@@ -2246,6 +2247,19 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
     dispelDeclaration = declaration.selection;
   }
 
+  // (2b-removal) Phase 8 (M13): a promoted type-removal spell (Cure Poison,
+  // Calm) declares its affected effects BEFORE the MP cost under the same
+  // convention — scope "one" opens the chooser, scope "all" declares every
+  // eligible effect without one (CR I p. 233 / CR II p. 178).
+  const removalBinding = sw25SpellRemovalBinding(spell);
+  let removalDeclarations = null;
+  if (removalBinding) {
+    targets ??= castSpellTargetList({ actor, spell, prepared });
+    const declaration = await sw25DeclareRemoval({ actor, spell, targets, dialogs });
+    if (declaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
+    removalDeclarations = declaration.declarations;
+  }
+
   // (2c) A single-creature Target declares its ONE target BEFORE the MP cost
   // (the Dispel Magic declaration-before-cost convention): cancelling the
   // pick aborts the cast with no side effects. Self-targeted spells always
@@ -2284,7 +2298,20 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
   // compared and removed through EffectService (DEC-7/DEC-8).
   targets = targets ?? castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
   let targetResults;
-  if (isDispelMagicSpell(spell)) {
+  if (removalBinding) {
+    // Phase 8 (M13): the removal spells' target is an EFFECT OF A TYPE, not a
+    // creature — the resistance phase does not run; each declared effect is
+    // contested against its stored SV through the authoritative relay.
+    targetResults = await sw25ResolveRemoval({
+      targets,
+      successValue: check.successValue,
+      automaticSuccess: check.automaticSuccess,
+      declared: removalDeclarations,
+      caster: actor,
+      spell,
+      dialogs
+    });
+  } else if (isDispelMagicSpell(spell)) {
     targetResults = await resolveDispelCancellation({
       targets,
       successValue: check.successValue,
@@ -2411,6 +2438,13 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
   const actor = resolveSw25BaseActor(rawActor);
   const prepared = prepareSpellCast({ actor, spell, bypassRestriction });
   if (prepared.blocked) { warn(prepared.reason); return { cast: false, mpSpent: 0 }; }
+  // Phase 8 (M13): the removal spells have no ⏩/△ markers, but a markered
+  // fixture (or a future data pass) must never resolve through the no-check
+  // flow — the contested check IS the removal (CR I p. 233).
+  if (sw25SpellRemovalBinding(spell)) {
+    warn(`${spell.name} must be cast as a Major Action.`);
+    return { cast: false, mpSpent: 0 };
+  }
   // The single-target declaration precedes the MP cost (declaration-before-
   // cost convention), so a cancelled pick returns mpSpent: 0 — unlike the
   // Dispel declaration below, which postdates this flow's historical cost

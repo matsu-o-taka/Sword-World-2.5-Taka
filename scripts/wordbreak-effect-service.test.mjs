@@ -485,4 +485,142 @@ async function attemptCancel(overrides = {}, configure = () => {}) {
   assert.equal(result.code, "invalid-request");
 }
 
+// ── Phase 8: the removal mechanism through the relay (M13) ─────────────────
+//
+// A removal request travels the SAME `cancel` operation with
+// `mechanism: "removal"`; the transport whitelist forwards `removalTypes` /
+// `maxSuccessValue` and strips everything else, and the authorization checks
+// that the caster holds an item whose PROMOTED (rule-validated) M13 binding
+// covers the requested types. An `auto` binding authorizes nothing
+// (project discipline: only promoted bindings drive behavior).
+
+const spellRemoval = await import("../module/rules/spell-removal.mjs");
+
+const removalBindingFixture = {
+  key: "cure poison",
+  mechanics: [{
+    id: "M13",
+    reviewState: "rule-validated",
+    params: { contested: true, effectTypes: "poison", scope: "one" },
+    ruleCitation: "CR I p. 233"
+  }]
+};
+
+async function attemptRemoval(overrides = {}, configure = () => {}) {
+  resetWorld();
+  target.ownership = { default: 2, "gm-user": 3 };
+  caster.items.push({
+    name: "Cure Poison",
+    type: "spell",
+    system: { sourceUrl: "https://sw25.wikidot.com/spell:cure-poison" }
+  });
+  const selected = addEffect(target, "removal-selected", { effectType: "poison", successValue: 10 });
+  currentUser.id = "player-1";
+  currentUser.isGM = false;
+  spellRemoval.__setSw25RemovalBindingSourceForTests(
+    item => item?.name === "Cure Poison" ? removalBindingFixture : null);
+  try {
+    configure({ selected, target, caster });
+    const result = await requestSw25EffectOperation("cancel", {
+      actorUuid: target.uuid,
+      effectId: selected.id,
+      casterUuid: caster.uuid,
+      mechanism: "removal",
+      removalTypes: ["poison"],
+      attemptSuccessValue: 12,
+      automaticSuccess: false,
+      ...overrides
+    });
+    return { result, selected, target };
+  } finally {
+    spellRemoval.__resetSw25RemovalBindingSourceForTests();
+  }
+}
+
+{
+  const { result, selected, target: fixture } = await attemptRemoval();
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.code, "cancelled");
+  assert.deepEqual(selected.deleteCalls, ["gm-user"], "the GM performs the removal");
+  assert.equal(fixture.effects.length, 0);
+  console.log("  removal relay: player request -> GM service -> cancelled");
+}
+
+{
+  // Whitelist proof: the transport forwards the removal fields and strips
+  // unknown/hostile ones.
+  socketEmissions.length = 0;
+  await attemptRemoval({ recoveredSuccessValue: 99, hostileField: "nope" });
+  const request = socketEmissions.find(emission => emission.payload.action === "effect-request");
+  assert.ok(request, "the removal request reaches the transport");
+  assert.deepEqual(request.payload.request, {
+    actorUuid: target.uuid,
+    effectId: socketEmissions.find(emission => emission.payload.action === "effect-request").payload.request.effectId,
+    casterUuid: caster.uuid,
+    mechanism: "removal",
+    removalTypes: ["poison"],
+    attemptSuccessValue: 12,
+    automaticSuccess: false
+  }, "removalTypes is forwarded; unlisted fields never travel");
+  console.log("  removal relay: whitelist forwards removalTypes/maxSuccessValue, strips the rest");
+}
+
+{
+  const { result, selected, target: fixture } = await attemptRemoval({}, ({ caster: casterActor }) => {
+    casterActor.items = [];
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "missing-mechanism-item", "a caster without a promoted removal spell is rejected");
+  assert.ok(fixture.effects.some(effect => effect.id === selected.id));
+}
+
+{
+  const { result, selected, target: fixture } = await attemptRemoval(
+    { removalTypes: ["psychic"] },
+    ({ caster: casterActor }) => {
+      casterActor.items.push({
+        name: "Calm",
+        type: "spell",
+        system: { sourceUrl: "https://sw25.wikidot.com/spell:calm" }
+      });
+      // Both items resolve poison-only bindings: neither covers psychic.
+      spellRemoval.__setSw25RemovalBindingSourceForTests(
+        item => item?.name === "Cure Poison" || item?.name === "Calm" ? {
+          key: String(item.name).toLowerCase(),
+          mechanics: [{ id: "M13", reviewState: "rule-validated", params: { contested: true, effectTypes: "poison" }, ruleCitation: "CR I p. 233" }]
+        } : null);
+    });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "missing-mechanism-item", "a removal spell that does not cover the requested types authorizes nothing");
+  assert.ok(fixture.effects.some(effect => effect.id === selected.id));
+}
+
+{
+  // Drift safety with the REAL lookup (seam reset): `Poison Cloud` carries an
+  // AUTO M13 binding in the shipped data, so it authorizes nothing until its
+  // row is promoted (Cure Poison and Calm ARE promoted now and DO authorize).
+  resetWorld();
+  target.ownership = { default: 2, "gm-user": 3 };
+  caster.items.push({
+    name: "Poison Cloud",
+    type: "spell",
+    system: { sourceUrl: "https://sw25.wikidot.com/spell:poison-cloud" }
+  });
+  const selected = addEffect(target, "removal-auto", { effectType: "poison", successValue: 10 });
+  currentUser.id = "player-1";
+  currentUser.isGM = false;
+  const result = await requestSw25EffectOperation("cancel", {
+    actorUuid: target.uuid,
+    effectId: selected.id,
+    casterUuid: caster.uuid,
+    mechanism: "removal",
+    removalTypes: ["poison"],
+    attemptSuccessValue: 12,
+    automaticSuccess: false
+  });
+  assert.equal(result.ok, false, "an auto M13 binding must not authorize a removal");
+  assert.equal(result.code, "missing-mechanism-item");
+  assert.ok(target.effects.some(effect => effect.id === selected.id));
+}
+
 console.log("wordbreak-effect-service.test.mjs: all real service/relay integration assertions passed.");
