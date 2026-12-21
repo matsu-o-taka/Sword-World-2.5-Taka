@@ -16,6 +16,8 @@ import {
   buildSw25DamageVulnerabilityConfiguration,
   buildSw25GenericEffectConfiguration,
   resolveSw25ControlledActor,
+  sw25CollectModifierRows,
+  sw25GenericModifierTargetOptions,
   sw25GenericTriggerKindOptionsFor,
   SW25_DAMAGE_VULNERABILITY_DEFAULTS,
   SW25_GENERIC_DURATION_OPTIONS,
@@ -139,7 +141,10 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       triggerKindOptions: sw25GenericTriggerKindOptionsFor(this._genericState.triggerEvent).map(option => ({
         ...option,
         selected: this._genericState.triggerKind === option.id
-      }))
+      })),
+      // Phase 12 catch-up (M04): the grouped arithmetic destinations for the
+      // numeric-modifier rows.
+      modifierTargetOptions: sw25GenericModifierTargetOptions()
     };
   }
 
@@ -168,6 +173,61 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       event.preventDefault();
       void this._applyToSelectedActor();
     });
+    // Phase 12 catch-up (M04): the uncontrolled modifier rows. Add appends a
+    // DOM row (bounded at 8); remove deletes the row's own element. Submit
+    // collects the rows through sw25CollectModifierRows.
+    root.querySelector("[data-action=\"add-modifier-row\"]")?.addEventListener("click", event => {
+      event.preventDefault();
+      this._addModifierRow(root);
+    });
+    root.querySelectorAll("[data-sw25-modifier-rows]").forEach(container => {
+      container.addEventListener("click", event => {
+        const remove = event.target?.closest?.("[data-action=\"remove-modifier-row\"]");
+        if (!remove) return;
+        event.preventDefault();
+        remove.closest("[data-sw25-modifier-row]")?.remove();
+        refresh();
+      });
+    });
+  }
+
+  /** Maximum authored modifier rows per effect (presentation bound). */
+  static MODIFIER_ROW_LIMIT = 8;
+
+  _addModifierRow(root) {
+    const container = root.querySelector("[data-sw25-modifier-rows]");
+    if (!container) return;
+    if (container.querySelectorAll("[data-sw25-modifier-row]").length >= EffectsApp.MODIFIER_ROW_LIMIT) {
+      this._setActionStatus(`At most ${EffectsApp.MODIFIER_ROW_LIMIT} modifier rows per effect.`, "error");
+      return;
+    }
+    const row = document.createElement("div");
+    row.className = "form-group sw25-effects-modifier-row";
+    row.dataset.sw25ModifierRow = "true";
+    const select = document.createElement("select");
+    select.name = "modifierTarget";
+    for (const group of sw25GenericModifierTargetOptions()) {
+      const optgroup = document.createElement("optgroup");
+      optgroup.label = group.group;
+      for (const option of group.options) {
+        const element = document.createElement("option");
+        element.value = option.id;
+        element.textContent = option.label;
+        optgroup.appendChild(element);
+      }
+      select.appendChild(optgroup);
+    }
+    const input = document.createElement("input");
+    input.type = "text";
+    input.name = "modifierValue";
+    input.placeholder = "+2 / -1";
+    input.autocomplete = "off";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.dataset.action = "remove-modifier-row";
+    remove.textContent = "✕";
+    row.append(select, input, remove);
+    container.appendChild(row);
   }
 
   _readForm() {
@@ -202,7 +262,13 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       triggerDamageTypes: String(data.get("genericTriggerDamageTypes") ?? ""),
       triggerSourceTypes: String(data.get("genericTriggerSourceTypes") ?? ""),
       triggerUses: String(data.get("genericTriggerUses") ?? ""),
-      triggerSkipIfNoActions: data.get("genericTriggerSkipIfNoActions") !== null
+      triggerSkipIfNoActions: data.get("genericTriggerSkipIfNoActions") !== null,
+      // Phase 12 catch-up (M04): the uncontrolled rows are read from the form
+      // (parallel getAll arrays) and collected through the shared helper.
+      modifierRows: sw25CollectModifierRows(
+        data.getAll("modifierTarget").map(value => String(value)),
+        data.getAll("modifierValue").map(value => String(value))
+      )
     };
   }
 

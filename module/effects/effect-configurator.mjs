@@ -19,6 +19,8 @@ import {
 } from "./effect-cancellation.mjs";
 import { SW25_TRIGGER_EVENTS, SW25_TRIGGER_KINDS, sw25TriggerEventKindAllowed } from "./trigger-engine.mjs";
 import { sw25ActorFromToken } from "../rules/actor-identity.mjs";
+import { EFFECT_TARGETS } from "./targets.mjs";
+import { SKILL_DEFINITIONS } from "../rules/skill-definitions.mjs";
 
 /** Initial Damage Vulnerability form values (session-only, not a setting). */
 export const SW25_DAMAGE_VULNERABILITY_DEFAULTS = Object.freeze({
@@ -147,6 +149,34 @@ function magicalClassification(value) {
 }
 
 /**
+ * Grouped destination options for the numeric-modifier editor (Phase 12
+ * catch-up, M04 shape): ONLY the ARITHMETIC entries of the targets catalog,
+ * grouped by their catalog group, plus the parameterized skill-check family
+ * (`skill.all` + one entry per shared skill definition). Reserved
+ * destinations (`special.*`, `condition.*`) are deliberately absent: a
+ * change toward them is diagnosed and never applied (targets.mjs), so
+ * offering them would author inert effects.
+ * @returns {Array<{group: string, options: Array<{id: string, label: string}>}>}
+ */
+export function sw25GenericModifierTargetOptions() {
+  const groups = new Map();
+  for (const entry of Object.values(EFFECT_TARGETS)) {
+    if (entry.nature !== "arithmetic") continue;
+    if (entry.key === "skill.all" || entry.key.startsWith("skill.")) continue;
+    const group = groups.get(entry.group) ?? { group: entry.group, options: [] };
+    group.options.push({ id: entry.key, label: entry.label });
+    groups.set(entry.group, group);
+  }
+  const skillGroup = groups.get("skills") ?? { group: "skills", options: [] };
+  skillGroup.options.push({ id: "skill.all", label: EFFECT_TARGETS["skill.all"].label });
+  for (const definition of SKILL_DEFINITIONS) {
+    skillGroup.options.push({ id: `skill.${definition.key}`, label: definition.name ?? definition.key });
+  }
+  groups.set("skills", skillGroup);
+  return [...groups.values()];
+}
+
+/**
  * Adapt the raw Generic trigger form values (Phase 4, M14/M15) to the
  * candidate payload the configured-effect builder validates. FormData
  * supplies strings: only integer text converts to a number, comma-separated
@@ -181,6 +211,52 @@ function genericTriggerInput(values) {
     uses: usesText === "" ? null : integerOrRaw(usesText),
     skipIfNoActions: skipDeclared ? skip : undefined
   };
+}
+
+/**
+ * Collect the numeric-modifier rows from the configurator form (Phase 12
+ * catch-up, M04 shape). The rows are UNCONTROLLED DOM: the application reads
+ * the parallel `FormData.getAll` arrays and maps them here. A row where BOTH
+ * the target and the value are blank is skipped; every other row is kept
+ * VERBATIM (a target with an invalid value reaches the builder and is
+ * rejected loudly — never silently dropped). The results feed
+ * `buildSw25GenericEffectConfiguration({ modifierRows })`.
+ * @param {Array<string>} targets - Parallel `modifierTarget` values.
+ * @param {Array<string>} values - Parallel `modifierValue` values.
+ * @returns {Array<{key: string, value: string}>}
+ */
+export function sw25CollectModifierRows(targets, values) {
+  const rows = [];
+  const count = Math.max(Array.isArray(targets) ? targets.length : 0, Array.isArray(values) ? values.length : 0);
+  for (let index = 0; index < count; index++) {
+    const key = String(targets?.[index] ?? "").trim();
+    const value = String(values?.[index] ?? "");
+    if (key === "" && value.trim() === "") continue;
+    rows.push({ key, value });
+  }
+  return rows;
+}
+
+/**
+ * Adapt the raw Generic numeric-modifier rows (Phase 12 catch-up, M04 shape)
+ * to the candidate payload the configured-effect builder validates.
+ * FormData supplies strings: only strict integer text converts to a number
+ * (signed allowed); everything else passes through unchanged so validation
+ * rejects it without guessing (the standing no-coercion rule). No rows →
+ * undefined, and the built payload keeps its historical shape.
+ * @param {object} values - Raw Generic Effect configurator values.
+ * @returns {Array<object>|undefined} Candidate `changes` payload.
+ */
+function genericModifierRowsInput(values) {
+  const rows = values.modifierRows;
+  if (!Array.isArray(rows) || rows.length === 0) return undefined;
+  return rows.map(row => ({
+    key: typeof row?.key === "string" ? row.key.trim() : row?.key,
+    type: "add",
+    value: typeof row?.value === "string" && /^[+-]?\d+$/.test(row.value.trim())
+      ? Number(row.value.trim())
+      : row?.value
+  }));
 }
 
 /**
@@ -248,6 +324,9 @@ export function buildSw25GenericEffectConfiguration(input) {
     condition,
     // Phase 4 (M14/M15): the optional trigger response; null when unused.
     trigger: genericTriggerInput(values),
+    // Phase 12 catch-up (M04): the authored numeric modifiers; undefined
+    // (absent) when the form has no rows.
+    changes: genericModifierRowsInput(values),
     rules: []
   });
 }
