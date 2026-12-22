@@ -361,10 +361,14 @@ console.log("=== Effects configurator: registration and GM gates ===");
     assert.ok(!inspectorTemplate.includes(banned), `the template never shows ${banned}`);
   }
   for (const kept of ["data-inspector-name", "data-inspector-state", "changesSummary",
-    "remainingDurationLabel", "durationLabel", "anchorLabel", "data-inspector-duration-save",
+    "durationLabel", "anchorLabel", "data-inspector-duration-save",
     "data-inspector-remove", "data-inspector-close"]) {
     assert.ok(inspectorTemplate.includes(kept), `the template keeps ${kept}`);
   }
+  // No separate "Remaining" row: durationLabel already embeds the natural
+  // counter for every scale that has one (rounds: "Remaining 3 of 3 rounds";
+  // time scales: "Remaining 1 hour and 30 minutes") — the row only ever
+  // duplicated game information.
   assert.ok(inspectorTemplate.includes("{{effect.canonicalName}}"), "the header shows the canonical name");
 
   // E3-R/D2: Handlebars only understands helpers and subexpressions, never

@@ -393,18 +393,31 @@ function describeUuid(uuid, resolve) {
 /**
  * Build a human-readable label for one effect's `durationAnchor`, or null
  * when there is no anchor data. Pure presentation: nothing invented.
+ * 2026-12-21 (inspector game-info redesign): the phrase is GAME language —
+ * never raw regime/edge/state vocabulary or combatant/token IDs (the GM is
+ * not a Foundry technician). Unknown regimes stay verbatim rather than being
+ * renamed; a deferred anchor says it awaits combat.
  * @param {object|null} anchor - The persisted `system.durationAnchor`.
  * @returns {string|null}
  */
+const ANCHOR_TURN_REGIME_PHRASES = { casterTurn: "the caster's", targetTurn: "the target's" };
 function describeAnchorLabel(anchor) {
   if (!anchor || typeof anchor !== "object") return null;
-  const parts = [];
-  if (typeof anchor.regime === "string" && anchor.regime !== "") parts.push(anchor.regime);
-  if (typeof anchor.edge === "string" && anchor.edge !== "") parts.push(anchor.edge);
-  if (typeof anchor.combatantId === "string" && anchor.combatantId !== "") parts.push(`combatant ${anchor.combatantId}`);
-  if (anchor.tokenId) parts.push(`token ${anchor.tokenId}`);
-  if (typeof anchor.state === "string" && anchor.state !== "") parts.push(`state: ${anchor.state}`);
-  return parts.length > 0 ? parts.join(" · ") : null;
+  const regime = typeof anchor.regime === "string" ? anchor.regime : "";
+  let phrase = null;
+  if (regime === "roundEnd") {
+    phrase = "end of round";
+  } else if (regime in ANCHOR_TURN_REGIME_PHRASES) {
+    // The approved default edge for turn regimes is "begin" (T5.2 repair
+    // backfills it when absent).
+    const edge = anchor.edge === "end" ? "end" : "start";
+    phrase = `${edge} of ${ANCHOR_TURN_REGIME_PHRASES[regime]} turn`;
+  } else if (regime !== "") {
+    phrase = regime;
+  }
+  if (phrase === null) return null;
+  if (anchor.state === "deferred") phrase += " (awaits combat)";
+  return phrase;
 }
 
 /**
