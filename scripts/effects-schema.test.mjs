@@ -1297,7 +1297,9 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
   assert.equal(desc.durationAnchor.combatantId, "cmbt-1");
   assert.equal(desc.durationAnchor.tokenId, "tok-1");
   assert.equal(desc.durationAnchor.state, "resolved");
-  assert.equal(desc.anchorLabel, "casterTurn · begin · combatant cmbt-1 · token tok-1 · state: resolved");
+  // 2026-12-21: the label is GAME language — raw regime/edge/state vocabulary
+  // and combatant/token IDs never leak into the phrase (inspector redesign).
+  assert.equal(desc.anchorLabel, "start of the caster's turn");
   assert.equal(desc.anchorAvailable, null, "no combat → availability not computed");
   assert.equal(desc.anchorAvailabilityKnown, false, "no combat → availability not computed");
 }

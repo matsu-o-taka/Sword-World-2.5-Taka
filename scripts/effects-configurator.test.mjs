@@ -343,8 +343,33 @@ console.log("=== Effects configurator: registration and GM gates ===");
 
   assert.match(inspector, /removeSw25Effect\(this\._effect\?\.parent, this\._effect\?\.id/);
   assert.doesNotMatch(inspector, /createEmbeddedDocuments|\.delete\s*\(/, "inspector never writes ActiveEffects directly");
+  // 2026-12-21 redesign: anomalies never render as window banners — the
+  // application reports review findings through the console (the GM is not a
+  // Foundry technician; the Effects tab keeps the repair-flow notice).
+  assert.match(inspector, /needsReview/, "the application detects review findings");
+  assert.match(inspector, /console\.warn\(/, "review findings surface through the console, not the window");
+  assert.match(inspector, /reviewDetails/, "the warn carries the stored findings");
   assert.match(inspectorTemplate, /\{\{#if canRemove\}\}/);
   assert.match(inspectorTemplate, /data-inspector-remove/);
+
+  // Game-info-only view (2026-12-21 redesign): the inspector renders the
+  // canonical name + state pill, summary, condition, duration and actions —
+  // and NOTHING internal. Internal data stays in the document (console-
+  // inspectable); maintenance surfaces through console.warn, never here.
+  for (const banned of ["Canonical Name", "Provenance", "Priority", "Origin (document)",
+    "Caster", "Transfer", "Phase", "needs review", "visible only to the GM"]) {
+    assert.ok(!inspectorTemplate.includes(banned), `the template never shows ${banned}`);
+  }
+  for (const kept of ["data-inspector-name", "data-inspector-state", "changesSummary",
+    "durationLabel", "anchorLabel", "data-inspector-duration-save",
+    "data-inspector-remove", "data-inspector-close"]) {
+    assert.ok(inspectorTemplate.includes(kept), `the template keeps ${kept}`);
+  }
+  // No separate "Remaining" row: durationLabel already embeds the natural
+  // counter for every scale that has one (rounds: "Remaining 3 of 3 rounds";
+  // time scales: "Remaining 1 hour and 30 minutes") — the row only ever
+  // duplicated game information.
+  assert.ok(inspectorTemplate.includes("{{effect.canonicalName}}"), "the header shows the canonical name");
 
   // E3-R/D2: Handlebars only understands helpers and subexpressions, never
   // JavaScript operators. The inspector previously used `!==` inside
@@ -364,11 +389,9 @@ console.log("=== Effects configurator: registration and GM gates ===");
       );
     }
   }
-  assert.match(
-    inspectorTemplate,
-    /\{\{#if effect\.anchorAvailabilityKnown\}\}/,
-    "the anchor availability section uses the precomputed boolean"
-  );
+  // The anchor's game phrase (`anchorLabel`) renders in the duration line;
+  // the technical regime/edge/ID fields and the availability precomputed
+  // boolean left the UI with the 2026-12-21 redesign (banned list above).
 }
 
 console.log("=== Effects configurator: generic effect wiring ===");

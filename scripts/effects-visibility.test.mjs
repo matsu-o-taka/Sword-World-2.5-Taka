@@ -47,4 +47,26 @@ assert.equal(described.consequence, "Cannot act and move");
 assert.equal(described.changes[0].label, "Defense");
 assert.equal(described.changes[0].signedValue, "+2");
 assert.equal(described.changes[0].reserved, false);
+
+// Anchor expiry in GAME language (2026-12-21 inspector redesign): the phrase
+// never leaks raw regime/edge/state vocabulary or combatant/token IDs — the
+// GM is not a Foundry technician, and the same label feeds the Effects tab.
+const anchored = (durationAnchor) => describeSw25Effect({
+  id: "e2", name: "Anchored", system: {
+    family: "A", rank: 0, schemaVersion: 1, changes: [], rules: [], durationAnchor
+  }
+}).anchorLabel;
+assert.equal(anchored({ regime: "roundEnd", state: "resolved" }), "end of round");
+assert.equal(anchored({ regime: "roundEnd", state: "deferred" }), "end of round (awaits combat)");
+assert.equal(
+  anchored({ regime: "targetTurn", edge: "begin", combatantId: "cmbt-1", tokenId: "tkn-9", state: "resolved" }),
+  "start of the target's turn",
+  "combatant/token IDs never leak into the game phrase"
+);
+assert.equal(anchored({ regime: "casterTurn" }), "start of the caster's turn", "missing edge normalizes to begin");
+assert.equal(anchored({ regime: "casterTurn", edge: "end" }), "end of the caster's turn");
+assert.equal(anchored({ regime: "mystery" }), "mystery", "unknown regimes stay verbatim, never invented");
+assert.equal(anchored({ regime: "toString" }), "toString", "prototype keys of the phrase map are NOT turn regimes");
+assert.equal(anchored({ regime: "constructor" }), "constructor", "prototype keys of the phrase map are NOT turn regimes");
+assert.equal(anchored(null), null);
 console.log("effects-visibility.test.mjs: OK");
