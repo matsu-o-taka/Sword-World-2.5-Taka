@@ -407,7 +407,7 @@ function describeAnchorLabel(anchor) {
   let phrase = null;
   if (regime === "roundEnd") {
     phrase = "end of round";
-  } else if (regime in ANCHOR_TURN_REGIME_PHRASES) {
+  } else if (Object.hasOwn(ANCHOR_TURN_REGIME_PHRASES, regime)) {
     // The approved default edge for turn regimes is "begin" (T5.2 repair
     // backfills it when absent).
     const edge = anchor.edge === "end" ? "end" : "start";

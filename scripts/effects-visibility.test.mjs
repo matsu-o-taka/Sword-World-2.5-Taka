@@ -66,5 +66,7 @@ assert.equal(
 assert.equal(anchored({ regime: "casterTurn" }), "start of the caster's turn", "missing edge normalizes to begin");
 assert.equal(anchored({ regime: "casterTurn", edge: "end" }), "end of the caster's turn");
 assert.equal(anchored({ regime: "mystery" }), "mystery", "unknown regimes stay verbatim, never invented");
+assert.equal(anchored({ regime: "toString" }), "toString", "prototype keys of the phrase map are NOT turn regimes");
+assert.equal(anchored({ regime: "constructor" }), "constructor", "prototype keys of the phrase map are NOT turn regimes");
 assert.equal(anchored(null), null);
 console.log("effects-visibility.test.mjs: OK");
