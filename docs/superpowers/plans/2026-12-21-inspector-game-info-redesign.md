@@ -40,7 +40,7 @@
 - Consumes: existing `buildSw25EffectInspection` context fields — `canonicalName`, `name`, `stateLabel`, `changesSummary`, `consequence`, `condition`, `durationLabel`, `remainingDurationLabel`, `anchorLabel`, `timeCounter`-related `canEditDuration`, `canRemove` (all already produced; NO context-shape changes).
 - Produces: the template contract later tasks rely on — header element carries `data-inspector-name` + `data-inspector-state`; sections keep `sw25-effect-inspector-section` class; footer buttons unchanged.
 
-- [ ] **Step 1: Write the failing tests (source-scan, effects-visibility suite)**
+- [x] **Step 1: Write the failing tests (source-scan, effects-visibility suite)**
 
 Extend the existing inspector block (where `inspectorTemplate` assertions live today) with:
 
@@ -59,25 +59,25 @@ assert.ok(inspectorTemplate.includes("{{effect.canonicalName}}"), "the header sh
 
 Also update any existing assertion that pinned the OLD structure (e.g. `{{#if canRemove}}` stays, but any `Provenance`/banner expectations must be inverted).
 
-- [ ] **Step 2: Run the suite to verify it fails**
+- [x] **Step 2: Run the suite to verify it fails**
 
 Run: `node scripts/effects-configurator.test.mjs`
 Expected: FAIL — the template still contains the banned sections.
 
-- [ ] **Step 3: Rewrite `templates/apps/effect-inspector.hbs`**
+- [x] **Step 3: Rewrite `templates/apps/effect-inspector.hbs`**
 
 Body order: header (h-element with `{{effect.canonicalName}}` falling back to `{{effect.name}}`, wrapped in `data-inspector-name`; `<span class="sw25-effect-inspector-state" data-inspector-state>{{effect.stateLabel}}</span>` beside it) → summary section (`{{effect.changesSummary}}` + `{{#if effect.consequence}}`) → condition section (existing `{{#if effect.condition}}` block, kept) → duration section (one `<dl>`: Duration `{{effect.durationLabel}}`; `{{#if effect.remainingDuration}}` Remaining `{{effect.remainingDurationLabel}}`; `{{#if effect.anchorLabel}}` Expires `{{effect.anchorLabel}}`) → the UNCHANGED Non-Combat Time Counter block (`{{#if timeCounter}}` … existing form markup) → footer (existing Remove/Close markup). Delete: both banner paragraphs, Identity section, Values & Duration dl, Changes table (and its empty-state heading), Provenance & State, Anchor, Review Findings.
 
-- [ ] **Step 4: Add the pill styles to the inspector block in `styles/sw25.css`**
+- [x] **Step 4: Add the pill styles to the inspector block in `styles/sw25.css`**
 
 `.sw25-effect-inspector-state`: inline-flex pill right of the name (border-radius, small caps, muted background; a `disabled`/inactive variant via `[data-state="suspended"]`-style hook is NOT required — label text only). Adjust the header to flex so the pill sits at the name's right; touch nothing else in the stylesheet.
 
-- [ ] **Step 5: Run the suite to verify it passes**
+- [x] **Step 5: Run the suite to verify it passes**
 
 Run: `node scripts/effects-configurator.test.mjs` then `node scripts/production-dialog-registration.test.mjs`
 Expected: both PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```powershell
 git -C "D:\Foundry Assets\modules\sw25-taka" add templates/apps/effect-inspector.hbs styles/sw25.css scripts/effects-configurator.test.mjs
@@ -94,7 +94,7 @@ git -C "D:\Foundry Assets\modules\sw25-taka" commit -m "refactor: effect inspect
 - Consumes: context fields `effect.needsReview`, `effect.reviewDetails`, `effect.futureVersion` (already produced by `buildSw25EffectInspection`).
 - Produces: `console.warn` in `_prepareContext` (single call, prefix `Sword World 2.5 | Effect inspector:`, includes the effect name, the future-version flag, and `reviewDetails` joined); no template/UI output.
 
-- [ ] **Step 1: Write the failing test (source-scan)**
+- [x] **Step 1: Write the failing test (source-scan)**
 
 ```js
 assert.match(inspector, /needsReview/, "the application detects review findings");
@@ -102,21 +102,21 @@ assert.match(inspector, /console\.warn\(/, "review findings surface through the 
 assert.match(inspector, /reviewDetails/, "the warn carries the stored findings");
 ```
 
-- [ ] **Step 2: Run the suite to verify it fails**
+- [x] **Step 2: Run the suite to verify it fails**
 
 Run: `node scripts/effects-configurator.test.mjs`
 Expected: FAIL with "the application detects review findings" (no `needsReview` reference exists in the app yet).
 
-- [ ] **Step 3: Implement in `_prepareContext` (effect-inspector.mjs)**
+- [x] **Step 3: Implement in `_prepareContext` (effect-inspector.mjs)**
 
 After `buildSw25EffectInspection(...)` returns, capture it once into a local `description`; if `description.needsReview === true`, `console.warn("Sword World 2.5 | Effect inspector: this effect needs GM review", { name: description.name, futureVersion: description.futureVersion, details: description.reviewDetails })` and pass the SAME description through as `effect` (no second build).
 
-- [ ] **Step 4: Run the suite to verify it passes**
+- [x] **Step 4: Run the suite to verify it passes**
 
 Run: `node scripts/effects-configurator.test.mjs`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git -C "D:\Foundry Assets\modules\sw25-taka" add module/apps/effect-inspector.mjs scripts/effects-configurator.test.mjs
@@ -132,12 +132,12 @@ git -C "D:\Foundry Assets\modules\sw25-taka" commit -m "refactor: inspector repo
 - Consumes: Tasks 1–2 commits.
 - Produces: a green branch ready for live validation.
 
-- [ ] **Step 1: Run the full validation chain**
+- [x] **Step 1: Run the full validation chain**
 
 Run: `npm --prefix "D:\Foundry Assets\modules\sw25-taka" run check`
 Expected: EXIT CODE 0 (no new suite file was added, so `package.json` stays untouched).
 
-- [ ] **Step 2: Commit (only if anything is unstaged) / report state**
+- [x] **Step 2: Commit (only if anything is unstaged) / report state**
 
 Nothing to commit when Tasks 1–2 captured everything; verify `git status --short` is clean and report readiness for live validation.
 
@@ -149,12 +149,12 @@ Nothing to commit when Tasks 1–2 captured everything; verify `git status --sho
 **Interfaces:**
 - Consumes: the deployed working tree (copy excluding `.git` to `Data\systems\sw25-taka\`), world `kkk`, helpers `temp/sw25-cdp/cdp-run.mjs`, `login.js`.
 
-- [ ] **Step 1: Deploy + launch + login** (standard AGENTS.md procedure; verify `/game` → 200).
+- [x] **Step 1: Deploy + launch + login** (standard AGENTS.md procedure; verify `/game` → 200).
 
-- [ ] **Step 2: GM scenario** — open a test actor's effect inspector: header shows canonical name + state pill; summary/condition/duration present; NO Provenance/Changes-table/banners; Remove + confirm still removes; duration edit still saves. Record PASS/FAIL.
+- [x] **Step 2: GM scenario** — open a test actor's effect inspector: header shows canonical name + state pill; summary/condition/duration present; NO Provenance/Changes-table/banners; Remove + confirm still removes; duration edit still saves. Record PASS/FAIL.
 
-- [ ] **Step 3: Player scenario** — same inspector opened by a player session (or as owner): identical game-info view; Remove button absent for non-GM; duration gating per ownership. Record PASS/FAIL.
+- [x] **Step 3: Player scenario** — same inspector opened by a player session (or as owner): identical game-info view; Remove button absent for non-GM; duration gating per ownership. Record PASS/FAIL.
 
-- [ ] **Step 4: Anchored + anomalous checks** — an anchored effect shows the anchor phrase in the duration line; an effect with review findings logs the console warn and still renders. Record PASS/FAIL.
+- [x] **Step 4: Anchored + anomalous checks** — an anchored effect shows the anchor phrase in the duration line; an effect with review findings logs the console warn and still renders. Record PASS/FAIL.
 
-- [ ] **Step 5: Cleanup + report** — restore the actor to baseline via `removeSw25Effect`, close windows, stop Foundry, write the report to `reports/sw25-taka/`.
+- [x] **Step 5: Cleanup + report** — restore the actor to baseline via `removeSw25Effect`, close windows, stop Foundry, write the report to `reports/sw25-taka/`.
