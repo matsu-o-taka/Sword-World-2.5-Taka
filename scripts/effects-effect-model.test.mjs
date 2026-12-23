@@ -342,9 +342,34 @@ function cleanField(field, value) {
   // field, schema stays v1) + restriction (action & movement restriction
   // payload, Phase 5 enforcement, additive optional field, schema stays v1) +
   // linked (linked scene documents, Phase 6 zones/barriers, additive optional
-  // field, schema stays v1).
-  assert.equal(Object.keys(schema).length, 26, "v1 defines exactly the twenty-six approved field groups");
+  // field, schema stays v1) + concealment (blocked perception types, Phase 9/
+  // M16, additive optional field, schema stays v1).
+  assert.equal(Object.keys(schema).length, 27, "v1 defines exactly the twenty-seven approved field groups");
   assert.equal(typeof SW25EffectModel.migrateSource, "undefined");
+}
+
+{
+  // Concealment (Phase 9, M16): additive optional nullable object field
+  // { blocks: string[] } — the closed blocked-perception vocabulary lives in
+  // module/effects/concealment.mjs; the schema only guarantees an array of
+  // strings. Absent/null = no concealment (schema initial null).
+  const schema = SW25EffectModel.defineSchema();
+  const concealment = schema.concealment;
+  assert.ok(concealment instanceof SchemaField, "concealment is a SchemaField");
+  assert.equal(concealment.options.required, false, "concealment is optional (legacy effects have none)");
+  assert.equal(concealment.options.nullable, true, "concealment is nullable (no concealment)");
+  assert.equal(concealment.options.initial, null);
+  assert.equal(cleanField(concealment, undefined).value, null);
+  assert.equal(cleanField(concealment, null).value, null);
+  const blocks = concealment.fields?.blocks;
+  assert.ok(blocks instanceof ArrayField, "concealment.blocks is an ArrayField");
+  assert.equal(blocks.options.required, false, "concealment.blocks is optional inside the object");
+  assert.equal(blocks.options.nullable, false, "concealment.blocks is an array, never null");
+  assert.deepEqual(blocks.options.initial, [], "absent blocks default to an empty array");
+  assert.ok(blocks.element instanceof StringField, "concealment.blocks entries are strings");
+  assert.equal(blocks.element.options.required, false);
+  assert.equal(blocks.element.options.nullable, false, "no null entries inside blocks");
+  assert.equal(blocks.element.options.blank, false, "no blank entries inside blocks");
 }
 
 {
