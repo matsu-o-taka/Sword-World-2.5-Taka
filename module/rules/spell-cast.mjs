@@ -93,7 +93,8 @@ import { SW25_EFFECT_SCOPES } from "../effects/effect-model.mjs";
 import { resolveSw25EffectTargetKey } from "../effects/targets.mjs";
 import { sw25ConditionApplicationsForSpell } from "./condition-applications.mjs";
 import { sw25SpellRestrictionFor } from "./restriction-applications.mjs";
-import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger } from "./spell-riders.mjs";
+import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger, sw25SpellConcealment } from "./spell-riders.mjs";
+import { describeSw25Concealment } from "../effects/concealment.mjs";
 import { transferHpButton } from "./spell-healing.mjs";
 import { canonicalSpellName, getSpellDurationData, getSpellResistance, spellDamageNature as spellDataNature, spellSchoolTag } from "./spell-data.mjs";
 import { SKILL_DEFINITIONS } from "./skill-definitions.mjs";
@@ -1170,6 +1171,9 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
   // Phase 5 (M06/M07): the spell's curated restriction payload, read ONCE per
   // application (null when the spell drives no restriction).
   const spellRestriction = sw25SpellRestrictionFor(spell?.name);
+  // Phase 9 (M16): the spell's reviewed concealment payload, read ONCE per
+  // application (null when the spell drives no concealment).
+  const spellConcealment = sw25SpellConcealment(spell?.name);
   const identity = getInstantXSpellIdentity(spell);
   if (!identity.family) {
     console.warn(`sw25-taka: the persistent component of "${spell.name}" was NOT created: the spell has no usable identity name (DEC-1).`);
@@ -1294,6 +1298,12 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
     // vocabulary at the write, and the enforcement hooks (Tasks 4-6) read
     // the stored payload through the query service.
     restriction: spellRestriction,
+    // Phase 9 (M16): the spell's reviewed concealment flags ride the SAME
+    // persistent effect — same castId, same duration — so Dispel/Wordbreak
+    // remove the concealment together with the spell. The payload is the
+    // binding's canonical `{ blocks }` echo over the closed vocabulary; the
+    // EffectService re-validates it at the write.
+    ...(spellConcealment ? { concealment: { blocks: [...spellConcealment.blocks] } } : {}),
     // EffectService boundary (DEC-R): the ONLY resistance information the
     // effect engine ever receives. The cast flow has already resolved every
     // resistance; a resisted target never gets here. The service accepts the
@@ -1544,6 +1554,11 @@ export function hasCastPersistentComponent(spell) {
   // enforcement hooks of Tasks 4-6 read it from there). Bind Operation (CR II
   // p. 137) and Distraction (CR II p. 178) are the verified entries.
   if (sw25SpellRestrictionFor(spell?.name)) return true;
+  // Phase 9 (M16): a reviewed concealment binding owns a persistent component
+  // too — the blocked-perception flags ride the cast's sw25Effect
+  // (`system.concealment`, read by the inspector/Effects tab). Prism Effect,
+  // Sneak, Invisibility, Masking and Conceal Self are the reviewed entries.
+  if (sw25SpellConcealment(spell?.name)) return true;
   // An explicit registry entry gates the route, including the empty-array
   // reminder form (spellEffectChangesFor alone cannot tell them apart).
   const entry = SPELL_EFFECT_CHANGES.get(canonicalSpellKey(spell?.name));
@@ -2070,6 +2085,17 @@ export async function postCastCard({ actor, spell, castingClass, cost, modality,
         : "sw25-resistance-affected");
       return `<li class="sw25-resistance-line ${statusClass}">${result.summary}</li>`;
     }).join("")}</ul>`);
+  }
+  // Phase 9 (M16): the cast card announces the spell's concealment
+  // requirements as game information — exactly when the cast CREATED an effect
+  // carrying the flags (at least one affected, non-excluded, non-resisted
+  // target). Concealment never gates targeting: this line informs, it does not
+  // block.
+  const castConcealment = sw25SpellConcealment(spell?.name);
+  const concealmentPhrase = describeSw25Concealment(castConcealment?.blocks);
+  if (concealmentPhrase
+    && (targetResults ?? []).some(result => result?.target && !result.resisted && !result.excluded)) {
+    lines.push(`<p class="sw25-spell-concealment-note">Concealment: ${escape(concealmentPhrase)}.</p>`);
   }
   lines.push(spellCastMetadata({ actor, spell, castingClass, cost }));
   lines.push(`<p class="sw25-spell-mp-note"><em>${escape(actor.name)} spends ${cost} MP.</em></p>`);

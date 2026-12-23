@@ -19,9 +19,13 @@ class MockRoll {
   async toMessage() {}
 }
 globalThis.Roll = MockRoll;
+const chatCreations = [];
 globalThis.ChatMessage = {
   getSpeaker: ({ actor } = {}) => ({ actor }),
-  async create(data) { return { id: `msg-${Math.random()}`, ...data }; }
+  async create(data) {
+    chatCreations.push(data);
+    return { id: `msg-${Math.random()}`, ...data };
+  }
 };
 const spellCollection = new Map();
 const actorsCollection = [];
@@ -117,6 +121,8 @@ class MockActor {
   async update(changes) { applyFlattened(this, changes); return this; }
 }
 
+const CLASS_STUB = { type: "class", id: "cls-probe", name: "Sorcerer", system: { level: 5, category: "B", classType: "Wizard" } };
+
 const SPELL = (id, name, system) => {
   const spell = { type: "spell", id, name, system: { className: "Sorcerer", ...system } };
   spell.uuid = `Actor.caster.Item.${id}`;
@@ -147,11 +153,13 @@ import {
   applyInstantXPersistentEffect,
   createCastEffects,
   hasCastPersistentComponent,
+  postCastCard,
   registerSw25SpellEffectChanges,
   resolveCastImmediateComponents,
   spellEffectChangesFor
 } from "../module/rules/spell-cast.mjs";
 import { bindingsForSpell } from "../module/rules/spell-mechanics-catalog.mjs";
+import { sw25SpellConcealment } from "../module/rules/spell-riders.mjs";
 
 let count = 0;
 const record = label => { count += 1; console.log(`ok ${count} - ${label}`); };
@@ -692,6 +700,99 @@ record("hasCastPersistentComponent = Instant/X OR (persistent duration AND regis
   assert.equal(immediate[0].target, adventurer, "the surviving component belongs to the non-excluded target");
 
   record("createCastEffects skips excluded targets (eligibility filter gains !result.excluded)");
+}
+
+// ── Phase 9 (M16): concealment rides the cast's persistent effect ────────────
+
+{
+  // Prism Effect carries ONLY the reviewed M16 binding (no M04 riders, no
+  // choices, no trigger/restriction): the concealment clause alone must open
+  // the persistent-component gate.
+  const prismSpell = SPELL("prism-effect", "Prism Effect", { duration: "3 minutes (18 rounds)" });
+  assert.equal(hasCastPersistentComponent(prismSpell), true,
+    "a reviewed M16 concealment binding opens the persistent-component gate");
+
+  // The binding-layer accessor exposes the reviewed state identity + blocks.
+  assert.deepEqual(sw25SpellConcealment("Prism Effect"),
+    { stateId: "prism-effect", blocks: ["mechanical"] });
+  assert.deepEqual(sw25SpellConcealment("Sneak"),
+    { stateId: "sneak", blocks: ["magical", "mechanical"] });
+  assert.equal(sw25SpellConcealment("Timed Plain"), null,
+    "a spell without an M16 binding drives no concealment");
+  assert.equal(sw25SpellConcealment("Chaff Grenade"), null,
+    "an unstructured/auto M16 row never drives concealment");
+  record("sw25SpellConcealment reads the reviewed M16 binding (rule-validated only)");
+
+  // The cast creates the effect with the stored blocks for an affected target;
+  // excluded and resisted targets receive nothing (the existing filters).
+  setCombat();
+  const affected = targetOf("t-prism-ok", "Prism Target");
+  const excluded = targetOf("t-prism-excluded", "Prism Excluded");
+  const resisted = targetOf("t-prism-resisted", "Prism Resisted");
+  await createCastEffects({
+    spell: prismSpell, caster,
+    targetResults: [
+      { target: affected, resisted: false },
+      { target: excluded, resisted: false, excluded: true },
+      { target: resisted, resisted: true }
+    ],
+    successValue: 10,
+    successValueSource: "check"
+  });
+  assert.equal(affected.effects.length, 1, "the affected target receives the cast's persistent component");
+  assert.deepEqual(affected.effects[0].system.concealment, { blocks: ["mechanical"] },
+    "the created effect carries system.concealment with the reviewed blocks");
+  assert.equal(excluded.effects.length, 0, "the excluded target receives NO effect");
+  assert.equal(resisted.effects.length, 0, "the resisted target receives NO effect");
+  record("createCastEffects stamps the reviewed concealment onto the created effect (excluded/resisted skipped)");
+
+  // A spell without a concealment binding creates an effect with none (a fresh
+  // registered rider spell: the section-3 probe was unregistered at line ~384).
+  const plainRiderSpell = SPELL("plain-rider-probe", "Plain Rider Probe", { duration: "3 rounds" });
+  const unregisterPlainRider = registerSw25SpellEffectChanges("Plain Rider Probe",
+    [{ key: "combat.defense", type: "add", value: 1 }]);
+  const plainTarget = targetOf("t-plain-conceal", "Plain Concealment Target");
+  await createCastEffects({
+    spell: plainRiderSpell, caster,
+    targetResults: [{ target: plainTarget, resisted: false }],
+    successValue: 10
+  });
+  unregisterPlainRider();
+  assert.equal(plainTarget.effects.length, 1, "the rider effect is created");
+  assert.equal(plainTarget.effects.at(-1).system.concealment, null,
+    "an effect from a spell without concealment carries null");
+  record("non-concealment spells stamp concealment: null");
+
+  // The cast card announces the spell's concealment requirements when the
+  // created effect carries it — and stays silent otherwise.
+  chatCreations.length = 0;
+  await postCastCard({
+    actor: caster, spell: prismSpell, castingClass: CLASS_STUB, cost: 5, modality: "minor",
+    targetResults: [{ target: affected, resisted: false, summary: "Prism Target is affected" }]
+  });
+  let card = chatCreations.at(-1)?.content ?? "";
+  assert.ok(card.includes("Concealment: blocks mechanical perception"),
+    "the card renders the game-info concealment line");
+  record("postCastCard announces the concealment requirement line");
+
+  // All-resisted cast: nothing was created, the card shows no line.
+  chatCreations.length = 0;
+  await postCastCard({
+    actor: caster, spell: prismSpell, castingClass: CLASS_STUB, cost: 5, modality: "minor",
+    targetResults: [{ target: resisted, resisted: true, summary: "Prism Resisted resisted (Temporary)" }]
+  });
+  card = chatCreations.at(-1)?.content ?? "";
+  assert.ok(!card.includes("Concealment:"), "an all-resisted cast shows no concealment line");
+
+  // A spell without concealment never shows the line.
+  chatCreations.length = 0;
+  await postCastCard({
+    actor: caster, spell: plainRiderSpell, castingClass: CLASS_STUB, cost: 2, modality: "minor",
+    targetResults: [{ target: plainTarget, resisted: false, summary: "Plain Concealment Target is affected" }]
+  });
+  card = chatCreations.at(-1)?.content ?? "";
+  assert.ok(!card.includes("Concealment:"), "a spell without concealment shows no line");
+  record("postCastCard concealment line appears only when the effect carries it");
 }
 
 console.log(`\n${count} checks passed — timed spell riders route`);

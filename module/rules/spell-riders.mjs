@@ -344,3 +344,55 @@ export function sw25HasSpellRiders(spellName) {
   const binding = bindingsForSpell(spellName);
   return drivingM04Binding(binding) !== null;
 }
+
+// ── Concealment bindings (Phase 9, M16) ─────────────────────────────────────
+//
+// The same standing rule as the M04/M02/M14 layers: only `rule-validated`
+// bindings with STRUCTURED concealment params drive behavior; heuristic prose
+// rows (always `auto`) and unstructured rows stay inert. The structured shape
+// is `{ concealment: { blocks, stateId } }` and it MUST match the canonical
+// state of the same id in module/effects/concealment.mjs (the drift anchor:
+// no consumer ever sees a composition the closed catalog does not define).
+
+import { SW25_CONCEALMENT_STATES, normalizeSw25ConcealmentValue } from "../effects/concealment.mjs";
+
+/**
+ * The FIRST M16 binding of the spell that is allowed to drive concealment:
+ * `reviewState === "rule-validated"`, not provisional, with a well-shaped
+ * `{ stateId, blocks }` payload whose blocks equal the canonical catalog
+ * state's blocks.
+ * @param {string} spellName
+ * @returns {{stateId: string, blocks: string[]}|null} A FRESH copy, or null.
+ */
+function drivingM16Binding(spellName) {
+  const binding = bindingsForSpell(spellName);
+  for (const mechanic of binding?.mechanics ?? []) {
+    if (mechanic?.id !== "M16") continue;
+    if (mechanic.reviewState !== "rule-validated") continue;
+    if (mechanic.provisional === true) continue;
+    const params = mechanic.params ?? {};
+    const concealment = params.concealment;
+    if (!concealment || typeof concealment !== "object" || Array.isArray(concealment)) continue;
+    const normalized = normalizeSw25ConcealmentValue(concealment);
+    if (!normalized || normalized.invalid === true || (normalized.unknown?.length > 0)) continue;
+    const state = SW25_CONCEALMENT_STATES.find(entry => entry.id === concealment.stateId);
+    if (!state) continue;
+    const canonical = normalized.blocks.length === state.blocks.length
+      && normalized.blocks.every((type, index) => type === state.blocks[index]);
+    if (!canonical) continue;
+    return { stateId: state.id, blocks: [...state.blocks] };
+  }
+  return null;
+}
+
+/**
+ * The spell's reviewed concealment payload (Phase 9, M16): the blocked
+ * perception types the cast's persistent effect carries on
+ * `system.concealment`. Only rule-validated bindings whose payload equals the
+ * canonical catalog state drive; null when the spell drives none.
+ * @param {string} spellName
+ * @returns {{stateId: string, blocks: string[]}|null}
+ */
+export function sw25SpellConcealment(spellName) {
+  return drivingM16Binding(spellName);
+}
