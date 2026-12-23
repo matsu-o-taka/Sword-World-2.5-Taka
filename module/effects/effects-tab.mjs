@@ -28,6 +28,7 @@ import { buildSw25CanonicalName, sw25RankToRoman } from "./effect-identity.mjs";
 import { SW25_CONDITION_LABELS, SW25_CONDITION_RESTRICTIONS } from "./conditions.mjs";
 import { EFFECT_TARGETS } from "./targets.mjs";
 import { SW25_RULE_ELEMENTS } from "./rule-elements.mjs";
+import { normalizeSw25ConcealmentValue, describeSw25Concealment } from "./concealment.mjs";
 import { normalizeSw25EffectSystem, SEVERITY_REVIEW, repairSw25Effect } from "./effect-repair.mjs";
 import {
   SW25_EFFECT_SUBTYPE, SW25_DURATION_SCALES, SW25_COMBAT_DURATION_SCALES,
@@ -429,10 +430,10 @@ function describeAnchorLabel(anchor) {
  * arithmetic value, and a condition contributes its label plus (when the
  * closed vocabulary declares one) its action consequence.
  *
- * @param {{changes?: Array<object>, condition?: string|null, rules?: Array<object>}} [effect]
- * @returns {{parts: Array<object>, summary: string, consequence: string|null}}
+ * @param {{changes?: Array<object>, condition?: string|null, rules?: Array<object>, concealment?: object|null}} [effect]
+ * @returns {{parts: Array<object>, summary: string, consequence: string|null, concealmentLabel: string|null}}
  */
-export function describeSw25Mechanics({ changes = [], condition = null, rules = [] } = {}) {
+export function describeSw25Mechanics({ changes = [], condition = null, rules = [], concealment = null } = {}) {
   const parts = [];
   const summaryParts = [];
 
@@ -472,6 +473,20 @@ export function describeSw25Mechanics({ changes = [], condition = null, rules = 
     summaryParts.push(label);
   }
 
+  // Concealment (Phase 9, M16): read-only presentation of the persisted
+  // blocked-perception flags. Only a fully valid value yields a phrase; a
+  // flagged/forged value is surfaced by the repair audit (needsReview) and
+  // never produces a misleading summary.
+  let concealmentLabel = null;
+  const concealmentValue = normalizeSw25ConcealmentValue(concealment);
+  if (concealmentValue && concealmentValue.invalid !== true && !(concealmentValue.unknown?.length > 0)) {
+    concealmentLabel = describeSw25Concealment(concealmentValue.blocks);
+  }
+  if (concealmentLabel !== null) {
+    parts.push({ key: "concealment", label: "Concealment", signedValue: null, kind: "concealment", reserved: false });
+    summaryParts.push(`Concealment: ${concealmentLabel}`);
+  }
+
   const restriction = condition ? SW25_CONDITION_RESTRICTIONS[condition] : null;
   const consequence = restriction?.cannotAct && restriction?.immobile
     ? "Cannot act and move"
@@ -484,7 +499,8 @@ export function describeSw25Mechanics({ changes = [], condition = null, rules = 
   return {
     parts,
     summary: summaryParts.length > 0 ? summaryParts.join(" · ") : "No mechanical changes",
-    consequence
+    consequence,
+    concealmentLabel
   };
 }
 
@@ -543,9 +559,10 @@ export function describeSw25Effect(effect, resolve = null, options = {}) {
   const mechanics = describeSw25Mechanics({
     changes: system.changes,
     condition: system.condition,
-    rules: system.rules
+    rules: system.rules,
+    concealment: system.concealment ?? null
   });
-  const changeParts = mechanics.parts.filter(part => part.kind !== "condition" && part.kind !== "rule");
+  const changeParts = mechanics.parts.filter(part => part.kind !== "condition" && part.kind !== "rule" && part.kind !== "concealment");
   const changes = Array.isArray(system.changes)
     ? system.changes.map((change, index) => ({
       key: typeof change?.key === "string" ? change.key : null,
@@ -631,6 +648,8 @@ export function describeSw25Effect(effect, resolve = null, options = {}) {
     // in human-readable form, plus the condition's action consequence.
     changesSummary: mechanics.summary,
     consequence: mechanics.consequence,
+    // Concealment phrase (Phase 9, M16): "blocks ... perception" or null.
+    concealmentLabel: mechanics.concealmentLabel,
     // Mechanical changes.
     changes,
     // Applied condition (Phase 1, M05), as stored: primary + co-applied ids
