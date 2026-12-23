@@ -58,6 +58,7 @@
 import { normalizeSw25EffectSystem } from "./effect-repair.mjs";
 import { buildSw25CanonicalName } from "./effect-identity.mjs";
 import { normalizeSw25ConditionList, normalizeSw25ConditionValue } from "./conditions.mjs";
+import { normalizeSw25ConcealmentValue } from "./concealment.mjs";
 import { validateSw25RestrictionPayload } from "./restrictions.mjs";
 import {
   SW25_EFFECT_SUBTYPE,
@@ -1017,6 +1018,32 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     }
     restriction = restrictionValidation.payload;
   }
+  // Concealment payload (Phase 9, M16): the closed blocked-perception
+  // vocabulary (fiveSenses | magical | mechanical — module/effects/
+  // concealment.mjs) is enforced at the source. An unknown entry ("sight" is
+  // NOT a type), a malformed shape or a foreign key rejects the application
+  // with `invalid-concealment` and writes nothing. Valid blocks are stored
+  // canonicalized (deduped + vocabulary order); an empty list means "no
+  // concealment" (empty ≡ absent ≡ null).
+  let concealment = null;
+  if (payload.concealment !== undefined && payload.concealment !== null) {
+    const raw = payload.concealment;
+    const isObject = raw && typeof raw === "object" && !Array.isArray(raw);
+    const extraKeys = isObject ? Object.keys(raw).filter(key => key !== "blocks") : [];
+    const normalized = normalizeSw25ConcealmentValue(raw);
+    const isEmptyList = normalized === null && isObject && Object.hasOwn(raw, "blocks")
+      && Array.isArray(raw.blocks) && extraKeys.length === 0;
+    const isValidList = normalized !== null && normalized.invalid !== true
+      && !(normalized.unknown?.length > 0) && extraKeys.length === 0;
+    if (!isEmptyList && !isValidList) {
+      return {
+        ok: false,
+        code: "invalid-concealment",
+        error: "concealment, when present, must be { blocks: [...] } over the closed blocked-perception vocabulary (fiveSenses | magical | mechanical — module/effects/concealment.mjs)."
+      };
+    }
+    concealment = isValidList ? { blocks: normalized.blocks } : null;
+  }
   // Native isolation first (D1/D6/D11 is the more fundamental contract),
   // then the DEC-23 counter bookkeeping of the counted `rounds` scale.
   const nativeDurationProblem = nativeDurationRejection(payload.duration);
@@ -1181,6 +1208,9 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     // attack/feat, movement) read it through the query service
     // (module/effects/restrictions.mjs).
     restriction,
+    // Concealment payload (Phase 9, M16): the validated echo { blocks } or
+    // null (an absent concealment is never invented).
+    concealment,
     // Presentation visibility (gmOnly): an effect the system's own interfaces
     // show only to GM users. Nothing mechanical derives from it (the duration
     // engine and effective values read documents directly); see the schema
@@ -1197,6 +1227,10 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     // A freshly built payload must be clean; anything else is a caller bug.
     return { ok: false, code: "invalid-application", error: `The application payload does not normalize cleanly: ${issues.map(issue => issue.code).join(", ")}` };
   }
+  // The repair normalizer drops an explicit null concealment (null ≡ absent);
+  // the created payload stamps the schema initial explicitly so the created
+  // document matches the shape a loaded effect materializes.
+  if (!Object.hasOwn(data, "concealment")) data.concealment = null;
 
   const buildCreateData = systemData => {
     const createData = { type: SW25_EFFECT_SUBTYPE, system: systemData };

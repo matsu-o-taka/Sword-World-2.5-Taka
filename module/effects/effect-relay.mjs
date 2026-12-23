@@ -254,6 +254,12 @@ const OPERATION_FIELDS = new Map([
     // curated restriction spell (Bind Operation, Distraction) to an effect
     // that restricts nothing.
     "restriction",
+    // Phase 9 (M16): the concealment payload ({ blocks } over the closed
+    // blocked-perception vocabulary) rides the application like the other
+    // system fields; EffectService validates the vocabulary at the source.
+    // Without it the transport would silently downgrade every concealment
+    // spell (Invisibility, Sneak, Masking...) to an effect that blocks nothing.
+    "concealment",
     // Resistance boundary (DEC-R): the cast flow resolves every resistance;
     // only the boolean outcome crosses to the effect engine, which never
     // interprets resistance types, difficulties or rolls (the field is

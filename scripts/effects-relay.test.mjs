@@ -1219,4 +1219,48 @@ initializeEffectRelay();
   console.log("  trigger payload survives the relay whitelist (Phase 4)");
 }
 
+// ── Phase 9 (M16): the concealment payload survives the relay whitelist ─────
+// A concealment spell is useless if the transport silently drops its
+// `system.concealment` payload (the same failure mode as the Phase 3b F-1
+// sourceDuration fix and Phase 4 trigger fix): the whitelist must carry it
+// and EffectService still validates the closed vocabulary at the source.
+
+{
+  setPlayer();
+  const actor = new MockActor("actor-concealment-relay", "Concealment Relay Probe");
+  actorsCollection.push(actor);
+  const result = await requestSw25EffectOperation("apply", {
+    actorUuid: actor.uuid,
+    family: "Sneak",
+    rank: 1,
+    cast: { mode: "major", dieTotal: 7, magicPower: 2 },
+    concealment: { blocks: ["magical", "mechanical"] },
+    changes: []
+  });
+  assert.ok(result.ok, `relay apply with concealment should succeed: ${JSON.stringify(result)}`);
+  assert.ok(result.effectId, "the ack carries the created effect id");
+  const effect = actor.effects.find(candidate => candidate.id === result.effectId);
+  assert.ok(effect, "the designated GM created the relayed concealment effect");
+  assert.deepEqual(effect.system.concealment, { blocks: ["magical", "mechanical"] },
+    "the concealment payload survives the relay whitelist (Phase 9 M16)");
+
+  // Invalid concealment relayed from a player is still rejected at the source
+  // by EffectService: the whitelist carried it, the service refused it.
+  const countBefore = actor.effects.length;
+  const rejected = await requestSw25EffectOperation("apply", {
+    actorUuid: actor.uuid,
+    family: "Forged",
+    rank: 1,
+    cast: { mode: "major", dieTotal: 7, magicPower: 2 },
+    concealment: { blocks: ["sight"] },
+    changes: []
+  });
+  assert.equal(rejected.ok, false, "forged relayed concealment is rejected");
+  assert.equal(rejected.code, "invalid-concealment");
+  assert.equal(actor.effects.length, countBefore, "no effect created for forged relayed concealment");
+
+  resetWorld();
+  console.log("  concealment payload survives the relay whitelist (Phase 9)");
+}
+
 console.log("effects-relay.test.mjs: all relay/service assertions passed.");
