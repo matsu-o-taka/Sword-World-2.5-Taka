@@ -365,6 +365,20 @@ import { SW25_CONCEALMENT_STATES, normalizeSw25ConcealmentValue } from "../effec
  * @returns {{stateId: string, blocks: string[]}|null} A FRESH copy, or null.
  */
 function drivingM16Binding(spellName) {
+  const params = drivingM16BindingParams(spellName);
+  if (!params) return null;
+  const state = SW25_CONCEALMENT_STATES.find(entry => entry.id === params.concealment.stateId);
+  return { stateId: state.id, blocks: [...state.blocks] };
+}
+
+/**
+ * The params object of the FIRST driving M16 binding (same gates as
+ * `drivingM16Binding`: rule-validated, not provisional, canonical concealment
+ * payload over the closed catalog). Null when no binding drives.
+ * @param {string} spellName
+ * @returns {object|null}
+ */
+function drivingM16BindingParams(spellName) {
   const binding = bindingsForSpell(spellName);
   for (const mechanic of binding?.mechanics ?? []) {
     if (mechanic?.id !== "M16") continue;
@@ -380,7 +394,7 @@ function drivingM16Binding(spellName) {
     const canonical = normalized.blocks.length === state.blocks.length
       && normalized.blocks.every((type, index) => type === state.blocks[index]);
     if (!canonical) continue;
-    return { stateId: state.id, blocks: [...state.blocks] };
+    return params;
   }
   return null;
 }
@@ -395,4 +409,45 @@ function drivingM16Binding(spellName) {
  */
 export function sw25SpellConcealment(spellName) {
   return drivingM16Binding(spellName);
+}
+
+// ── Skill-check activation (Phase 9, Task 7) ────────────────────────────────
+//
+// A binding whose TEXT demands a skill check to activate the spell carries
+// `requiredCheck: { skill, difficulty }` on the SAME driving M16 binding.
+// The Phase 9 directives bound the machinery: a check is never invented (no
+// binding states one today — Task 1 review), and a success threshold is never
+// fabricated — a spec without a rules-given numeric `difficulty` is inert.
+// The automatic success/failure detection (natural double 6 / double 1,
+// CR I pp. 116-118) rides on top in the cast flow.
+
+import { SKILL_DEFINITION_MAP } from "./skill-definitions.mjs";
+
+/**
+ * Validate and normalize a `requiredCheck` spec. The skill must be a real
+ * key of the central skill catalog (module/rules/skill-definitions.mjs) and
+ * the difficulty a finite number — the threshold the rules text states.
+ * @param {unknown} value
+ * @returns {{skill: string, difficulty: number}|null} A FRESH spec, or null.
+ */
+export function normalizeSw25RequiredCheck(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const skill = typeof value.skill === "string" ? value.skill.trim() : "";
+  if (skill === "" || !SKILL_DEFINITION_MAP.has(skill)) return null;
+  const difficulty = Number(value.difficulty);
+  if (!Number.isFinite(difficulty)) return null;
+  return { skill, difficulty };
+}
+
+/**
+ * The spell's rules-stated activation check (Phase 9, Task 7), read from the
+ * driving M16 binding's `requiredCheck` params. Null when the binding states
+ * none (the ordinary case — no check is ever fabricated).
+ * @param {string} spellName
+ * @returns {{skill: string, difficulty: number}|null}
+ */
+export function sw25SpellActivationCheck(spellName) {
+  const params = drivingM16BindingParams(spellName);
+  if (!params) return null;
+  return normalizeSw25RequiredCheck(params.requiredCheck);
 }

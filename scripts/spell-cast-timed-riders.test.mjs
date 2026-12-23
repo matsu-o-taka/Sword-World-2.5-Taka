@@ -154,8 +154,10 @@ import {
   createCastEffects,
   hasCastPersistentComponent,
   postCastCard,
+  registerSw25SpellActivationCheck,
   registerSw25SpellEffectChanges,
   resolveCastImmediateComponents,
+  spellActivationCheckFor,
   spellEffectChangesFor
 } from "../module/rules/spell-cast.mjs";
 import { bindingsForSpell } from "../module/rules/spell-mechanics-catalog.mjs";
@@ -793,6 +795,184 @@ record("hasCastPersistentComponent = Instant/X OR (persistent duration AND regis
   card = chatCreations.at(-1)?.content ?? "";
   assert.ok(!card.includes("Concealment:"), "a spell without concealment shows no line");
   record("postCastCard concealment line appears only when the effect carries it");
+}
+
+// ── Phase 9 (Task 7): rules-stated skill checks gate the application ─────────
+
+{
+  // No real binding carries `requiredCheck` (Task 1 review: no spell text
+  // demands one today) — the runtime registration is the compatibility
+  // override path, exactly like the M04 changes registry. It rides on Prism
+  // Effect (a real reviewed M16 binding): the future reviewed shape is ONE
+  // binding carrying both the concealment payload and the required check.
+  const prismCheckSpell = SPELL("prism-effect", "Prism Effect", { duration: "3 minutes (18 rounds)" });
+  const unregisterPrismCheck = registerSw25SpellActivationCheck("Prism Effect",
+    { skill: "concealment-dexterity", difficulty: 10 });
+
+  // The accessor: the registry override wins; spells whose binding states no
+  // check resolve to null (a check is never fabricated).
+  assert.deepEqual(spellActivationCheckFor("Prism Effect"),
+    { skill: "concealment-dexterity", difficulty: 10 });
+  assert.equal(spellActivationCheckFor("Sneak"), null,
+    "a spell whose binding states no check never rolls one");
+  assert.equal(spellActivationCheckFor("Timed Plain"), null);
+  assert.throws(() => registerSw25SpellActivationCheck("Prism Effect", { skill: "not-a-skill", difficulty: 10 }),
+    TypeError, "an unknown skill key is rejected at registration");
+  assert.throws(() => registerSw25SpellActivationCheck("Prism Effect", { skill: "concealment-dexterity" }),
+    TypeError, "a check without a stated difficulty is rejected (no invented thresholds)");
+  record("spellActivationCheckFor resolves the registry override over the bindings");
+
+  // A deterministic stub roll: natural dice (rollDiceResults semantics:
+  // { result } entries) + a claimed total. The machinery reads the roll's own
+  // data — automatics from the dice, success from the total.
+  const stubRoll = (results, total) => ({
+    formula: `2d6 (${results.join(", ")})`,
+    dice: [{ results: results.map(result => ({ result })) }],
+    total
+  });
+
+  setCombat();
+  // (a) Ordinary success: 11 >= 10 → the effect applies WITH the reviewed
+  // concealment, and the target summary carries the outcome.
+  const okTarget = targetOf("t-check-ok", "Check OK");
+  const okResults = [{ target: okTarget, resisted: false }];
+  await createCastEffects({
+    spell: prismCheckSpell, caster,
+    targetResults: okResults,
+    successValue: 10, successValueSource: "check",
+    dialogs: { rollActivationCheck: async () => stubRoll([5, 6], 11) }
+  });
+  assert.equal(okTarget.effects.length, 1, "a successful stated check applies the effect");
+  assert.deepEqual(okTarget.effects[0].system.concealment, { blocks: ["mechanical"] },
+    "the applied effect still carries the reviewed concealment");
+  assert.deepEqual(okResults[0].activationCheck,
+    { skillName: "Concealment", difficulty: 10, natural: 11, total: 11, automaticFailure: false, automaticSuccess: false, success: true },
+    "the target result carries the check outcome for the card");
+  record("createCastEffects applies the effect when the stated check succeeds");
+
+  // (b) Ordinary failure: 5 < 10 → NO effect for anyone.
+  const failTarget = targetOf("t-check-fail", "Check Fail");
+  const failResults = [{ target: failTarget, resisted: false }];
+  await createCastEffects({
+    spell: prismCheckSpell, caster,
+    targetResults: failResults,
+    successValue: 10, successValueSource: "check",
+    dialogs: { rollActivationCheck: async () => stubRoll([2, 3], 5) }
+  });
+  assert.equal(failTarget.effects.length, 0, "a failed stated check applies no effect");
+  assert.equal(failResults[0].activationCheck.success, false);
+  record("createCastEffects applies nothing when the stated check fails");
+
+  // (c) Automatic failure (double 1) beats the total: 25 >= 10 still fails.
+  const autoFailTarget = targetOf("t-check-autofail", "Check Auto Fail");
+  await createCastEffects({
+    spell: prismCheckSpell, caster,
+    targetResults: [{ target: autoFailTarget, resisted: false }],
+    successValue: 10, successValueSource: "check",
+    dialogs: { rollActivationCheck: async () => stubRoll([1, 1], 25) }
+  });
+  assert.equal(autoFailTarget.effects.length, 0,
+    "a natural double 1 never applies the effect, whatever the total");
+  record("the automatic failure detection overrides the total (CR I pp. 116-118)");
+
+  // (d) Automatic success (double 6) beats the difficulty: 12 < 20 succeeds.
+  const probeSpell = SPELL("check-probe", "Check Probe", { duration: "3 rounds" });
+  const unregisterProbeGate = registerSw25SpellEffectChanges("Check Probe",
+    [{ key: "combat.defense", type: "add", value: 1 }]);
+  const unregisterProbeCheck = registerSw25SpellActivationCheck("Check Probe",
+    { skill: "concealment-dexterity", difficulty: 20 });
+  const autoOkTarget = targetOf("t-check-autook", "Check Auto OK");
+  await createCastEffects({
+    spell: probeSpell, caster,
+    targetResults: [{ target: autoOkTarget, resisted: false }],
+    successValue: 10, successValueSource: "check",
+    dialogs: { rollActivationCheck: async () => stubRoll([6, 6], 12) }
+  });
+  assert.equal(autoOkTarget.effects.length, 1,
+    "a natural double 6 always applies the effect");
+  assert.equal(autoOkTarget.effects[0].system.concealment, null,
+    "a spell without an M16 binding still applies a plain effect");
+  unregisterProbeGate();
+  unregisterProbeCheck();
+  record("the automatic success detection overrides the difficulty");
+
+  // (e) The card renders the outcome in the target summary — success and
+  // failure (with the not-applied consequence), as labelled game information.
+  chatCreations.length = 0;
+  await postCastCard({
+    actor: caster, spell: prismCheckSpell, castingClass: CLASS_STUB, cost: 5, modality: "minor",
+    targetResults: okResults
+  });
+  let card = chatCreations.at(-1)?.content ?? "";
+  assert.ok(card.includes("sw25-spell-activation-check"),
+    "the summary renders the labelled check line");
+  assert.ok(card.includes("Concealment check: success (11 vs 10)"),
+    "the success line carries the skill, total and difficulty");
+  chatCreations.length = 0;
+  await postCastCard({
+    actor: caster, spell: prismCheckSpell, castingClass: CLASS_STUB, cost: 5, modality: "minor",
+    targetResults: failResults
+  });
+  card = chatCreations.at(-1)?.content ?? "";
+  assert.ok(card.includes("Concealment check: failure (5 vs 10) — the effect was not applied"),
+    "the failure line states the consequence");
+  record("postCastCard renders the stated-check outcome in the target summary");
+
+  // (f) The default roller composes the sheet modifier (ability bonus + class
+  // level + the skill.all/skill.<key> effect ledger) and rolls 2d6 + modifier.
+  const dexCaster = new MockActor("dex-caster", "Dex Caster", {
+    type: "character",
+    abilityBases: { skill: 8 } // dexterity bonus = floor(8 / 6) = 1
+  });
+  actorsCollection.push(dexCaster);
+  const rollFormulas = [];
+  const RealRoll = globalThis.Roll;
+  globalThis.Roll = class extends RealRoll {
+    constructor(formula) { super(formula); rollFormulas.push(formula); }
+  };
+  const defaultTarget = targetOf("t-check-default", "Check Default");
+  const defaultResults = [{ target: defaultTarget, resisted: false }];
+  await createCastEffects({
+    spell: prismCheckSpell, caster: dexCaster,
+    targetResults: defaultResults,
+    successValue: 10, successValueSource: "check"
+  });
+  globalThis.Roll = RealRoll;
+  assert.equal(rollFormulas.at(-1), "2d6 + 1",
+    "the default roll is 2d6 + the composed skill modifier");
+  assert.equal(defaultTarget.effects.length, 0,
+    "the mock roll (total 0) fails the stated difficulty");
+  assert.equal(defaultResults[0].activationCheck.total, 0);
+  record("the default roller composes the sheet skill modifier (ability + class + effects)");
+
+  // (g) A spell without a stated check NEVER rolls — even when the roller
+  // would explode if called.
+  const sneakSpell = SPELL("sneak-probe", "Sneak", { duration: "3 rounds" });
+  await createCastEffects({
+    spell: sneakSpell, caster,
+    targetResults: [{ target: okTarget, resisted: false }],
+    successValue: 10, successValueSource: "check",
+    dialogs: { rollActivationCheck: async () => { throw new Error("must never roll"); } }
+  });
+  assert.equal(okTarget.effects.length, 2,
+    "the no-check spell applied its effect (the earlier one plus this)");
+  assert.deepEqual(okTarget.effects.at(-1).system.concealment, { blocks: ["magical", "mechanical"] },
+    "Sneak's reviewed concealment is untouched by the check machinery");
+  record("a spell whose binding states no check never rolls one");
+
+  // (h) Nothing eligible → no roll (an all-resisted cast never consults the
+  // check), and the registration unregisters cleanly.
+  await createCastEffects({
+    spell: prismCheckSpell, caster,
+    targetResults: [{ target: failTarget, resisted: true }],
+    successValue: 10, successValueSource: "check",
+    dialogs: { rollActivationCheck: async () => { throw new Error("must never roll"); } }
+  });
+  assert.equal(failTarget.effects.length, 0);
+  unregisterPrismCheck();
+  assert.equal(spellActivationCheckFor("Prism Effect"), null,
+    "unregistering restores the binding-only resolution (null)");
+  record("no eligible target → no roll; unregistering restores the bindings");
 }
 
 console.log(`\n${count} checks passed — timed spell riders route`);
