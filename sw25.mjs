@@ -38,6 +38,7 @@ import { initializeResourceMaxima } from "./module/actor/resource-maxima.mjs";
 import { initializePowerTableCatalog } from "./module/rules/power-table-catalog.mjs";
 import { initializeTokenVisualOverride } from "./module/effects/token-visual-override.mjs";
 import { registerSw25MovementRestrictions } from "./module/effects/movement-restrictions.mjs";
+import { registerSw25TokenConcealmentStates } from "./module/ui/token-states.mjs";
 import { sw25RegisterBarrierCrossing } from "./module/zones/barrier-crossing.mjs";
 import { sw25ZoneContextMenuEntry, sw25RegisterZoneApi } from "./module/zones/zone-ui.mjs";
 import { sw25RegisterEntityApi, sw25TempleContextMenuEntry } from "./module/entities/entity-ui.mjs";
@@ -270,6 +271,10 @@ Hooks.once("ready", initializeClassGrants);
 Hooks.once("ready", initializeStandardScenes);
 Hooks.once("ready", initializeConcealedMainSection);
 Hooks.once("ready", initializeTokenVisualOverride);
+// Phase 9 (M16): canonical concealment states on the token HUD palette —
+// CONFIG.statusEffects registration + Actor#toggleStatusEffect interception
+// routing through the EffectService state operations (module header comment).
+Hooks.once("ready", registerSw25TokenConcealmentStates);
 Hooks.once("ready", initializeMonsterKnowledgeRegistry);
 Hooks.once("ready", initializeMonsterKnowledgeRelay);
 // EffectService (T2.1): write guards for the system's sw25Effect subtype.

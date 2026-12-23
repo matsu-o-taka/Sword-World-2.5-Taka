@@ -58,7 +58,12 @@
 import { normalizeSw25EffectSystem } from "./effect-repair.mjs";
 import { buildSw25CanonicalName } from "./effect-identity.mjs";
 import { normalizeSw25ConditionList, normalizeSw25ConditionValue } from "./conditions.mjs";
-import { normalizeSw25ConcealmentValue } from "./concealment.mjs";
+import {
+  SW25_CONCEALMENT_STATES,
+  findSw25ConcealmentStateEffect,
+  normalizeSw25ConcealmentValue,
+  sw25ConcealmentStateApplication
+} from "./concealment.mjs";
 import { validateSw25RestrictionPayload } from "./restrictions.mjs";
 import {
   SW25_EFFECT_SUBTYPE,
@@ -1061,6 +1066,19 @@ export async function applySw25Effect(actor, application, { notify = false, deci
   if (payload.acceptReplace !== undefined && typeof payload.acceptReplace !== "boolean") {
     return { ok: false, code: "invalid-application", error: "acceptReplace, when present, must be the boolean decision for a pending stacking choice (DEC-3)." };
   }
+  // Native status integration (Phase 9, M16 quick-assign): the document-level
+  // `statuses` set (a BaseActiveEffect schema field, NOT part of the sw25Effect
+  // system schema) drives the TokenHUD palette active state, the token effect
+  // icons and TokenDocument#hasStatusEffect. Absent means "no native status"
+  // (every pre-Phase-9 effect); when present it must be a list of non-blank
+  // strings — the concealment-state op stamps exactly its catalog state id.
+  if (payload.statuses !== undefined && payload.statuses !== null) {
+    const statusesOk = Array.isArray(payload.statuses)
+      && payload.statuses.every(entry => typeof entry === "string" && entry.trim() !== "");
+    if (!statusesOk) {
+      return { ok: false, code: "invalid-application", error: "statuses, when present, must be a list of non-blank status ids (the native ActiveEffect statuses set)." };
+    }
+  }
   // Applied condition (Phase 1, M05) — ONE EFFECT = ONE CONDITION. The
   // application carries either the single `condition` id or the cast's
   // `conditions` list (every entry becomes its own effect document sharing
@@ -1247,6 +1265,11 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     if (typeof payload.origin === "string" && payload.origin !== "") createData.origin = payload.origin;
     if (payload.duration && typeof payload.duration === "object" && !Array.isArray(payload.duration)) {
       createData.duration = structuredClone(payload.duration);
+    }
+    // Native status integration (Phase 9, M16): the validated document-level
+    // statuses set rides the created document untouched.
+    if (Array.isArray(payload.statuses) && payload.statuses.length > 0) {
+      createData.statuses = [...payload.statuses];
     }
     // Flags are free-form document metadata (not part of the system schema).
     // The Concealed Main Section uses flags to persist the plaintext selection
@@ -2275,4 +2298,97 @@ export async function enterSw25CombatDurationEffects(combat, { decide = null } =
     code: errors.length === 0 ? "entered" : "partial",
     scanned, converted, kept, removed, undecided, skipped, unresolved, errors
   };
+}
+
+// ── Canonical concealment states (Phase 9, Task 6 / M16) ─────────────────────
+//
+// The two GM-authoritative operations behind the token quick-assign
+// affordance (module/ui/token-states.mjs). They are the ONLY write path for
+// the canonical states: the stateId must exist in the closed catalog
+// (module/effects/concealment.mjs — this surface never creates a new state),
+// the payload echoes the catalog entry through the shared application
+// builder, re-apply is idempotent (`already-present`, nothing updated), and
+// removal is service-backed (removeSw25Effect, DEC-36).
+
+/**
+ * Resolve the combat anchor of a rounds-scale state application: the
+ * AFFECTED actor's combatant in the active encounter (`targetTurn`/`begin`,
+ * resolved — the state counts down on its holder's turns). The combat is
+ * read live; out-of-combat applications are never fabricated an anchor
+ * (D4: missing mandatory data → rejection, never invention).
+ * @param {Actor} actor - The actor receiving the state.
+ * @returns {object|null} The anchor value, or null without an active combat.
+ */
+function resolveSw25StateAnchor(actor) {
+  const combat = game?.combat ?? null;
+  const collection = combat?.combatants ?? null;
+  if (!actor?.uuid || !collection) return null;
+  const list = typeof collection.values === "function" ? [...collection.values()] : [...collection];
+  const combatant = list.find(entry => entry?.actorUuid === actor.uuid
+    || entry?.actor?.uuid === actor.uuid
+    || (entry?.actor?.id && actor.uuid === `Actor.${entry.actor.id}`));
+  if (!combatant?.id) return null;
+  return {
+    regime: "targetTurn",
+    edge: "begin",
+    state: "resolved",
+    combatantId: combatant.id,
+    ...(combatant.tokenId ? { tokenId: combatant.tokenId } : {})
+  };
+}
+
+/**
+ * Apply one canonical concealment state to an actor (Phase 9, Task 6).
+ * GM-authoritative; the stateId must be a catalog id (`unknown-state`
+ * otherwise); the duration is the only free choice (permanent, or counted
+ * rounds with the holder's combat anchor — `no-anchor` when the holder is
+ * not a combatant of the active encounter, `invalid-duration` for any other
+ * scale). Idempotent per actor+state: a re-apply reports `already-present`
+ * and updates nothing (the effect's duration is adjusted through the
+ * existing set-duration machinery, never through a silent re-apply).
+ * @param {Actor} actor - The actor receiving the state.
+ * @param {string} stateId - Catalog state id.
+ * @param {{durationScale?: string|null, durationValue?: number|null}} [options]
+ * @returns {Promise<{ok: boolean, code: string, effectId?: string, error?: string}>}
+ */
+export async function applySw25ConcealmentState(actor, stateId, { durationScale = null, durationValue = null } = {}) {
+  if (game?.user?.isGM !== true) return notGmResult();
+  if (!actor?.effects) return notActorResult();
+  const prepared = sw25ConcealmentStateApplication(stateId, { durationScale, durationValue });
+  if (!prepared.ok) return { ok: false, code: prepared.code, error: prepared.error };
+  const existing = findSw25ConcealmentStateEffect(actor, stateId);
+  if (existing) {
+    return { ok: true, code: "already-present", effectId: existing.id };
+  }
+  const application = prepared.application;
+  if (application.durationScale === "rounds") {
+    const anchor = resolveSw25StateAnchor(actor);
+    if (!anchor) {
+      return { ok: false, code: "no-anchor", error: "A rounds-scale state needs a combat anchor (D4): the holder is not a combatant of the active encounter, so the state was not applied." };
+    }
+    application.durationAnchor = anchor;
+  }
+  return applySw25Effect(actor, application, { notify: true });
+}
+
+/**
+ * Remove one canonical concealment state from an actor (Phase 9, Task 6).
+ * GM-authoritative, catalog-closed (`unknown-state`), and service-backed:
+ * the deletion goes through `removeSw25Effect` (DEC-36 write guard), never
+ * through a direct document delete.
+ * @param {Actor} actor - The actor holding the state.
+ * @param {string} stateId - Catalog state id.
+ * @returns {Promise<{ok: boolean, code: string, error?: string}>}
+ */
+export async function removeSw25ConcealmentState(actor, stateId) {
+  if (game?.user?.isGM !== true) return notGmResult();
+  if (!actor?.effects) return notActorResult();
+  if (!SW25_CONCEALMENT_STATES.some(entry => entry.id === stateId)) {
+    return { ok: false, code: "unknown-state", error: "Only canonical concealment states can be removed through this operation." };
+  }
+  const existing = findSw25ConcealmentStateEffect(actor, stateId);
+  if (!existing) {
+    return { ok: false, code: "not-present", error: "The actor does not carry that concealment state." };
+  }
+  return removeSw25Effect(actor, existing.id, { notify: true });
 }

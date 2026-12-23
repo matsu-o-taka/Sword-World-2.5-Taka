@@ -54,6 +54,95 @@ export const SW25_CONCEALMENT_STATES = Object.freeze([
 ]);
 
 /**
+ * Core icon paths (all verified to exist in the running Foundry v14 client)
+ * for the quick-assign palette entries. Keyed by state id; the map is frozen
+ * and carries exactly one entry per catalog state.
+ * @type {Readonly<Record<string, string>>}
+ */
+export const SW25_CONCEALMENT_STATE_ICONS = Object.freeze({
+  "conceal-self": "icons/svg/blind.svg",
+  "prism-effect": "icons/svg/light.svg",
+  sneak: "icons/svg/pawprint.svg",
+  invisibility: "icons/svg/invisible.svg",
+  masking: "icons/svg/eye.svg"
+});
+
+/** Flag scope/key storing the state identity on the applied effect. */
+export const SW25_CONCEALMENT_STATE_FLAG = Object.freeze({
+  scope: "sw25-taka",
+  key: "concealmentState"
+});
+
+/**
+ * The actor's applied effect for one canonical state, found by its stateId
+ * flag. This is the ONLY identity lookup: the native statuses set drives
+ * presentation (palette/icons), the flag drives the service semantics.
+ * @param {Actor} actor - Owning actor.
+ * @param {string} stateId - Catalog state id.
+ * @returns {object|null} The applied state effect, or null.
+ */
+export function findSw25ConcealmentStateEffect(actor, stateId) {
+  if (!actor || typeof stateId !== "string" || stateId === "") return null;
+  for (const effect of actor.effects ?? []) {
+    if (effect?.getFlag?.(SW25_CONCEALMENT_STATE_FLAG.scope, SW25_CONCEALMENT_STATE_FLAG.key) === stateId) {
+      return effect;
+    }
+  }
+  return null;
+}
+
+/**
+ * The EffectService application payload for one canonical state (Phase 9
+ * Task 6). The single payload shape both call paths use — the GM's direct
+ * service call and the relayed player request — so no surface ever composes
+ * `blocks` by hand: the payload echoes the catalog entry (family = state
+ * label = stacking identity, rank 0, no SV, the catalog icon, the stateId
+ * flag and the native statuses set).
+ *
+ * Duration: `durationScale: null` (with `durationValue: null`) means
+ * permanent; `"rounds"` with a positive integer `durationValue` is the only
+ * counted choice this surface offers (DEC-23 counters; the AFFECTED actor's
+ * combat anchor is resolved by the service, which knows the live combat).
+ * Any other scale is rejected (`invalid-duration`) — authored time units stay
+ * a post-hoc `set-duration` concern.
+ *
+ * @param {string} stateId - Catalog state id.
+ * @param {{durationScale?: string|null, durationValue?: number|null}} [options]
+ * @returns {{ok: true, application: object}|{ok: false, code: string, error: string}}
+ */
+export function sw25ConcealmentStateApplication(stateId, { durationScale = null, durationValue = null } = {}) {
+  const state = SW25_CONCEALMENT_STATES.find(entry => entry.id === stateId);
+  if (!state) {
+    return { ok: false, code: "unknown-state", error: "Only the canonical concealment states can be applied (a stateId outside the catalog is rejected; this surface never creates a new state)." };
+  }
+  let durationFields = {};
+  if (durationScale !== null && durationScale !== undefined) {
+    if (durationScale !== "rounds" || !Number.isInteger(durationValue) || durationValue < 1) {
+      return { ok: false, code: "invalid-duration", error: "The quick-assign surface offers permanent (no duration) or counted rounds ({ durationScale: \"rounds\", durationValue: positive integer }); authored time units are a post-hoc set-duration concern." };
+    }
+    durationFields = { durationScale: "rounds", initialDuration: durationValue, remainingDuration: durationValue };
+  } else if (durationValue !== null && durationValue !== undefined) {
+    return { ok: false, code: "invalid-duration", error: "durationValue without durationScale \"rounds\" is not a duration this surface offers (permanent applications carry neither)." };
+  }
+  return {
+    ok: true,
+    application: {
+      family: state.label,
+      rank: 0,
+      // No casting happened: the configured-effect precedent (DEC-6/DEC-50)
+      // — no-check SV 0, provenance "none".
+      cast: { successValue: 0 },
+      successValueSource: "none",
+      img: SW25_CONCEALMENT_STATE_ICONS[state.id],
+      concealment: { blocks: [...state.blocks] },
+      flags: { [SW25_CONCEALMENT_STATE_FLAG.scope]: { [SW25_CONCEALMENT_STATE_FLAG.key]: state.id } },
+      statuses: [state.id],
+      ...durationFields
+    }
+  };
+}
+
+/**
  * Normalize a raw concealment value (`system.concealment` or an EffectService
  * application payload) through the closed vocabulary.
  *

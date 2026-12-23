@@ -55,6 +55,7 @@ class MockEffect {
     this.name = data.name ?? null;
     this.img = data.img ?? null;
     this.origin = data.origin ?? null;
+    this.statuses = Array.isArray(data.statuses) ? [...data.statuses] : [];
     this.duration = data.duration ?? null;
     this.flags = structuredClone(data.flags ?? {});
     this.disabled = data.disabled ?? undefined;
@@ -1258,6 +1259,29 @@ initializeEffectRelay();
   assert.equal(rejected.ok, false, "forged relayed concealment is rejected");
   assert.equal(rejected.code, "invalid-concealment");
   assert.equal(actor.effects.length, countBefore, "no effect created for forged relayed concealment");
+
+  // Task 6: the native status integration rides the whitelist too — a
+  // relayed quick-assign application keeps `statuses` (the HUD palette active
+  // state and the token effect icons) and the stateId flag.
+  const stateResult = await requestSw25EffectOperation("apply", {
+    actorUuid: actor.uuid,
+    family: "Masking",
+    rank: 0,
+    cast: { successValue: 0 },
+    successValueSource: "none",
+    img: "icons/svg/eye.svg",
+    statuses: ["masking"],
+    flags: { "sw25-taka": { concealmentState: "masking" } },
+    concealment: { blocks: ["fiveSenses", "magical", "mechanical"] },
+    changes: []
+  });
+  assert.ok(stateResult.ok, `relay apply with statuses should succeed: ${JSON.stringify(stateResult)}`);
+  const stateEffect = actor.effects.find(candidate => candidate.id === stateResult.effectId);
+  assert.ok(stateEffect, "the designated GM created the relayed state effect");
+  assert.deepEqual([...stateEffect.statuses], ["masking"],
+    "the statuses payload survives the relay whitelist (Phase 9 M16 quick-assign)");
+  assert.equal(stateEffect.flags?.["sw25-taka"]?.concealmentState, "masking",
+    "the stateId flag survives the relay whitelist");
 
   resetWorld();
   console.log("  concealment payload survives the relay whitelist (Phase 9)");

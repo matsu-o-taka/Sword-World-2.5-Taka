@@ -260,6 +260,11 @@ const OPERATION_FIELDS = new Map([
     // Without it the transport would silently downgrade every concealment
     // spell (Invisibility, Sneak, Masking...) to an effect that blocks nothing.
     "concealment",
+    // Phase 9 Task 6 (M16 quick-assign): the native document-level statuses
+    // set rides the relayed state application — without it the transport
+    // would silently strip the HUD palette's active-state integration from
+    // every player-relayed state application.
+    "statuses",
     // Resistance boundary (DEC-R): the cast flow resolves every resistance;
     // only the boolean outcome crosses to the effect engine, which never
     // interprets resistance types, difficulties or rolls (the field is
