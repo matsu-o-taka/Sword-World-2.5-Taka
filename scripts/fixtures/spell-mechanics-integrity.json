@@ -303,6 +303,7 @@
      "duration"
     ],
     "paramKeys": [
+     "concealment",
      "perception types blocked"
     ],
     "ruleRefs": [
@@ -320,6 +321,7 @@
      "duration"
     ],
     "paramKeys": [
+     "changes",
      "kind"
     ],
     "ruleRefs": [
@@ -336,6 +338,7 @@
      "duration"
     ],
     "paramKeys": [
+     "reveal",
      "what is revealed"
     ],
     "ruleRefs": [
@@ -352,7 +355,9 @@
      "duration"
     ],
     "paramKeys": [
-     "kind"
+     "kind",
+     "markerAnchor",
+     "persistentMarker"
     ],
     "ruleRefs": [
      "spell texts"
@@ -726,10 +731,10 @@
     {
      "id": "M18",
      "params": {},
-     "reviewState": "rule-validated",
+     "reviewState": "auto",
      "provisional": false,
-     "ruleCitation": "Magus Arts p. 124 (spell entry); CR I p. 100, p. 380 (Sense Magic)",
-     "note": "spot-check 2026-11-29: printed entry verified at Magus Arts p. 124; mechanic M18 probe matched (detect)."
+     "ruleCitation": null,
+     "note": "M18 association not supported: full text (Magus Arts p. 124) - the spell magically decorates the target so its apparent price doubles; detection is VIEWER-side (compare the spell's Success Value against the viewer's Appraise check; Appraise may be substituted by Detect on suspicion). Nothing is revealed on cast - it is a value-falsification effect."
     }
    ]
   },
@@ -907,11 +912,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "presence or absence of Barbarous anywhere in the 30m-radius area (never location or number); the targets become aware the divination was used on them"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 237 (spell entry); Character Building Book p. 134 (restatement)",
+     "note": "Full text verified CR I p. 237."
     }
    ]
   },
@@ -1111,11 +1118,18 @@
    "mechanics": [
     {
      "id": "M16",
-     "params": {},
+     "params": {
+      "concealment": {
+       "blocks": [
+        "mechanical"
+       ],
+       "stateId": "prism-effect"
+      }
+     },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "CR III p. 156 (spell entry); CR I p. 224 (Conceal Self)",
-     "note": "spot-check 2026-11-29: printed entry verified at CR III p. 156; mechanic M16 probe matched (concealment)."
+     "ruleCitation": "CR III p. 156 (spell entry)",
+     "note": "Full text verified CR III p. 156: invisible to characters with mechanical perception only (five senses and magical still see); 3 minutes, caster."
     }
    ]
   },
@@ -1340,12 +1354,19 @@
     {
      "id": "M17",
      "params": {
-      "kind": "transformation"
+      "kind": "transformation",
+      "changes": [
+       {
+        "key": "combat.evasion",
+        "type": "add",
+        "value": -2
+       }
+      ]
      },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "CR I p. 246 (spell entry); CR I pp. 306, 318",
-     "note": "spot-check 2026-11-29: printed entry verified at CR I p. 246; mechanic M17 probe matched (illusion)."
+     "ruleCitation": "CR I p. 246 (spell entry); Magus Arts p. 129 (restatement)",
+     "note": "Full text verified CR I p. 246 / Magus Arts p. 129: the magisphere transforms into a wire-shooting machine; a 30m hooked wire entangles a target character (Spellcasting check vs Evasion), imposing a -2 penalty to Evasion checks and a 30m leash; 3 minutes, MP4. Transformation prose is narrative; the numeric delta stated by the text (-2 Evasion) is carried as changes."
     }
    ]
   },
@@ -1469,10 +1490,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 45 (spell entry); Abyss Breaker p. 175 (spell list)",
+     "note": "Full text verified Monstrous Lore p. 45: the caster transforms into a Doppelganger, choosing at cast whether to use the doppelganger's or their own stats (cannot change later), treated as a Daemon and an NPC, cannot be canceled at will (TN 40 for [Perfect Cancellation]). Permanent, MP50. Transformation narrative only - no numeric delta to mechanize."
     }
    ]
   },
@@ -1534,7 +1555,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (CR I p. 228) - changes the target's appearance (Humanoid/Barbarous the caster knows; not size/weight/voice/smell); a viewer's Detect check (p. 111) can question the identity. It is an appearance-change spell with viewer-side detection - no reveal-on-cast. No M17 binding exists on the map to carry it."
     }
    ]
   },
@@ -1795,11 +1816,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "the caster perceives the bonded doll's surroundings through it, any of their special senses usable; freely switch between own sight and the doll's with a Minor Action (never both at once)"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 228 (spell entry); Character Building Book p. 132 (restatement)",
+     "note": "Full text verified CR I p. 228."
     }
    ]
   },
@@ -1921,11 +1944,20 @@
    "mechanics": [
     {
      "id": "M16",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "concealment": {
+       "blocks": [
+        "fiveSenses",
+        "magical",
+        "mechanical"
+       ],
+       "stateId": "masking"
+      }
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 149 (spell entry); CR II p. 181 (restatement)",
+     "note": "Full text verified Magus Arts p. 149: hides the target from everyone's perception (all others treated as under [Mind Blank]); a new character encountering the target rolls Willpower, on success the spell ends (no check if their level <= caster's Fairy Tamer level - 4); immune to psychic type => no effect on them (spell does not end). 1 hour, touch."
     }
    ]
   },
@@ -2045,7 +2077,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M16 association not supported: full text (Magus Arts p. 119) - grants a +2 bonus to Hide checks (plus unnoticed while moving with Normal Move unless a conspicuous action or utterance) to a moving target for 1 day; the spell ends on any remarkable action and contested Hide vs Danger Sense is table adjudication. It blocks no perception type; the spell has no M04 binding on the map and 'Hide' is not a catalogue skill key, so the +2 bonus is left unmechanized and documented here (never invented)."
     }
    ]
   },
@@ -2565,10 +2597,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Character Building Book p. 138 (spell entry); CR I p. 244 (restatement)",
+     "note": "Full text verified CBB p. 138 / CR I p. 244: the magisphere transforms into a jumping boot; jump distance/height is doubled (small), tripled (medium) or quintupled (large); no falling damage; 3 minutes, MP3. Transformation narrative only - the jump multipliers have no M04 destination key, so no changes are invented."
     }
    ]
   },
@@ -3095,12 +3127,14 @@
     {
      "id": "M19",
      "params": {
-      "kind": "communication"
+      "kind": "communication",
+      "persistentMarker": true,
+      "markerAnchor": "caster"
      },
-     "reviewState": "reviewed",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "CR II p. 159 (spell entry located; keyword probe inconclusive — manual confirmation needed); spell texts",
-     "note": "spot-check 2026-11-29: printed entry located at CR II p. 159, but the M19 keyword probe did not match the entry/compendium text — recorded as reviewed, not rule-validated."
+     "ruleCitation": "CR II p. 159 (spell entry); Magus Arts p. 131 (restatement)",
+     "note": "Full text verified CR II p. 159 / Magus Arts p. 131: the magisphere becomes a translator that reads and translates languages into a language the caster specifies (spoken output if the language has a spoken variant); it cannot decipher ciphers or reveal riddle answers. 10 minutes, MP3, Magisphere: Medium. M19 communication supported; persistent marker (marker anchor: caster)."
     }
    ]
   },
@@ -3644,12 +3678,24 @@
     {
      "id": "M17",
      "params": {
-      "kind": "transformation"
+      "kind": "transformation",
+      "changes": [
+       {
+        "key": "skill.search-intelligence",
+        "type": "add",
+        "value": 2
+       },
+       {
+        "key": "skill.disable-dexterity",
+        "type": "add",
+        "value": 2
+       }
+      ]
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Character Building Book p. 138 (spell entry); CR I p. 243 (restatement)",
+     "note": "Full text verified CBB p. 138 / CR I p. 243: the magisphere transforms into a sensor; the caster gains a +2 bonus to Search or Disable Device checks; 10 minutes, MP4. Transformation prose is narrative; the stated +2 bonus is carried as changes for both skills named in the spell summary."
     }
    ]
   },
@@ -4730,10 +4776,10 @@
      "params": {
       "kind": "illusion (sound)"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 96 (spell entry)",
+     "note": "Full text verified Magus Arts p. 96: any vocalizations the caster makes during the duration are heard from the target location instead of the caster's position; only the voice is affected; 10 seconds, MP4, range 2(30m). Illusion (sound) narrative only - no numbers."
     }
    ]
   },
@@ -4898,11 +4944,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "aerial view from Eagle's Spirit 100m up: the caster sees and comprehends a 1km radius; a Search check may be performed at any point in the radius (Druid may use Nature Magic Power as the check's Standard Value)"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 23 (spell entry)",
+     "note": "Caster cannot move (even forced) while active; open-air only. Full text verified Monstrous Lore p. 23."
     }
    ]
   },
@@ -4995,10 +5043,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 158 (spell entry); Magus Arts p. 133 (restatement)",
+     "note": "Full text verified CR III p. 158 / Magus Arts p. 133: the magisphere becomes a barrier generator; the next time the caster is targeted by a spell or unique skill with Resistance: Can't, the caster is unaffected and the magisphere shatters (spell ends); if it expires unused or the caster cancels, the magisphere is not destroyed. 3 minutes, MP15. Transformation narrative only - a negation effect with no M04 numeric destination."
     }
    ]
   },
@@ -5365,10 +5413,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 127 (spell entry)",
+     "note": "Full text verified Magus Arts p. 127: the magisphere becomes a voice recorder/reproducer (record small 10 min / medium 1 hour / large 1 day; playback at the recorded volume; edit/delete parts; cannot reproduce spell-like effects such as Songs); Special duration, MP5. Transformation narrative only."
     }
    ]
   },
@@ -5834,11 +5882,19 @@
    "mechanics": [
     {
      "id": "M16",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "concealment": {
+       "blocks": [
+        "fiveSenses",
+        "mechanical"
+       ],
+       "stateId": "invisibility"
+      }
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 148 (spell entry); CR II p. 69 (invisibility rules)",
+     "note": "Full text verified Magus Arts p. 148: completely invisible to five-senses and mechanical perception; magical perception still sees the caster; 10 seconds, caster. (Fairy Magic; not the M18 idx 1 binding.)"
     },
     {
      "id": "M18",
@@ -5846,7 +5902,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (CR III p. 169; Magus Arts p. 148) - the spell only makes the caster invisible (five senses + mechanical; magical perception still sees them). No detect/reveal component anywhere in the entry."
     }
    ]
   },
@@ -5951,10 +6007,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 132 (spell entry)",
+     "note": "Full text verified Magus Arts p. 132: the magisphere becomes a mana accumulator; at the end of the caster's turn roll 2d: on 4-12 every character in the 10m-radius area except the caster takes 2 fixed MP damage, stored in the magisphere for Magitech casting; on 2-3 the magisphere is destroyed and the spell ends; accumulated MP dissipates when the spell ends. 3 minutes, MP10, Can't. Transformation narrative only - the 2d MP drain has no M04 change destination."
     }
    ]
   },
@@ -6164,10 +6220,10 @@
      "params": {
       "perception types blocked": "sight"
      },
-     "reviewState": "reviewed",
+     "reviewState": "auto",
      "provisional": false,
-     "ruleCitation": "CR III p. 157 (spell entry located; keyword probe inconclusive — manual confirmation needed); CR I p. 224 (Conceal Self)",
-     "note": "spot-check 2026-11-29: printed entry located at CR III p. 157, but the M16 keyword probe did not match the entry/compendium text — recorded as reviewed, not rule-validated."
+     "ruleCitation": null,
+     "note": "M16 association not supported: full text (CR III p. 157; Abyss Breaker p. 163) - 'Inhibits interference within the area of effect': an area interference/targeting inhibitor, NOT a perception concealment. No perception type is blocked. The heuristic 'perception types blocked' param is left untouched; this binding is not mechanized."
     }
    ]
   },
@@ -6290,7 +6346,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (Magus Arts p. 99) - permanently fakes the content of magic effects on the target against [Analyze Enchantment]; resolution is a CONTESTED CHECK won by the Analyze caster (success reveals the true effect and the disguise details). It is the deception side of a detection contest, cast long before - no reveal-on-cast."
     },
     {
      "id": "M20",
@@ -6532,10 +6588,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 135 (spell entry); Magus Arts p. 84 (restatement)",
+     "note": "Full text verified CR III p. 135 / Magus Arts p. 84: the caster transforms into a Draconet and uses its data (HP carried between caster and Body section), loses class levels, combat feats and racial abilities and cannot use equipped weapons/armor/accessories; may serve as a mount; a sorcerer of 15th level may shapeshift to Lesser Dragon. 1 Day, MP20. Transformation narrative only - stat-block replacement, no numeric delta to mechanize."
     },
     {
      "id": "M29",
@@ -6761,10 +6817,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 42 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 42: transforms the caster's skin into a Daemon's tough hide; magical damage from a Ranged Attack or Area: Shot spell is reduced by 5, and the spell then ends (once). 3 minutes, MP5. Transformation narrative only - damage reduction has no M04 destination key."
     }
    ]
   },
@@ -7019,12 +7075,19 @@
     {
      "id": "M04",
      "params": {
-      "family": "sv/power"
+      "family": "sv/power",
+      "changes": [
+       {
+        "key": "skill.appraisal-intelligence",
+        "type": "add",
+        "value": 4
+       }
+      ]
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 239 (spell entry); Character Building Book p. 135 (restatement)",
+     "note": "Phase 9 review (M18 correction): +4 bonus to the Success Value of Appraise checks (CR I p. 239; Character Building Book p. 135). Numeric rider recorded on the M04 row; the M18 reveal association was not supported."
     },
     {
      "id": "M18",
@@ -7032,7 +7095,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (CR I p. 239; Character Building Book p. 135) - the spell grants a +4 bonus to the Success Value of Appraise checks for 10 minutes; nothing is revealed on cast. The numeric rider is recorded on the spell's M04 row (changes) per the Phase 2 riders shape."
     }
    ]
   },
@@ -7390,11 +7453,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "exact distance and direction from the caster's current location to the nearest temple of Harula (only at night under a visible starry sky)"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 240 (spell entry); Character Building Book p. 135 (restatement)",
+     "note": "Full text verified CR I p. 240."
     }
    ]
   },
@@ -7484,10 +7549,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Character Building Book p. 139 (spell entry); CR I p. 245 (restatement)",
+     "note": "Full text verified CBB p. 139 / CR I p. 245: the magisphere transforms into a Manabike (speed 50, anyone can ride; the pilot must concentrate and can do nothing else; the transformed magisphere cannot cast Magitech); 1 Hour, MP10. Transformation narrative only (mount data, no character numeric delta)."
     }
    ]
   },
@@ -7878,10 +7943,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 158 (spell entry); Magus Arts p. 131 (restatement)",
+     "note": "Full text verified CR II p. 158 / Magus Arts p. 131: the magisphere transforms into a protective suit; the target is utterly immune to poison-type effects and can breathe/move freely underwater; 1 Hour, MP8, touch. Transformation narrative only."
     }
    ]
   },
@@ -8198,12 +8263,14 @@
     {
      "id": "M19",
      "params": {
-      "kind": "one-way broadcast"
+      "kind": "one-way broadcast",
+      "persistentMarker": true,
+      "markerAnchor": "caster"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 146 (spell entry); Magus Arts p. 108 (restatement)",
+     "note": "Full text verified CR III p. 146 / Magus Arts p. 108: projects the caster's voice to any follower of the same god within a 10km radius; only characters with at least 1 Priest level can hear; the caster cannot hear any responses. One-way broadcast, 3 minutes, MP14 (Magus Arts prints MP13). Persistent marker (marker anchor: caster)."
     }
    ]
   },
@@ -8219,7 +8286,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (Magus Arts p. 124) - creates up to Success Value x 1000 gamels of counterfeit silver/gold coins indistinguishable from real ones (1 hour cast, once per day, 7 days); detection is VIEWER-side: compare the spell's Success Value against the viewer's Detect check. A creation/falsification effect with viewer-side detection - no reveal-on-cast."
     }
    ]
   },
@@ -9264,7 +9331,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (CR I p. 247; Magus Arts p. 130) - instantly disguises the caster as a known Humanoid/Barbarous (face, features, body type); a viewer must roll a Detect check to see through. Appearance-change with viewer-side detection - no reveal-on-cast."
     }
    ]
   },
@@ -9326,7 +9393,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (CR I p. 245; CBB p. 139) - the smoke in a 5m radius blocks all light and renders FIVE-SENSES-perception VISION useless inside (even Darkvision); magical/mechanical perception unaffected. An area-denial obscurement, not a reveal."
     },
     {
      "id": "M27",
@@ -9445,10 +9512,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 157 (spell entry)",
+     "note": "Full text verified CR II p. 157: the magisphere transforms into a telescope letting the caster see up to 100m (small)/300m (medium)/1km (large); 3 minutes, MP1. Transformation narrative only."
     }
    ]
   },
@@ -9725,7 +9792,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (CR II p. 139; Magus Arts p. 92) - magically replaces a missing organ; the replacement works as the original after a 1-week adjustment (-2 to checks/actions using it during that week) and DETECTS AS MAGICAL to [Sense Magic] (dispellable). A creation effect whose magical signature is stated - not a reveal-on-cast."
     }
    ]
   },
@@ -9947,11 +10014,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "one Skill Check for nature/flora/fauna knowledge using Nature Magic Power as Standard Value (Insight-check handling; one check per casting, once per day per subject); as Monster Knowledge: the target is auto-classified Animal/Plant/Other - a shapeshifted monster is MISIDENTIFIED unless its anomaly is first detected (Detect check)"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 21 (spell entry); Outlaw Profile Book p. 154 (restatement)",
+     "note": "Full text verified Monstrous Lore p. 21."
     },
     {
      "id": "M17",
@@ -9961,7 +10030,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M17 association not supported: full text (Monstrous Lore p. 21; Outlaw Profile Book p. 154) - the spell lets the caster make one nature-knowledge or Monster Knowledge skill check using Nature Magic as the Standard Value (once per day per subject); nothing transforms and no illusion is created. The knowledge/reveal effect belongs to this spell's M18 row (promoted in the m18 section)."
     }
    ]
   },
@@ -10124,10 +10193,10 @@
      "params": {
       "kind": "illusion"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 98 (spell entry)",
+     "note": "Full text verified Magus Arts p. 98: creates touch-only illusions up to a 3m radius (no image, sound or smell; cannot collide or damage); can change the perceived feel of a character or object and moves with it; 1 Hour, MP6. Illusion narrative only - no numbers."
     }
    ]
   },
@@ -10519,11 +10588,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "for 1 day, any fraudulent transaction attempted against the caster is detected immediately, and any attempt to steal from the caster is exposed; conversely the caster's own illegal transaction attempts are exposed to the counterparty while the caster is visible to them"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 111 (spell entry)",
+     "note": "Full text verified Magus Arts p. 111."
     }
    ]
   },
@@ -10627,12 +10698,13 @@
     {
      "id": "M19",
      "params": {
-      "kind": "memory/mind"
+      "kind": "memory/mind",
+      "persistentMarker": false
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 147 (spell entry)",
+     "note": "Full text verified CR III p. 147: only on a corpse less than 24 hours old; the soul is reborn in a child within 7 days and regains past-life memories (including class levels and Combat Feats) at an age set by the casting Success Value: 25 or less never, 26-27 at 30, 28-29 at 20, 30-31 at 10, 32+ at 5; 1 hour to cast; negated if the target is resurrected before reincarnation. Mind/memory scope is the memory-regain rule only; instantaneous, no persistent marker."
     },
     {
      "id": "M22",
@@ -10667,10 +10739,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 158 (spell entry); Magus Arts p. 131 (restatement)",
+     "note": "Full text verified CR II p. 158 / Magus Arts p. 131: the magisphere transforms into a video recorder (capacity 50 min small / 200 min medium / 1,000 min large); replaying requires casting again on the same magisphere and 3 minutes of setup; Instant, MP1. Transformation narrative only."
     }
    ]
   },
@@ -10825,7 +10897,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M16 association not supported: full text (CR II p. 133) - the caster sees through a 2m area as if it were transparent (x-ray vision for the caster only). Nothing is concealed; it is a caster-side sight effect."
     },
     {
      "id": "M27",
@@ -11401,21 +11473,23 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "the location of every magic item inside the area (10m/30m/50m radius by magisphere size) - never the strength or type of the magic"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Character Building Book p. 138 (spell entry; CR I p. 242 index ref)",
+     "note": "Full text verified CBB p. 138."
     },
     {
      "id": "M17",
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Character Building Book p. 138 (spell entry); CR I p. 242 (restatement)",
+     "note": "Full text verified CBB p. 138: the magisphere transforms into a detector and shows the caster the location of all magic items in the area (10m/30m/50m radius by magisphere size), never their strength or type; Instant, MP3. Transformation narrative only - the reveal itself belongs to the spell's M18 row (promoted)."
     }
    ]
   },
@@ -11469,12 +11543,14 @@
     {
      "id": "M19",
      "params": {
-      "kind": "communication"
+      "kind": "communication",
+      "persistentMarker": true,
+      "markerAnchor": "target"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 180 (spell entry); Magus Arts p. 149 (restatement)",
+     "note": "Full text verified CR II p. 180 / Magus Arts p. 149: caster and target share senses and consciousness regardless of distance for 1 hour (touch on cast); both see and hear what the other sees and hears and exchange wordless messages, but cannot lie - only omit information. Persistent marker (marker anchor: target), 1 Hour, MP9, Optional."
     }
    ]
   },
@@ -11499,22 +11575,24 @@
     {
      "id": "M19",
      "params": {
-      "kind": "communication"
+      "kind": "communication",
+      "persistentMarker": true,
+      "markerAnchor": "caster"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 131 (spell entry, printed as Telegraph)",
+     "note": "Full text verified Magus Arts p. 131: the entry is printed as Telegraph (Telephony in the spell list): transforms the magisphere into a handset; other characters hear the caster's voice transmitted through it, only the caster's voice can be transmitted, range 1km (small)/10km (medium)/50km (large) by magisphere size; the caster can have only one magisphere transformed. 6 Hours, MP3, Touch. Persistent marker (marker anchor: caster)."
     },
     {
      "id": "M17",
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 131 (spell entry, printed as Telegraph)",
+     "note": "Full text verified Magus Arts p. 131 (printed as Telegraph): transforms the magisphere into a handset; only the caster's voice is transmitted, range 1km/10km/50km by magisphere size; only one magisphere can be transformed; 6 Hours, MP3. Transformation narrative only."
     }
    ]
   },
@@ -12353,12 +12431,14 @@
     {
      "id": "M19",
      "params": {
-      "kind": "memory/mind"
+      "kind": "memory/mind",
+      "persistentMarker": true,
+      "markerAnchor": "target"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 45 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 45: implants the caster's own memories into the target, who believes the caster's experiences and feelings are their own; content and duration are chosen from the caster's memories; [Remove Curse] or similar reveals the memories are not their own but does not erase them (they can still be recalled). Permanent, MP8, Touch, Neg, Curse. Persistent marker (marker anchor: target)."
     }
    ]
   },
@@ -12607,7 +12687,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (CR II p. 326) - extinguishes fear and drives all in the 6m radius into a blind fury (+2 damage dealt), immune to Psychic effects while affected. A rage buff, no reveal. (The p. 118 hits were the monster ability Frenzy Aroma.)"
     }
    ]
   },
@@ -12721,12 +12801,24 @@
     {
      "id": "M17",
      "params": {
-      "kind": "transformation"
+      "kind": "transformation",
+      "changes": [
+       {
+        "key": "combat.evasion",
+        "type": "add",
+        "value": 2
+       },
+       {
+        "key": "combat.defense",
+        "type": "add",
+        "value": 2
+       }
+      ]
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 132 (spell entry)",
+     "note": "Full text verified Magus Arts p. 132: the magisphere transforms into a miniature shield; the caster gains +2 to Evasion checks and +2 Defense (one section if multi-section; Jockey/mount may target each other); 10 seconds, MP8. Transformation prose is narrative; the stated numeric deltas are carried as changes."
     }
    ]
   },
@@ -12880,10 +12972,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 155 (spell entry)",
+     "note": "Full text verified CR III p. 155: the magisphere transforms into a Superior Manabike usable as a mount; the transformed magisphere cannot cast Magitech; 1 Hour, MP15. Transformation narrative only."
     }
    ]
   },
@@ -12924,8 +13016,8 @@
      },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "CR II p. 136 (spell entry); CR I pp. 306, 318",
-     "note": "spot-check 2026-11-29: printed entry verified at CR II p. 136; mechanic M17 probe matched (illusion)."
+     "ruleCitation": "CR II p. 136 (spell entry)",
+     "note": "Full text verified CR II p. 136: hallucinations indistinguishable from natural objects, fitting in a 3m radius, with no smell, no noise and intangible; concentration needed to move them freely, otherwise they repeat simple movements up to about a minute; may change the appearance of a character or object and moves with it; 1 Day, MP4, N/A. Illusion narrative only - no numeric delta."
     }
    ]
   },
@@ -12965,11 +13057,13 @@
     },
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "presence (never location or number) of a Daemon Character, Gate Imp, Imp Seal or Abyss Gate inside the 30m-radius area; Daemons summoned by Gate Imps are NOT covered; Daemonologists targeted or Imp Seal possessors sense that the divination was used"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 40 (spell entry); Outlaw Profile Book p. 155 (restatement)",
+     "note": "Full text verified Monstrous Lore p. 40."
     }
    ]
   },
@@ -13297,10 +13391,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 129 (spell entry)",
+     "note": "Full text verified Magus Arts p. 129: the magisphere transforms into a signal receiver; the caster always knows the target's location (distance and 3D direction) and current HP and senses poison/disease effects for 1 hour; no effect on Undead, Construct or Magitech; MP5. Transformation narrative only."
     }
    ]
   },
@@ -13331,12 +13425,13 @@
     {
      "id": "M19",
      "params": {
-      "kind": "reveal problems"
+      "kind": "reveal problems",
+      "persistentMarker": false
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 155 (spell entry); Magus Arts p. 115 (restatement)",
+     "note": "Full text verified CR II p. 155 / Magus Arts p. 115: the caster learns the target's current problems, suffering or difficulties and the circumstances that created them; if the target is not aware of the difficulty, the spell does not reveal its contents. Instant, MP5, Touch, Neg. No persistent marker; no check stated (resistance handles it)."
     }
    ]
   },
@@ -13520,11 +13615,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "living creatures inside range (30m/50m/100m by magisphere size): their presence, size and number of body sections; creatures too small for the naked eye are missed; Undead/Magitech/Construct are not sensed"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 157 (spell entry); Magus Arts p. 130 (restatement)",
+     "note": "Full text verified CR II p. 157."
     }
    ]
   },
@@ -13686,18 +13783,18 @@
      "params": {
       "kind": "illusion"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 41 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 41: creates a static illusory Daemon image; touching it makes the caster's voice seem to come from it; a viewer makes a Detect check against the spellcasting SV and on failure mistakes it for a Daemon (treated as a shield by hostiles); an attack or harmful action negates it; 1 Hour, MP8. Illusion narrative only - viewer-side Detect check, no numeric delta."
     },
     {
      "id": "M18",
      "params": {},
-     "reviewState": "rule-validated",
+     "reviewState": "auto",
      "provisional": false,
-     "ruleCitation": "Monstrous Lore p. 41 (spell entry); CR I p. 100, p. 380 (Sense Magic)",
-     "note": "spot-check 2026-11-29: printed entry verified at Monstrous Lore p. 41; mechanic M18 probe matched (detect)."
+     "ruleCitation": null,
+     "note": "M18 association not supported: full text (Monstrous Lore p. 41) - creates a STATIC illusory Daemon image; a viewer makes a Detect check (CR I p. 111) against the casting check's Success Value and on a fail mistakes the illusion for a Daemon; hostile characters treat the illusion as a shield; an attack negates it. Deception with viewer-side detection - no reveal-on-cast. The spell's true family is its M17 row (promoted in the m17 section)."
     }
    ]
   },
@@ -13869,10 +13966,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 160 (spell entry); Magus Arts p. 132 (restatement)",
+     "note": "Full text verified CR II p. 160 / Magus Arts p. 132: the magisphere becomes a video recorder/player (records line of sight up to 1 hour; replay by recasting and can resize/edit the footage); 3 minutes, MP5. Transformation narrative only."
     }
    ]
   },
@@ -14020,12 +14117,14 @@
     {
      "id": "M19",
      "params": {
-      "kind": "memory/mind"
+      "kind": "memory/mind",
+      "persistentMarker": true,
+      "markerAnchor": "target"
      },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "CR III p. 171 (spell entry); spell texts",
-     "note": "spot-check 2026-11-29: printed entry verified at CR III p. 171; mechanic M19 probe matched (mind)."
+     "ruleCitation": "CR III p. 171 (spell entry)",
+     "note": "Full text verified CR III p. 171: the target immediately forgets everything that happened over the past week, including the memory of losing their memories; when the spell ends the memories return; the spell does not cause the loss of class levels or Combat Feats. 7 Days, MP16, range 1(10m)/Target, Neg, Psychic. Persistent marker (marker anchor: target). Replaces the previous keyword-probe citation."
     }
    ]
   },
@@ -14100,11 +14199,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "whether the target harbours feelings of ill will toward the caster (GM adjudicates the verdict; the spell never reveals exact thoughts or motives); the target feels a momentary dizziness that can alert them if the caster cast while visible"
+     },
+     "reviewState": "reviewed",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 221 (spell entry); Character Building Book p. 130 (restatement)",
+     "note": "Subjective verdict - reviewed, not rule-validated."
     }
    ]
   },
@@ -14753,10 +14854,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 157 (spell entry); Magus Arts p. 130 (restatement)",
+     "note": "Full text verified CR II p. 157 / Magus Arts p. 130: the caster transforms the magisphere into a glider enabling flight (extra 3 MP to use from the ground); Movement Speed in the air is 20m per round; 3 minutes, MP6. Transformation narrative only - the air speed is a set flight value, not an additive M04 modifier, so no changes."
     }
    ]
   },
@@ -14797,10 +14898,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 247 (spell entry); Magus Arts p. 130 (restatement)",
+     "note": "Full text verified CR I p. 247 / Magus Arts p. 130: transforms the magisphere into a magic melee weapon chosen from the non-magical weapons list of A-Rank or less; can enhance Kicks; can be passed to others; the transformed magisphere cannot cast Magitech; 1 minute, MP7. Transformation narrative only - weapon data, no numeric modifier."
     }
    ]
   },
@@ -14863,10 +14964,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 131 (spell entry)",
+     "note": "Full text verified Magus Arts p. 131: the magisphere transforms into a Pile Shooter, a B-rank magic weapon (Power 50, wedge or iron ball) requiring a free arm; Instant/10 seconds, MP6. Transformation narrative only - weapon data, no numeric modifier."
     }
    ]
   },
@@ -15039,7 +15140,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M17 association not supported: full text (Monstrous Lore p. 24) - the spell emits a green light that pulls affected characters, who must choose Normal Move on their turn to move toward its point of origin; a movement compulsion, not an illusion, disguise or transformation."
     }
    ]
   },
@@ -15198,11 +15299,13 @@
     },
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "for 1 day, the caster detects the presence of any character larger than a small animal entering or leaving the 30m-radius circle; characters entering/leaving can detect the spell's presence"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 40 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 40."
     }
    ]
   },
@@ -15563,7 +15666,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (CR II p. 130) - for 3 minutes the caster can speak and understand any one selected language as if fluent. A communication/translation spell; nothing is revealed on cast."
     }
    ]
   },
@@ -15643,10 +15746,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 156 (spell entry)",
+     "note": "Full text verified CR III p. 156: the magisphere transforms into a Skybike usable as a mount; the transformed magisphere cannot cast Magitech; 1 Hour, MP20. Transformation narrative only."
     }
    ]
   },
@@ -16349,11 +16452,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "whenever the caster becomes the target of a spell, the caster learns that spell's name and effect and the location of its caster; after the first detection the spell ends"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 230 (spell entry); Magus Arts p. 90 (restatement)",
+     "note": "Full text verified CR I p. 230."
     }
    ]
   },
@@ -16521,12 +16626,19 @@
     {
      "id": "M16",
      "params": {
-      "perception types blocked": "magical/mechanical"
+      "perception types blocked": "magical/mechanical",
+      "concealment": {
+       "blocks": [
+        "magical",
+        "mechanical"
+       ],
+       "stateId": "sneak"
+      }
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 139 (spell entry)",
+     "note": "Full text verified CR III p. 139: target cannot be seen by magical or mechanical perception or magical traps relying on magical sight; five-senses characters see normally; ends on Full Move, attack or interaction; 3 minutes, touch."
     }
    ]
   },
@@ -16550,7 +16662,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (CR I p. 239; Character Building Book p. 135) - the target gains the Darkvision ability (sees in darkness as in sunlight) for 1 hour. A sensory enhancement, not a divination/reveal."
     }
    ]
   },
@@ -16562,11 +16674,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "whether the target object carries magic (presence yes/no); never the spell's name, type, effect, system, permanence or how many spells affect it"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Character Building Book p. 130 (spell entry); CR I p. 220 (restatement)",
+     "note": "Full text verified CBB p. 130 / CR I p. 220."
     }
    ]
   },
@@ -17003,7 +17117,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (CR I p. 238; Magus Arts p. 112) - a base Sorcerer spell; on a failed resistance the critical threshold of any attack that hits the target is reduced by 1 (minimum 8) for 3 minutes. 'Detects the enemy's vulnerabilities' is flavor for a critical-threshold debuff - no investigation/reveal component."
     },
     {
      "id": "M04",
@@ -17208,11 +17322,20 @@
    "mechanics": [
     {
      "id": "M16",
-     "params": {},
+     "params": {
+      "concealment": {
+       "blocks": [
+        "fiveSenses",
+        "magical",
+        "mechanical"
+       ],
+       "stateId": "conceal-self"
+      }
+     },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "CR I p. 224 (spell entry); CR I p. 224 (Conceal Self)",
-     "note": "spot-check 2026-11-29: printed entry verified at CR I p. 224; mechanic M16 probe matched (concealment)."
+     "ruleCitation": "CR I p. 224 (spell entry); Magus Arts p. 81 (restatement)",
+     "note": "Full text verified CR I p. 224: invisible to all five senses, mechanical and magical perception (still touchable; magic still detectable by [Mana Search]); ends on movement beyond Limited Move or any check action. 1 hour, caster."
     },
     {
      "id": "M18",
@@ -17220,7 +17343,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (CR I p. 224; Magus Arts p. 81) - the caster becomes invisible to all five senses, mechanical and magical perception (still touchable; magic still detectable by [Mana Search]). The M16 binding carries the concealment; the entry has no detect/reveal component."
     }
    ]
   },
@@ -17267,12 +17390,24 @@
         "+2"
        ]
       },
-      "family": "skills"
+      "family": "skills",
+      "changes": [
+       {
+        "key": "skill.listen-intelligence",
+        "type": "add",
+        "value": 2
+       },
+       {
+        "key": "skill.sense-danger-intelligence",
+        "type": "add",
+        "value": 2
+       }
+      ]
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 40 (spell entry, printed as Daemons Sense)",
+     "note": "Phase 9 review (M18 correction): +2 bonus to Listen and Sense Danger checks (Monstrous Lore p. 40, printed as Daemons Sense). Numeric rider recorded on the M04 row; the M18 reveal association was not supported."
     },
     {
      "id": "M09",
@@ -17290,17 +17425,17 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (Monstrous Lore p. 40, 'Daemons Sense') - the caster gains [Darkvision] and a +2 bonus to Listen and Danger Sense checks for 1 hour. A self-buff with a numeric bonus; the +2 rider is recorded on the spell's M04 row (changes). Nothing is revealed."
     },
     {
      "id": "M17",
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 40 (spell entry, printed as Daemons Sense)",
+     "note": "Full text verified Monstrous Lore p. 40 (printed as Daemons Sense): transforms the Daemonologist's ears and eyes into those of a Daemon; gains [Darkvision] and a +2 bonus to Listen and Sense Danger checks for 1 Hour (MP4). Transformation prose is narrative; the numeric +2 bonuses are recorded on the spell's M04 row (see the M18 correction)."
     }
    ]
   },
@@ -17375,10 +17510,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 153 (spell entry)",
+     "note": "Full text verified CR III p. 153: the caster transforms into a sacred giant tree, keeping their abilities, weapons/items (moving branches) and speech; perception becomes magical; roots fix movement to 0; cannot use Kick or kick-enhancing weapons; Evasion checks -4; cannot be moved/teleported/flown/mounted/prone/Thrown; melee and Touch effects use Range 1(10m)/Target; Instant/1 Hour, MP16. Transformation narrative only on this row - the Evasion -4 delta is already carried as changes by the spell's rule-validated M04 row; the movement-set-0 and form rules have no M04 destination."
     },
     {
      "id": "M29",
@@ -17529,11 +17664,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "the direction of any hostile characters within the 30m-radius area (and any with 'Disposition: Hostile'); multiple detected characters are all sensed, but never the exact distance nor the number of characters in a direction"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 119 (spell entry)",
+     "note": "Full text verified Magus Arts p. 119."
     }
    ]
   },
@@ -17718,12 +17855,14 @@
     {
      "id": "M19",
      "params": {
-      "kind": "area hearing/voice"
+      "kind": "area hearing/voice",
+      "persistentMarker": true,
+      "markerAnchor": "area"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Character Building Book p. 140 (spell entry); CR II p. 173 (restatement)",
+     "note": "Full text verified Character Building Book p. 140 / CR II p. 173: the caster can listen to sounds and transmit their voice within the spell's range (100m); the target area (5m radius space) must be in line of sight and outdoors. 3 minutes, MP2, Can't. Persistent marker (marker anchor: area)."
     }
    ]
   },
@@ -17807,10 +17946,10 @@
      "params": {
       "kind": "illusion"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 44 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 44: the target's shadow mimics a specified location or person while the mimic cannot act and follows the shadowed subject's movement; the mimic is not affected by attacks/area effects except direct cancellations; light from all directions reveals the unnatural shadow and a suspicious viewer resolves it with a Detect check against the spell's SV; 1 Day, MP8. Illusion narrative only."
     },
     {
      "id": "M18",
@@ -17818,7 +17957,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M18 association not supported: full text (Monstrous Lore p. 44) - the target's shadow mimics a specified location or person; light from all directions reveals the unnatural shadow, and a suspicious viewer resolves it with a Detect check against this spell's Success Value. Illusion/mimicry with viewer-side detection - no reveal-on-cast. The spell's true family is its M17 row (promoted in the m17 section)."
     }
    ]
   },
@@ -17895,12 +18034,13 @@
     {
      "id": "M18",
      "params": {
-      "what is revealed": "spell name/duration/Magic Power"
+      "what is revealed": "spell name/duration/Magic Power",
+      "reveal": "the name, remaining duration and Magic Power of any spells affecting the target; on a magic item, the item's magic and how to use it"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 129 (spell entry); Magus Arts p. 81 (restatement)",
+     "note": "Full text verified CR II p. 129."
     }
    ]
   },
@@ -18179,11 +18319,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "the target's Priest class level and what god they follow (if unknown: the god's domain, symbol and the names of granted Specialized Divine spells; a non-Priest is identified as such); the target knows the spell was used on them even on a failed save and recognizes the caster if visible"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 232 (spell entry); Character Building Book p. 133 (restatement)",
+     "note": "Full text verified CR I p. 232."
     }
    ]
   },
@@ -18195,11 +18337,13 @@
    "mechanics": [
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "for a single bundle of gamel coins of 1,000 gamels or less: how many legal coins it contains, whether any are fake, and authenticity details (metal mixing ratio, minting differences); distinguishes real from fake coins"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 111 (spell entry)",
+     "note": "Full text verified Magus Arts p. 111."
     }
    ]
   },
@@ -18364,11 +18508,13 @@
     },
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "a skill check using Summoning Arts Magic Power as the Standard Value for knowledge of the Otherworld or Daemons (GM decides relevance; same thing or monster once per day); as Monster Knowledge: automatically determines whether the target is a Daemon (misidentified Daemons are disclosed at this stage); shapeshifted monsters are misidentified unless their anomaly is first detected with a Detect check"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 41 (spell entry); Outlaw Profile Book p. 156 (restatement)",
+     "note": "Full text verified Monstrous Lore p. 41."
     },
     {
      "id": "M17",
@@ -18378,7 +18524,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "M17 association not supported: full text (Monstrous Lore p. 41; Outlaw Profile Book p. 156) - the caster performs one skill check using Summoning Arts Magic Power for Otherworld/Daemon knowledge or Monster Knowledge (once per day per subject); nothing transforms and no illusion is created. The knowledge/reveal effect belongs to this spell's M18 row (promoted in the m18 section)."
     }
    ]
   },
@@ -18400,11 +18546,13 @@
     },
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "the exact location of any Shallow Abyss within 10km radius (never the size or threat level - those require the Daemon's Blood enhancement)"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Abyss Breaker p. 20 (spell entry)",
+     "note": "Full text verified Abyss Breaker p. 20."
     },
     {
      "id": "M29",
@@ -18601,10 +18749,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Character Building Book p. 139 (spell entry); CR I p. 245 (restatement)",
+     "note": "Full text verified CBB p. 139 / CR I p. 245: the magisphere transforms into a loader and one gun is automatically loaded with as many bullets as it can hold from the caster's gun belt; Instant, MP4. Transformation narrative only."
     }
    ]
   },
@@ -18679,12 +18827,14 @@
     {
      "id": "M19",
      "params": {
-      "kind": "memory/mind"
+      "kind": "memory/mind",
+      "persistentMarker": true,
+      "markerAnchor": "area"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Abyss Breaker p. 26 (spell entry)",
+     "note": "Full text verified Abyss Breaker p. 26: summons the souls of characters who died within a Shallow Abyss (or similar) and anchors them to a space; they exist as Ghosts retaining their memories, knowledge and experience, move within the environment, and vanish if they leave or the Shallow disappears; requires contact with part of the corpse or an item of the deceased; 1 hour to cast; fails for characters who died outside the Shallow or who reincarnated (the caster can tell). Permanent, MP20, Optional, Curse. Persistent marker (marker anchor: area)."
     },
     {
      "id": "M29",
@@ -18820,10 +18970,10 @@
      "params": {
       "kind": "illusion"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 96 (spell entry)",
+     "note": "Full text verified Magus Arts p. 96: produces a few small hallucinations close to the caster (flowers in the palm, fireworks above the head, particles of light); Instant/10 seconds, MP1. Illusion narrative only."
     }
    ]
   },
@@ -18942,10 +19092,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 41 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 41: transforms the caster's skin into a Daemon's, reducing the caster's own Defense by any chosen value and the touched target's Defense by half that amount (rounded down, minimum 0 for the caster); if the caster's Defense drops below 0 the effect is lost for the target; 3 minutes, MP8, Temp. Transformation narrative only - the caster-chosen variable Defense transfer is not a fixed numeric delta, so no changes."
     }
    ]
   },
@@ -19253,10 +19403,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 142 (spell entry); Magus Arts p. 94 (restatement)",
+     "note": "Full text verified CR III p. 142 / Magus Arts p. 94: a doll is transformed into an exact duplicate of the caster; the caster manipulates it as their own body while the original body is unconscious; if the original body or the doll dies the caster dies/returns as stated; 1 Year, MP20. Transformation narrative only."
     }
    ]
   },
@@ -19688,11 +19838,13 @@
     },
     {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "reveal": "the caster uses their senses through a linked doll (hearing and sight) and can speak through it; while acting as the doll the caster cannot use their own body's senses or take other actions"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 230 (spell entry); Magus Arts p. 91 (restatement)",
+     "note": "Full text verified CR I p. 230."
     }
    ]
   },
@@ -19761,10 +19913,10 @@
      "params": {
       "kind": "transformation"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Character Building Book p. 139 (spell entry); CR I p. 245 (restatement)",
+     "note": "Full text verified CBB p. 139 / CR I p. 245: the magisphere transforms into an analyzer revealing the abilities, effects and uses of Magitech Civilization-era items and the data of a magitech monster (never the weak point); cast once during Combat Preparation before Monster Knowledge; Instant/Special, MP2. Transformation narrative only."
     }
    ]
   },
@@ -20107,12 +20259,14 @@
     {
      "id": "M19",
      "params": {
-      "kind": "thought transfer"
+      "kind": "thought transfer",
+      "persistentMarker": true,
+      "markerAnchor": "target"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Character Building Book p. 134 (spell entry); CR I p. 237 (restatement)",
+     "note": "Full text verified Character Building Book p. 134 / CR I p. 237: during the 10 seconds (1 round) the caster can transfer their thoughts to the target with a Minor Action - at most what they could say in ten seconds or a general impression of intentions; one-way caster to target; the caster cannot know whether the message was conveyed. 10 seconds (1 round), MP4, 2(30m)/Target, Neg. Persistent marker (marker anchor: target)."
     }
    ]
   },
@@ -20368,12 +20522,14 @@
     {
      "id": "M19",
      "params": {
-      "kind": "memory/mind"
+      "kind": "memory/mind",
+      "persistentMarker": true,
+      "markerAnchor": "target"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 142 (spell entry); Magus Arts p. 94 (restatement)",
+     "note": "Full text verified CR III p. 142 / Magus Arts p. 94: the caster takes one specific memory; the target never knows a memory was taken; the caster chooses when the memory begins and how long it lasts and spends that much time casting, in increments of 10 seconds (1 round); if the effect ends the target recovers the stolen memories but the caster keeps the memory. Permanent, MP19, Touch, Neg. Persistent marker (marker anchor: target)."
     }
    ]
   },
@@ -20899,12 +21055,13 @@
     {
      "id": "M19",
      "params": {
-      "kind": "one question, cannot lie"
+      "kind": "one question, cannot lie",
+      "persistentMarker": false
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 172 (spell entry); Magus Arts p. 150 (restatement)",
+     "note": "Full text verified CR III p. 172 / Magus Arts p. 150: the caster asks one question immediately after casting and reads the answer that comes to the target's mind; the target cannot lie, but a false belief is answered as truth; the question must be exact and simple. Special duration, MP14 (Magus Arts prints MP15), Touch, Neg, Psychic. No persistent marker - the instantaneous exchange belongs to the GM at the table (no dialog, no answer transport, no effect document)."
     }
    ]
   },
@@ -20917,10 +21074,10 @@
     {
      "id": "M18",
      "params": {},
-     "reviewState": "rule-validated",
+     "reviewState": "auto",
      "provisional": false,
-     "ruleCitation": "CR II p. 133 (spell entry); CR I p. 100, p. 380 (Sense Magic)",
-     "note": "spot-check 2026-11-29: printed entry verified at CR II p. 133; mechanic M18 probe matched (detect)."
+     "ruleCitation": null,
+     "note": "M18 association not supported: full text (CR II p. 133; Magus Arts p. 83) - hides an object's magic so it can no longer be detected by [Sense Magic], [Mana Search] or any magic-detecting ability; the object's magical effects are hidden. An anti-detection effect, not a reveal (coherent with hide value)."
     }
    ]
   },
@@ -20933,12 +21090,13 @@
     {
      "id": "M19",
      "params": {
-      "kind": "memory/mind"
+      "kind": "memory/mind",
+      "persistentMarker": false
      },
-     "reviewState": "reviewed",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "Monstrous Lore p. 24 (spell entry located; keyword probe inconclusive — manual confirmation needed); spell texts",
-     "note": "spot-check 2026-11-29: printed entry located at Monstrous Lore p. 24, but the M19 keyword probe did not match the entry/compendium text — recorded as reviewed, not rule-validated."
+     "ruleCitation": "Monstrous Lore p. 24 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 24: regenerates dead plants with roots remaining within a tenth of the plant's lifespan or 20 years of growth from the root; revives deceased Meria and Arbor if head and spine remain almost completely intact, without soulscars; if a short-lived Meria died in its lifespan or the casting Success Value is less than the days since death, the revived character loses all memories and growth through experience (class, ability scores, adventure XP) and becomes 1 (short-lived Meria) or 20 (long-lived Meria and Arbor) years old; once per day, 1 hour to cast. Instant, MP25, Optional. M19 memory scope is the memory-loss clause; no persistent marker, narrative only."
     }
    ]
   },
@@ -21431,10 +21589,10 @@
      "params": {
       "kind": "illusion"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 98 (spell entry)",
+     "note": "Full text verified Magus Arts p. 98: creates illusions deceiving thermal senses within a 3m radius (no image, sound or smell; cannot be touched or cause damage); temperature from below freezing to flame heat; can change the perceived temperature of a character or object and moves with it; 1 Day, MP6. Illusion narrative only."
     }
    ]
   },
@@ -21672,12 +21830,24 @@
     {
      "id": "M17",
      "params": {
-      "kind": "transformation"
+      "kind": "transformation",
+      "changes": [
+       {
+        "key": "combat.evasion",
+        "type": "add",
+        "value": 1
+       },
+       {
+        "key": "combat.defense",
+        "type": "add",
+        "value": 1
+       }
+      ]
      },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "Magus Arts p. 128 (spell entry); CR I pp. 306, 318",
-     "note": "spot-check 2026-11-29: printed entry verified at Magus Arts p. 128; mechanic M17 probe matched (illusion)."
+     "ruleCitation": "Magus Arts p. 128 (spell entry)",
+     "note": "Full text verified Magus Arts p. 128: the magisphere transforms into a miniature shield; the caster gains a +1 bonus to Evasion checks and +1 Defense (one section if multi-section; Jockey/mount may target each other); 10 seconds, MP5. Transformation prose is narrative; the stated numeric deltas are carried as changes."
     }
    ]
   },

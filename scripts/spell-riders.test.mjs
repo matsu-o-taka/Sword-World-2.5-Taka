@@ -43,6 +43,20 @@ const LEGACY_KEYS = [
   "signal bullet", "suppressing gaze", "surrounding attackers"
 ];
 
+// Phase 9 review (2026-12-23): two M18-detect spells were corrected and their
+// numeric check bonuses promoted onto their M04 rows (the Phase 2 riders
+// shape): Appraisal +4 Appraise (CR I p. 239; CBB p. 135) and Daemons Sense
+// +2 Listen / +2 Sense Danger (Monstrous Lore p. 40). They are reviewed,
+// structured M04 rows like the legacy 33, not "nothing else drives" leftovers.
+const PHASE9_REVIEWED_RIDERS = {
+  "appraisal": [{ key: "skill.appraisal-intelligence", type: "add", value: 4 }],
+  "daemon's sense": [
+    { key: "skill.listen-intelligence", type: "add", value: 2 },
+    { key: "skill.sense-danger-intelligence", type: "add", value: 2 }
+  ]
+};
+const REVIEWED_M04_KEYS = new Set([...LEGACY_KEYS, ...Object.keys(PHASE9_REVIEWED_RIDERS)]);
+
 const bindingsData = JSON.parse(fs.readFileSync(new URL("../module/data/spell-mechanics-bindings.json", import.meta.url), "utf8"));
 const fixture = JSON.parse(fs.readFileSync(new URL("./fixtures/spell-rider-bindings.json", import.meta.url), "utf8"));
 const bindingsBySpell = new Map((bindingsData.spells ?? []).map(spell => [spell.key, spell]));
@@ -86,7 +100,7 @@ console.log("=== M04 riders: heuristic params never drive behavior (non-legacy s
   // its review state: the 7 rule-validated-but-unstructured M04 bindings
   // (Bless, Cornucopia, Field Protection II, Lunar Attack, Water Hammer,
   // ⏩Auto Guard, ⏩Mana Convergence) and every auto/reviewed prose binding.
-  const structured = new Set(LEGACY_KEYS);
+  const structured = REVIEWED_M04_KEYS;
   let ruleValidatedUnstructured = 0;
   for (const spell of bindingsData.spells ?? []) {
     for (const binding of spell.mechanics ?? []) {
@@ -131,12 +145,25 @@ console.log("=== M04 riders: nothing else drives riders ===");
   const inert = riders.sw25SpellRiders("Field Protection II");
   assert.deepEqual(inert, { changes: [], choices: null, source: "none" });
   assert.deepEqual(riders.sw25SpellRiders("Not A Spell"), { changes: [], choices: null, source: "none" });
-  const legacy = new Set(LEGACY_KEYS);
   for (const spell of bindingsData.spells ?? []) {
-    if (legacy.has(spell.key)) continue;
+    if (REVIEWED_M04_KEYS.has(spell.key)) continue;
     const resolved = riders.sw25SpellRiders(spell.key);
     assert.equal(resolved.source, "none", `${spell.key}: outside the reviewed set nothing drives riders`);
   }
+}
+
+console.log("=== M04 riders: Phase 9 reviewed rows (appraisal, daemon's sense) ===");
+for (const [key, expectedChanges] of Object.entries(PHASE9_REVIEWED_RIDERS)) {
+  const spell = bindingsBySpell.get(key);
+  assert.ok(spell, `${key}: the bindings table carries the spell`);
+  const driving = (spell.mechanics ?? []).filter(m => m.id === "M04" && m.reviewState === "rule-validated");
+  assert.equal(driving.length, 1, `${key}: exactly ONE rule-validated (driving) M04 binding`);
+  assert.ok(driving[0].ruleCitation && driving[0].ruleCitation.length > 0, `${key}: rule-validated carries a citation`);
+  assert.deepEqual(driving[0].params.changes, expectedChanges, `${key}: binding changes equal the reviewed rider`);
+  const resolved = riders.sw25SpellRiders(key);
+  assert.deepEqual(resolved.changes, expectedChanges, `${key}: layer changes equal the reviewed rider`);
+  assert.equal(resolved.choices, null, `${key}: a changes entry exposes no choices`);
+  assert.equal(resolved.source, "binding", `${key}: resolved from the binding layer`);
 }
 
 console.log("=== M04 riders: registry API contract preserved (binding-first) ===");
