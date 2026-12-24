@@ -94,6 +94,7 @@ import { resolveSw25EffectTargetKey } from "../effects/targets.mjs";
 import { sw25ConditionApplicationsForSpell } from "./condition-applications.mjs";
 import { sw25SpellRestrictionFor } from "./restriction-applications.mjs";
 import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger, sw25SpellConcealment, sw25SpellActivationCheck, normalizeSw25RequiredCheck } from "./spell-riders.mjs";
+import { buildSw25RevealLines, sw25SpellReveal } from "./spell-reveal.mjs";
 import { describeSw25Concealment } from "../effects/concealment.mjs";
 import { transferHpButton } from "./spell-healing.mjs";
 import { canonicalSpellName, getSpellDurationData, getSpellResistance, spellDamageNature as spellDataNature, spellSchoolTag } from "./spell-data.mjs";
@@ -2252,6 +2253,32 @@ export async function postCastCard({ actor, spell, castingClass, cost, modality,
   if (concealmentPhrase
     && (targetResults ?? []).some(result => result?.target && !result.resisted && !result.excluded)) {
     lines.push(`<p class="sw25-spell-concealment-note">Concealment: ${escape(concealmentPhrase)}.</p>`);
+  }
+  // Phase 9 (M18): a reviewed reveal binding publishes its text-defined
+  // subject as labelled game information. The effects subject (Analyze
+  // Enchantment) resolves per AFFECTED target through the Effects-tab row
+  // machinery — a resisted or excluded target is never listed as revealed;
+  // zero findings publish the explicit line. Any other reviewed subject
+  // publishes its reviewed text once (spell-level information, no per-target
+  // claim). Non-M18 spells render no section at all.
+  const spellReveal = sw25SpellReveal(spell?.name);
+  if (spellReveal) {
+    const sectionEntries = [];
+    if (spellReveal.subject === "effects") {
+      for (const result of targetResults ?? []) {
+        if (!result?.target || result.resisted || result.excluded) continue;
+        const targetLines = buildSw25RevealLines(result.target, spellReveal);
+        if (!targetLines.length) continue;
+        sectionEntries.push(`<li class="sw25-spell-reveal-target">${escape(result.target.name)}<ul class="sw25-spell-reveal-lines">${targetLines.map(line => `<li>${escape(line)}</li>`).join("")}</ul></li>`);
+      }
+    } else {
+      for (const line of buildSw25RevealLines(null, spellReveal)) {
+        sectionEntries.push(`<li>${escape(line)}</li>`);
+      }
+    }
+    if (sectionEntries.length) {
+      lines.push(`<div class="sw25-spell-reveal-section"><p class="sw25-spell-reveal-title">Revealed:</p><ul class="sw25-spell-reveal-list">${sectionEntries.join("")}</ul></div>`);
+    }
   }
   lines.push(spellCastMetadata({ actor, spell, castingClass, cost }));
   lines.push(`<p class="sw25-spell-mp-note"><em>${escape(actor.name)} spends ${cost} MP.</em></p>`);
