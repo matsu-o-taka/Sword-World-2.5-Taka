@@ -60,6 +60,34 @@ function drivingM04Binding(binding) {
   return null;
 }
 
+/**
+ * The FIRST M17 binding of the spell that is allowed to drive riders
+ * (Phase 9, Task 11): `reviewState === "rule-validated"`, not provisional,
+ * with structured `changes` params — a transformation whose reviewed text
+ * states numeric modifiers that map onto already-implemented M04 change
+ * destinations (skill checks, combat attributes). A narrative-only M17
+ * binding (no numbers in its text) never qualifies: it stays inert, never
+ * mechanized. M17 carries no `choices` alternatives (the reviewed table has
+ * none); the destination catalog itself is pinned closed by the test suite —
+ * no M17 delta may reference a destination outside the M04 catalog.
+ * @param {object|null} binding - the spell's binding entry from the catalogue.
+ * @returns {{changes: Array<object>}|null}
+ */
+function drivingM17Binding(binding) {
+  for (const mechanic of binding?.mechanics ?? []) {
+    if (mechanic?.id !== "M17") continue;
+    if (mechanic.reviewState !== "rule-validated") continue;
+    if (mechanic.provisional === true) continue;
+    const params = mechanic.params ?? {};
+    if (Array.isArray(params.changes) && isValidChanges(params.changes)) {
+      return { changes: params.changes };
+    }
+    // rule-validated but narrative-only (no structured changes): a
+    // transformation without numbers is never mechanized.
+  }
+  return null;
+}
+
 // ── Generic reviewed-binding behavior layer (Phase 3, M01/M02) ──────────────
 //
 // The same standing rule as the M04 riders: only `rule-validated` bindings
@@ -316,7 +344,11 @@ export function sw25TransferHealingMath(transfer, amount, targetCount) {
 }
 
 /**
- * The numeric-modifier riders a spell's REVIEWED M04 binding drives.
+ * The numeric-modifier riders a spell's REVIEWED bindings drive: the M04
+ * numeric-modifier bindings first, then the M17 transformation deltas (Phase 9,
+ * Task 11) whose reviewed text states numeric modifiers over the SAME M04
+ * change destinations — the existing numeric-modifier machinery, no new
+ * engine.
  * @param {string} spellName
  * @returns {{changes: Array<{key: string, type?: string, value}>, choices: Array<Array<object>>|null, source: "binding"|"none"}}
  *   `changes` is a fresh copy (never the stored array); `choices` is null for
@@ -326,7 +358,13 @@ export function sw25TransferHealingMath(transfer, amount, targetCount) {
 export function sw25SpellRiders(spellName) {
   const binding = bindingsForSpell(spellName);
   const driving = drivingM04Binding(binding);
-  if (!driving) return { changes: [], choices: null, source: "none" };
+  if (!driving) {
+    // Phase 9 (Task 11): a driving M17 transformation delta rides the SAME
+    // riders shape (changes only — M17 carries no choices alternatives).
+    const transformation = drivingM17Binding(binding);
+    if (!transformation) return { changes: [], choices: null, source: "none" };
+    return { changes: transformation.changes.map(change => ({ ...change })), choices: null, source: "binding" };
+  }
   if (driving.choices) {
     return { changes: [], choices: driving.choices.map(alternative => alternative.map(change => ({ ...change }))), source: "binding" };
   }
@@ -334,15 +372,16 @@ export function sw25SpellRiders(spellName) {
 }
 
 /**
- * Whether the reviewed M04 binding opens the persistent-component gate:
- * structured `changes` (INCLUDING the empty duration-only reminder form) or
- * `choices`. This is the binding-layer clause of `hasCastPersistentComponent`.
+ * Whether a reviewed binding opens the persistent-component gate: structured
+ * M04 `changes`/`choices` (INCLUDING the empty duration-only reminder form) or
+ * a driving M17 transformation delta (Phase 9, Task 11). This is the
+ * binding-layer clause of `hasCastPersistentComponent`.
  * @param {string} spellName
  * @returns {boolean}
  */
 export function sw25HasSpellRiders(spellName) {
   const binding = bindingsForSpell(spellName);
-  return drivingM04Binding(binding) !== null;
+  return drivingM04Binding(binding) !== null || drivingM17Binding(binding) !== null;
 }
 
 // ── Concealment bindings (Phase 9, M16) ─────────────────────────────────────

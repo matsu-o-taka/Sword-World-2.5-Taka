@@ -142,11 +142,15 @@ console.log("=== M04 riders: nothing else drives riders ===");
 {
   // rule-validated but UNSTRUCTURED (Field Protection II) and unknown names
   // resolve to no riders; the invariant holds for the whole table.
+  // Phase 9 (Task 11): the reviewed M17 transformation exemplars drive through
+  // the M17 layer (their exact deltas are pinned in their own block below);
+  // this pin stays M04-scoped, so they are skipped here.
+  const PHASE9_M17_KEYS = new Set(["wire anchor", "explorer aid", "auto guard", "auto guard ii"]);
   const inert = riders.sw25SpellRiders("Field Protection II");
   assert.deepEqual(inert, { changes: [], choices: null, source: "none" });
   assert.deepEqual(riders.sw25SpellRiders("Not A Spell"), { changes: [], choices: null, source: "none" });
   for (const spell of bindingsData.spells ?? []) {
-    if (REVIEWED_M04_KEYS.has(spell.key)) continue;
+    if (REVIEWED_M04_KEYS.has(spell.key) || PHASE9_M17_KEYS.has(spell.key)) continue;
     const resolved = riders.sw25SpellRiders(spell.key);
     assert.equal(resolved.source, "none", `${spell.key}: outside the reviewed set nothing drives riders`);
   }
@@ -197,6 +201,94 @@ console.log("=== M04 riders: the persistent-component gate reads the binding lay
     "a timed spell with no riders and no binding keeps creating nothing");
   assert.equal(hasCastPersistentComponent(spell("Field Protection II", "3 minutes (18 r)")), false,
     "rule-validated but unstructured bindings do not open the gate");
+}
+
+// ── Phase 9 (Task 11): M17 mechanical-delta exemplars through the SAME layer ─
+
+console.log("=== M17 riders: transformation numeric deltas ride the M04 machinery ===");
+{
+  // The reviewed exemplars (Task 1 review; CR citations in the bindings):
+  // a transformation whose text states numeric modifiers maps them onto
+  // already-implemented M04 destinations and resolves through the SAME
+  // sw25SpellRiders API — no second engine. Deep-equal oracle: the review's
+  // numbers, hardcoded here (independent of the data file).
+  const ORACLE = {
+    "wire anchor": [{ key: "combat.evasion", type: "add", value: -2 }],
+    "explorer aid": [
+      { key: "skill.search-intelligence", type: "add", value: 2 },
+      { key: "skill.disable-dexterity", type: "add", value: 2 }
+    ],
+    "auto guard": [
+      { key: "combat.evasion", type: "add", value: 1 },
+      { key: "combat.defense", type: "add", value: 1 }
+    ],
+    "auto guard ii": [
+      { key: "combat.evasion", type: "add", value: 2 },
+      { key: "combat.defense", type: "add", value: 2 }
+    ]
+  };
+  for (const [key, changes] of Object.entries(ORACLE)) {
+    const resolved = riders.sw25SpellRiders(key);
+    assert.deepEqual(resolved, { changes, choices: null, source: "binding" },
+      `${key}: the reviewed M17 deltas resolve through sw25SpellRiders`);
+    // Fresh copies: mutating the result never touches the stored binding.
+    resolved.changes[0].value = 999;
+    assert.deepEqual(riders.sw25SpellRiders(key).changes, changes, `${key}: fresh copy per call`);
+    // The exemplars' M04 rows stay inert (auto prose or rule-validated but
+    // unstructured): the delta comes from the M17 row alone, never double-
+    // counted through a heuristic M04 row.
+    const m04 = bindingsBySpell.get(key).mechanics.filter(m => m.id === "M04");
+    for (const binding of m04) {
+      assert.equal(Array.isArray(binding.params?.changes) || Array.isArray(binding.params?.choices), false,
+        `${key}: the M04 rows stay unstructured (the M17 row is the only structured source)`);
+    }
+  }
+  console.log("  exemplars resolve their exact reviewed deltas; M04 rows stay inert");
+
+  // The cast-facing registry API reads the M17 deltas through the binding
+  // layer (the existing machinery — spellEffectChangesFor has no M17 clause).
+  assert.deepEqual(cast.spellEffectChangesFor("auto guard ii"), ORACLE["auto guard ii"],
+    "spellEffectChangesFor reads the M17 deltas");
+
+  // The persistent-component gate opens for a driving M17 binding (the deltas
+  // ride the cast's sw25Effect), including when the spell's M04 rows are all
+  // inert.
+  const { hasCastPersistentComponent } = cast;
+  const spellStub = name => ({ uuid: `Item.${name}`, name, system: { duration: "3 minutes (18 r)", resistance: "" } });
+  for (const key of Object.keys(ORACLE)) {
+    assert.equal(hasCastPersistentComponent(spellStub(key)), true,
+      `${key}: the M17 deltas open the persistent-component gate`);
+  }
+  console.log("  the persistent gate opens through the existing M04 clause");
+
+  // A narrative-only M17 binding (rule-validated, no structured changes —
+  // Soul Sacrifice, Jump Boots) stays INERT: a transformation whose text gives
+  // no numbers is never mechanized.
+  for (const key of ["soul sacrifice", "jump boots"]) {
+    assert.deepEqual(riders.sw25SpellRiders(key), { changes: [], choices: null, source: "none" },
+      `${key}: a narrative-only M17 binding drives nothing`);
+    assert.equal(hasCastPersistentComponent(spellStub(key)), false,
+      `${key}: no structured delta, no persistent component from M17`);
+  }
+  console.log("  narrative-only M17 bindings stay inert (never mechanized)");
+
+  // Closed-destination pin: EVERY M17 binding's structured delta (whatever its
+  // review state) maps onto the M04 destination catalog — no new destinations
+  // are introduced by the transformation layer.
+  const { isKnownSw25EffectTargetKey } = await import("../module/effects/targets.mjs");
+  let structured = 0;
+  for (const spell of bindingsData.spells ?? []) {
+    for (const binding of spell.mechanics ?? []) {
+      if (binding.id !== "M17") continue;
+      for (const change of binding.params?.changes ?? []) {
+        structured++;
+        assert.equal(isKnownSw25EffectTargetKey(change.key), true,
+          `${spell.key}: the M17 delta destination "${change.key}" is an M04 catalog destination`);
+      }
+    }
+  }
+  assert.equal(structured, 7, "exactly the 7 change entries of the 4 reviewed exemplars carry M17 deltas");
+  console.log("  closed-destination pin: all M17 deltas land in the M04 catalog");
 }
 
 console.log("spell-riders: all checks passed.");
