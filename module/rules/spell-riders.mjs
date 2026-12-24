@@ -451,3 +451,37 @@ export function sw25SpellActivationCheck(spellName) {
   if (!params) return null;
   return normalizeSw25RequiredCheck(params.requiredCheck);
 }
+
+// ── Mind/communication markers (Phase 9, Task 10, M19) ──────────────────────
+//
+// The reviewed M19 rows carry the structured marker params (`kind`,
+// `persistentMarker`, `markerAnchor`). A binding with `persistentMarker: true`
+// promotes its persistent marker through the STANDARD persistent-effect path
+// (the cast's sw25Effect — same family/castId/duration); a row without a
+// marker (Mindread — one question immediately after casting) drives nothing:
+// no effect document, no question dialog, no answer transport.
+
+/**
+ * The spell's reviewed mind marker (Phase 9, Task 10): the FIRST driving M19
+ * binding — rule-validated, not provisional, `persistentMarker === true` with
+ * a known markerAnchor. Null when the spell carries no marker.
+ * @param {string} spellName
+ * @returns {{kind: string, markerAnchor: "caster"|"target"|"area"}|null}
+ */
+export function sw25SpellMindMarker(spellName) {
+  const binding = bindingsForSpell(spellName);
+  for (const mechanic of binding?.mechanics ?? []) {
+    if (mechanic?.id !== "M19") continue;
+    if (mechanic.reviewState !== "rule-validated") continue;
+    if (mechanic.provisional === true) continue;
+    const params = mechanic.params ?? {};
+    if (params.persistentMarker !== true) continue;
+    const anchor = params.markerAnchor;
+    if (anchor !== "caster" && anchor !== "target" && anchor !== "area") continue;
+    return {
+      kind: typeof params.kind === "string" ? params.kind : "",
+      markerAnchor: anchor
+    };
+  }
+  return null;
+}

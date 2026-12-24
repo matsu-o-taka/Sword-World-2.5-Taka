@@ -93,7 +93,7 @@ import { SW25_EFFECT_SCOPES } from "../effects/effect-model.mjs";
 import { resolveSw25EffectTargetKey } from "../effects/targets.mjs";
 import { sw25ConditionApplicationsForSpell } from "./condition-applications.mjs";
 import { sw25SpellRestrictionFor } from "./restriction-applications.mjs";
-import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger, sw25SpellConcealment, sw25SpellActivationCheck, normalizeSw25RequiredCheck } from "./spell-riders.mjs";
+import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger, sw25SpellConcealment, sw25SpellActivationCheck, normalizeSw25RequiredCheck, sw25SpellMindMarker } from "./spell-riders.mjs";
 import { buildSw25RevealLines, sw25SpellReveal } from "./spell-reveal.mjs";
 import { describeSw25Concealment } from "../effects/concealment.mjs";
 import { transferHpButton } from "./spell-healing.mjs";
@@ -1686,6 +1686,13 @@ export function hasCastPersistentComponent(spell) {
   // (`system.concealment`, read by the inspector/Effects tab). Prism Effect,
   // Sneak, Invisibility, Masking and Conceal Self are the reviewed entries.
   if (sw25SpellConcealment(spell?.name)) return true;
+  // Phase 9 (M19): a reviewed mind/communication marker binding owns a
+  // persistent component too — the marker rides the cast's sw25Effect (same
+  // family/castId/duration, the standard application payload needs NO extra
+  // clause) so the active link is visible in the Effects tab/inspector.
+  // Mind Link (1 hour) is the verified exemplar; Mindread (no marker) stays
+  // code-free — no effect document, no question dialog, no answer transport.
+  if (sw25SpellMindMarker(spell?.name)) return true;
   // An explicit registry entry gates the route, including the empty-array
   // reminder form (spellEffectChangesFor alone cannot tell them apart).
   const entry = SPELL_EFFECT_CHANGES.get(canonicalSpellKey(spell?.name));

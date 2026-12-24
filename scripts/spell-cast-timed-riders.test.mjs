@@ -161,7 +161,7 @@ import {
   spellEffectChangesFor
 } from "../module/rules/spell-cast.mjs";
 import { bindingsForSpell } from "../module/rules/spell-mechanics-catalog.mjs";
-import { sw25SpellConcealment } from "../module/rules/spell-riders.mjs";
+import { sw25SpellConcealment, sw25SpellMindMarker } from "../module/rules/spell-riders.mjs";
 
 let count = 0;
 const record = label => { count += 1; console.log(`ok ${count} - ${label}`); };
@@ -973,6 +973,93 @@ record("hasCastPersistentComponent = Instant/X OR (persistent duration AND regis
   assert.equal(spellActivationCheckFor("Prism Effect"), null,
     "unregistering restores the binding-only resolution (null)");
   record("no eligible target → no roll; unregistering restores the bindings");
+}
+
+// ── Phase 9 (Task 10): M19 markers ride the existing flow ────────────────────
+
+{
+  // The binding-layer accessor: the reviewed M19 rows carry the structured
+  // marker params (kind + persistentMarker + markerAnchor); a row without a
+  // marker (Mindread) drives nothing.
+  assert.deepEqual(sw25SpellMindMarker("Mind Link"),
+    { kind: "communication", markerAnchor: "target" },
+    "Mind Link's reviewed marker (1 hour, shared senses + two-way messages)");
+  assert.equal(sw25SpellMindMarker("Mindread"), null,
+    "Mindread (one question immediately after casting) creates no marker");
+  assert.equal(sw25SpellMindMarker("Timed Plain"), null);
+  record("sw25SpellMindMarker reads the reviewed M19 bindings");
+
+  // Mind Link: the marker rides the cast's sw25Effect — exactly one, family
+  // "Mind Link", the spell's own 1-hour (manual, GM-managed) duration. No
+  // interactive step is ever awaited (no question dialog, no prompt).
+  const mindLinkSpell = SPELL("mind-link", "Mind Link", { duration: "1 Hour" });
+  assert.equal(hasCastPersistentComponent(mindLinkSpell), true,
+    "a reviewed M19 marker binding opens the persistent-component gate");
+  const linkTarget = targetOf("t-mindlink", "Mind Link Target");
+  dialogV2Calls.length = 0;
+  await createCastEffects({
+    spell: mindLinkSpell, caster,
+    targetResults: [{ target: linkTarget, resisted: false }],
+    successValue: 10, successValueSource: "check"
+  });
+  assert.equal(linkTarget.effects.length, 1, "exactly one marker effect");
+  assert.equal(linkTarget.effects[0].system.family, "Mind Link",
+    "the marker's family is the reviewed spell identity");
+  assert.equal(linkTarget.effects[0].system.durationScale, "hours",
+    "the marker's duration is the reviewed 1 hour (manual scale)");
+  assert.equal(dialogV2Calls.length, 0, "no dialog, no prompt awaited");
+  record("Mind Link creates exactly one marker through the existing flow");
+
+  // The card reports the outcome through the ordinary machinery.
+  chatCreations.length = 0;
+  await postCastCard({
+    actor: caster, spell: mindLinkSpell, castingClass: CLASS_STUB, cost: 5, modality: "minor",
+    targetResults: [{ target: linkTarget, resisted: false, summary: "Mind Link Target is affected" }]
+  });
+  let card = chatCreations.at(-1)?.content ?? "";
+  assert.ok(card.includes("Mind Link Target is affected"), "the card reports the outcome");
+  assert.equal(dialogV2Calls.length, 0, "the card renders no interactive step");
+  record("the Mind Link card reports through the ordinary machinery");
+
+  // A resisted target receives no marker (the SV machinery decides).
+  const linkResisted = targetOf("t-mindlink-resisted", "Mind Link Resisted");
+  await createCastEffects({
+    spell: mindLinkSpell, caster,
+    targetResults: [{ target: linkResisted, resisted: true }],
+    successValue: 10, successValueSource: "check"
+  });
+  assert.equal(linkResisted.effects.length, 0, "a resisted target receives no marker");
+  record("a resisted Mind Link target receives no marker");
+
+  // Mindread: instantaneous — NO effect document at all, whatever the
+  // outcome; the cast just completes and the card reports it. Code-free.
+  const mindreadSpell = SPELL("mindread", "Mindread", { duration: "Instant" });
+  assert.equal(hasCastPersistentComponent(mindreadSpell), false,
+    "an instantaneous M19 spell has no persistent component");
+  const readTarget = targetOf("t-mindread", "Mindread Target");
+  dialogV2Calls.length = 0;
+  await createCastEffects({
+    spell: mindreadSpell, caster,
+    targetResults: [{ target: readTarget, resisted: false }],
+    successValue: 10, successValueSource: "check"
+  });
+  assert.equal(readTarget.effects.length, 0, "NO effect document is created");
+  const readResisted = targetOf("t-mindread-resisted", "Mindread Resisted");
+  await createCastEffects({
+    spell: mindreadSpell, caster,
+    targetResults: [{ target: readResisted, resisted: true }],
+    successValue: 10, successValueSource: "check"
+  });
+  assert.equal(readResisted.effects.length, 0, "resisted creates nothing either");
+  chatCreations.length = 0;
+  await postCastCard({
+    actor: caster, spell: mindreadSpell, castingClass: CLASS_STUB, cost: 5, modality: "minor",
+    targetResults: [{ target: readTarget, resisted: false, summary: "Mindread Target is affected" }]
+  });
+  card = chatCreations.at(-1)?.content ?? "";
+  assert.ok(card.includes("Mindread Target is affected"), "the card reports the cast outcome");
+  assert.equal(dialogV2Calls.length, 0, "no question dialog, no answer transport, no chat Q&A");
+  record("Mindread stays code-free: no marker, no dialog, the card reports");
 }
 
 console.log(`\n${count} checks passed — timed spell riders route`);
