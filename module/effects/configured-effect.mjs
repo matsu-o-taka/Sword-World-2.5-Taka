@@ -29,6 +29,7 @@ import { applySw25Effect } from "./effect-service.mjs";
 import { requestSw25EffectOperation } from "./effect-relay.mjs";
 import { normalizeSw25RuleElements, getSw25RuleElementDefinition } from "./rule-elements.mjs";
 import { normalizeSw25ConditionValue, SW25_CONDITION_LABELS } from "./conditions.mjs";
+import { SW25_CONCEALMENT_STATES } from "./concealment.mjs";
 import {
   normalizeSw25TriggerEvent,
   normalizeSw25TriggerKind,
@@ -230,6 +231,37 @@ function configuredChanges(raw) {
 }
 
 /**
+ * Validate a configured `concealment` payload (Phase 9, Task 8): the canonical
+ * state authored by the Generic creator's closed select. The stateId must be
+ * a catalog id and the blocks must EQUAL that state's canonical entry —
+ * exact length and order (the drift anchor: no consumer ever sees a
+ * composition the closed catalog does not define). A forged or diverging
+ * payload is rejected loudly; absent/null means no concealment and keeps the
+ * historical shape. The EffectService re-validates the closed vocabulary at
+ * the write path.
+ * @param {*} raw - The candidate `concealment` payload.
+ * @returns {{ok: true, concealment: object|null}|{ok: false, code: string, error: string}}
+ */
+function configuredConcealment(raw) {
+  if (raw === undefined || raw === null) return { ok: true, concealment: null };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, code: "invalid-concealment", error: "concealment, when present, must be a { stateId, blocks } payload over the closed concealment-state catalog." };
+  }
+  const stateId = typeof raw.stateId === "string" ? raw.stateId.trim() : "";
+  const state = SW25_CONCEALMENT_STATES.find(entry => entry.id === stateId);
+  if (!state) {
+    return { ok: false, code: "invalid-concealment", error: `concealment: "${stateId}" is not a canonical concealment state (the closed catalog is the only composition).` };
+  }
+  const canonical = Array.isArray(raw.blocks)
+    && raw.blocks.length === state.blocks.length
+    && raw.blocks.every((type, index) => type === state.blocks[index]);
+  if (!canonical) {
+    return { ok: false, code: "invalid-concealment", error: `concealment: the blocks must equal the "${state.label}" catalog entry exactly (${state.blocks.join(", ")}).` };
+  }
+  return { ok: true, concealment: { stateId: state.id, blocks: [...state.blocks] } };
+}
+
+/**
  * Build a validated configured effect descriptor.
  *
  * A configured effect with an EMPTY rule list is a valid generic effect: it
@@ -327,6 +359,8 @@ export function buildSw25ConfiguredEffect(input) {
   if (!trigger.ok) return trigger;
   const changes = configuredChanges(input.changes);
   if (!changes.ok) return changes;
+  const concealment = configuredConcealment(input.concealment);
+  if (!concealment.ok) return concealment;
   return {
     ok: true,
     configured: {
@@ -353,6 +387,9 @@ export function buildSw25ConfiguredEffect(input) {
       // Phase 12 catch-up (M04): the authored numeric modifiers. Absent when
       // there are none — the no-rows payload keeps the historical shape.
       ...(changes.changes.length ? { changes: changes.changes } : {}),
+      // Phase 9 (Task 8): the authored canonical concealment state. Absent
+      // when none was selected — the historical shape.
+      ...(concealment.concealment ? { concealment: concealment.concealment } : {}),
       rules: rules.rules
     }
   };
@@ -402,6 +439,13 @@ export function configuredEffectApplication(configured) {
     // application; EffectService re-validates them at the write path.
     ...(Array.isArray(configured.changes) && configured.changes.length
       ? { changes: configured.changes }
+      : {}),
+    // Phase 9 (Task 8): the authored canonical concealment rides the SAME
+    // application in the EffectService's accepted shape (`{ blocks }` — the
+    // stateId stays descriptor provenance); the service re-validates the
+    // closed vocabulary at the write path.
+    ...(configured.concealment
+      ? { concealment: { blocks: [...configured.concealment.blocks] } }
       : {}),
     flags: {
       [FLAG_SCOPE]: {
