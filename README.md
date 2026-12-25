@@ -4,7 +4,7 @@
 
 This fork adds Sword World 2.5 rules, character-sheet improvements, combat tools and quality-of-life features to Foundry VTT.
 
-![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.27.1%2B-blue)
+![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.28.0%2B-blue)
 
 ## Features
 
@@ -35,6 +35,14 @@ https://raw.githubusercontent.com/matsu-o-taka/Sword-World-2.5-Taka/main/system.
 The system requires Foundry VTT v14 or newer.
 
 ## Recent releases
+
+### v0.28.0 — Perception, mind and form
+
+- Added concealment states (Conceal Self, Prism Effect, Sneak, Invisibility, Masking) with perception-block flags, token quick-assign and GM configurator support.
+- Added rules-stated spell activation checks from reviewed spell bindings.
+- Added detect and identify spell revelations on the cast card.
+- Added mind and communication markers (Mind Link) and code-free Mindread casting.
+- Added transformation numeric deltas (Auto Guard, Wire Anchor, Explorer Aid).
 
 ### v0.27.1 — Documentation
 
