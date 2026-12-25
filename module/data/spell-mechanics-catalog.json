@@ -321,6 +321,7 @@
     "duration"
    ],
    "paramKeys": [
+    "concealment",
     "perception types blocked"
    ],
    "ruleRefs": [
@@ -338,6 +339,7 @@
     "duration"
    ],
    "paramKeys": [
+    "changes",
     "kind"
    ],
    "ruleRefs": [
@@ -354,6 +356,7 @@
     "duration"
    ],
    "paramKeys": [
+    "reveal",
     "what is revealed"
    ],
    "ruleRefs": [
@@ -370,7 +373,9 @@
     "duration"
    ],
    "paramKeys": [
-    "kind"
+    "kind",
+    "markerAnchor",
+    "persistentMarker"
    ],
    "ruleRefs": [
     "spell texts"

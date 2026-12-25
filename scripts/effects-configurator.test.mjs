@@ -47,10 +47,12 @@ const {
   buildSw25GenericEffectConfiguration,
   resolveSw25ControlledActor,
   sw25CollectModifierRows,
+  sw25GenericConcealmentStateOptions,
   sw25GenericModifierTargetOptions,
   SW25_DAMAGE_VULNERABILITY_DEFAULTS,
   SW25_GENERIC_EFFECT_DEFAULTS
 } = await import("../module/effects/effect-configurator.mjs");
+const { SW25_CONCEALMENT_STATES } = await import("../module/effects/concealment.mjs");
 const {
   applySw25ConfiguredEffect,
   buildSw25ConfiguredEffect,
@@ -744,6 +746,106 @@ for (const [label, rows] of [
   });
   assert.equal(built.ok, true, JSON.stringify(built));
   assert.deepEqual(built.configured.changes, [{ key: "combat.defense", type: "add", value: 3 }]);
+}
+
+// ── Phase 9 (Task 8): the configurator Concealment section ──────────────────
+//
+// The Generic Effect creator authors a canonical concealment state through a
+// CLOSED select: exactly the SW25_CONCEALMENT_STATES catalog, no free-form
+// type composition (the same closed catalog as the quick-assign flow). The
+// collection resolves the blocks FROM the chosen state's catalog entry (the
+// UI is never trusted with a blocks payload), the descriptor re-validates
+// against the catalog (defense in depth — blocks diverging from any catalog
+// entry are rejected loudly, never silently dropped), and the application
+// transports the exact EffectService shape `concealment: { blocks }`.
+
+{
+  // Options: exactly the catalog states, nothing else.
+  const options = sw25GenericConcealmentStateOptions();
+  assert.deepEqual(options, SW25_CONCEALMENT_STATES.map(state => ({ id: state.id, label: state.label })),
+    "the select offers exactly the canonical catalog states");
+  assert.equal(options.length, 5, "the closed catalog is five states");
+  console.log("  concealment options: exactly the 5 canonical catalog states");
+}
+
+{
+  // Build + transport: the chosen state resolves to its catalog blocks.
+  const built = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m16-session",
+    name: "Authored Masking",
+    concealmentStateId: "masking"
+  });
+  assert.equal(built.ok, true, JSON.stringify(built));
+  assert.deepEqual(built.configured.concealment,
+    { stateId: "masking", blocks: ["fiveSenses", "magical", "mechanical"] },
+    "the descriptor carries the chosen state's catalog entry");
+  const application = configuredEffectApplication(built.configured);
+  assert.deepEqual(application.concealment, { blocks: ["fiveSenses", "magical", "mechanical"] },
+    "the application transports the exact EffectService shape");
+
+  // Round-trip: the drag payload re-normalizes with the concealment intact.
+  const read = readSw25ConfiguredEffectDragData({
+    dataTransfer: { getData: () => JSON.stringify(built.configured) }
+  });
+  assert.ok(read, "the drag payload normalizes");
+  assert.deepEqual(read.concealment, built.configured.concealment,
+    "concealment survives the descriptor round-trip");
+  console.log("  concealment build + application transport + drag round-trip OK");
+}
+
+{
+  // No selection keeps the historical shape: no `concealment` anywhere.
+  const plain = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m16-plain",
+    name: "Plain Generic"
+  });
+  assert.equal(plain.ok, true, JSON.stringify(plain));
+  assert.equal("concealment" in plain.configured, false, "no concealment field without a selection");
+  assert.equal("concealment" in configuredEffectApplication(plain.configured), false,
+    "the application carries no concealment field without a selection");
+  console.log("  no-selection shape preserved (no concealment key anywhere)");
+}
+
+for (const [label, payload] of [
+  ["blocks diverging from the catalog entry", { stateId: "masking", blocks: ["fiveSenses"] }],
+  ["unknown state id", { stateId: "not-a-state", blocks: ["fiveSenses"] }],
+  ["array shape", ["masking"]],
+  ["string shape", "masking"],
+  ["missing blocks", { stateId: "masking" }],
+  ["reordered blocks", { stateId: "masking", blocks: ["mechanical", "fiveSenses", "magical"] }]
+]) {
+  const rejected = buildSw25ConfiguredEffect({ name: "Forged Concealment", concealment: payload });
+  assert.equal(rejected.ok, false, `${label}: the descriptor must reject it`);
+  assert.equal(rejected.code, "invalid-concealment", `${label}: the rejection code`);
+}
+{
+  // The adapter feeds the same gate: an unknown select value (never offered
+  // by the UI, but forged anyway) is rejected loudly by the builder.
+  const rejected = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m16-forged",
+    name: "Forged Select",
+    concealmentStateId: "not-a-state"
+  });
+  assert.equal(rejected.ok, false, "an unknown select value is rejected loudly (no silent drop)");
+  assert.equal(rejected.code, "invalid-concealment");
+  console.log("  forged/divergent concealment payloads rejected loudly at the descriptor");
+}
+
+{
+  // UI contract: the template carries the closed select; the application
+  // reads the form field and renders the catalog options.
+  const template = await readFile(fileURLToPath(new URL("../templates/apps/effects.hbs", import.meta.url)), "utf8");
+  const application = await readFile(fileURLToPath(new URL("../module/ui/effects.mjs", import.meta.url)), "utf8");
+  assert.ok(template.includes("genericConcealmentState"), "the template carries the select");
+  assert.match(template, /genericConcealmentStateOptions/, "the template renders the catalog options");
+  assert.ok(application.includes("genericConcealmentStateOptions"), "the application supplies the options");
+  assert.match(application, /genericConcealmentState/, "the application reads the form field");
+  const adapter = await readFile(fileURLToPath(new URL("../module/effects/effect-configurator.mjs", import.meta.url)), "utf8");
+  assert.match(adapter, /SW25_CONCEALMENT_STATES/, "the collection resolves blocks from the catalog (defense in depth)");
+  console.log("  UI contract: closed select + catalog-resolved collection OK");
 }
 
 console.log("effects-configurator: all checks passed");

@@ -60,6 +60,34 @@ function drivingM04Binding(binding) {
   return null;
 }
 
+/**
+ * The FIRST M17 binding of the spell that is allowed to drive riders
+ * (Phase 9, Task 11): `reviewState === "rule-validated"`, not provisional,
+ * with structured `changes` params — a transformation whose reviewed text
+ * states numeric modifiers that map onto already-implemented M04 change
+ * destinations (skill checks, combat attributes). A narrative-only M17
+ * binding (no numbers in its text) never qualifies: it stays inert, never
+ * mechanized. M17 carries no `choices` alternatives (the reviewed table has
+ * none); the destination catalog itself is pinned closed by the test suite —
+ * no M17 delta may reference a destination outside the M04 catalog.
+ * @param {object|null} binding - the spell's binding entry from the catalogue.
+ * @returns {{changes: Array<object>}|null}
+ */
+function drivingM17Binding(binding) {
+  for (const mechanic of binding?.mechanics ?? []) {
+    if (mechanic?.id !== "M17") continue;
+    if (mechanic.reviewState !== "rule-validated") continue;
+    if (mechanic.provisional === true) continue;
+    const params = mechanic.params ?? {};
+    if (Array.isArray(params.changes) && isValidChanges(params.changes)) {
+      return { changes: params.changes };
+    }
+    // rule-validated but narrative-only (no structured changes): a
+    // transformation without numbers is never mechanized.
+  }
+  return null;
+}
+
 // ── Generic reviewed-binding behavior layer (Phase 3, M01/M02) ──────────────
 //
 // The same standing rule as the M04 riders: only `rule-validated` bindings
@@ -316,7 +344,11 @@ export function sw25TransferHealingMath(transfer, amount, targetCount) {
 }
 
 /**
- * The numeric-modifier riders a spell's REVIEWED M04 binding drives.
+ * The numeric-modifier riders a spell's REVIEWED bindings drive: the M04
+ * numeric-modifier bindings first, then the M17 transformation deltas (Phase 9,
+ * Task 11) whose reviewed text states numeric modifiers over the SAME M04
+ * change destinations — the existing numeric-modifier machinery, no new
+ * engine.
  * @param {string} spellName
  * @returns {{changes: Array<{key: string, type?: string, value}>, choices: Array<Array<object>>|null, source: "binding"|"none"}}
  *   `changes` is a fresh copy (never the stored array); `choices` is null for
@@ -326,7 +358,13 @@ export function sw25TransferHealingMath(transfer, amount, targetCount) {
 export function sw25SpellRiders(spellName) {
   const binding = bindingsForSpell(spellName);
   const driving = drivingM04Binding(binding);
-  if (!driving) return { changes: [], choices: null, source: "none" };
+  if (!driving) {
+    // Phase 9 (Task 11): a driving M17 transformation delta rides the SAME
+    // riders shape (changes only — M17 carries no choices alternatives).
+    const transformation = drivingM17Binding(binding);
+    if (!transformation) return { changes: [], choices: null, source: "none" };
+    return { changes: transformation.changes.map(change => ({ ...change })), choices: null, source: "binding" };
+  }
   if (driving.choices) {
     return { changes: [], choices: driving.choices.map(alternative => alternative.map(change => ({ ...change }))), source: "binding" };
   }
@@ -334,13 +372,155 @@ export function sw25SpellRiders(spellName) {
 }
 
 /**
- * Whether the reviewed M04 binding opens the persistent-component gate:
- * structured `changes` (INCLUDING the empty duration-only reminder form) or
- * `choices`. This is the binding-layer clause of `hasCastPersistentComponent`.
+ * Whether a reviewed binding opens the persistent-component gate: structured
+ * M04 `changes`/`choices` (INCLUDING the empty duration-only reminder form) or
+ * a driving M17 transformation delta (Phase 9, Task 11). This is the
+ * binding-layer clause of `hasCastPersistentComponent`.
  * @param {string} spellName
  * @returns {boolean}
  */
 export function sw25HasSpellRiders(spellName) {
   const binding = bindingsForSpell(spellName);
-  return drivingM04Binding(binding) !== null;
+  return drivingM04Binding(binding) !== null || drivingM17Binding(binding) !== null;
+}
+
+// ── Concealment bindings (Phase 9, M16) ─────────────────────────────────────
+//
+// The same standing rule as the M04/M02/M14 layers: only `rule-validated`
+// bindings with STRUCTURED concealment params drive behavior; heuristic prose
+// rows (always `auto`) and unstructured rows stay inert. The structured shape
+// is `{ concealment: { blocks, stateId } }` and it MUST match the canonical
+// state of the same id in module/effects/concealment.mjs (the drift anchor:
+// no consumer ever sees a composition the closed catalog does not define).
+
+import { SW25_CONCEALMENT_STATES, normalizeSw25ConcealmentValue } from "../effects/concealment.mjs";
+
+/**
+ * The FIRST M16 binding of the spell that is allowed to drive concealment:
+ * `reviewState === "rule-validated"`, not provisional, with a well-shaped
+ * `{ stateId, blocks }` payload whose blocks equal the canonical catalog
+ * state's blocks.
+ * @param {string} spellName
+ * @returns {{stateId: string, blocks: string[]}|null} A FRESH copy, or null.
+ */
+function drivingM16Binding(spellName) {
+  const params = drivingM16BindingParams(spellName);
+  if (!params) return null;
+  const state = SW25_CONCEALMENT_STATES.find(entry => entry.id === params.concealment.stateId);
+  return { stateId: state.id, blocks: [...state.blocks] };
+}
+
+/**
+ * The params object of the FIRST driving M16 binding (same gates as
+ * `drivingM16Binding`: rule-validated, not provisional, canonical concealment
+ * payload over the closed catalog). Null when no binding drives.
+ * @param {string} spellName
+ * @returns {object|null}
+ */
+function drivingM16BindingParams(spellName) {
+  const binding = bindingsForSpell(spellName);
+  for (const mechanic of binding?.mechanics ?? []) {
+    if (mechanic?.id !== "M16") continue;
+    if (mechanic.reviewState !== "rule-validated") continue;
+    if (mechanic.provisional === true) continue;
+    const params = mechanic.params ?? {};
+    const concealment = params.concealment;
+    if (!concealment || typeof concealment !== "object" || Array.isArray(concealment)) continue;
+    const normalized = normalizeSw25ConcealmentValue(concealment);
+    if (!normalized || normalized.invalid === true || (normalized.unknown?.length > 0)) continue;
+    const state = SW25_CONCEALMENT_STATES.find(entry => entry.id === concealment.stateId);
+    if (!state) continue;
+    const canonical = normalized.blocks.length === state.blocks.length
+      && normalized.blocks.every((type, index) => type === state.blocks[index]);
+    if (!canonical) continue;
+    return params;
+  }
+  return null;
+}
+
+/**
+ * The spell's reviewed concealment payload (Phase 9, M16): the blocked
+ * perception types the cast's persistent effect carries on
+ * `system.concealment`. Only rule-validated bindings whose payload equals the
+ * canonical catalog state drive; null when the spell drives none.
+ * @param {string} spellName
+ * @returns {{stateId: string, blocks: string[]}|null}
+ */
+export function sw25SpellConcealment(spellName) {
+  return drivingM16Binding(spellName);
+}
+
+// ── Skill-check activation (Phase 9, Task 7) ────────────────────────────────
+//
+// A binding whose TEXT demands a skill check to activate the spell carries
+// `requiredCheck: { skill, difficulty }` on the SAME driving M16 binding.
+// The Phase 9 directives bound the machinery: a check is never invented (no
+// binding states one today — Task 1 review), and a success threshold is never
+// fabricated — a spec without a rules-given numeric `difficulty` is inert.
+// The automatic success/failure detection (natural double 6 / double 1,
+// CR I pp. 116-118) rides on top in the cast flow.
+
+import { SKILL_DEFINITION_MAP } from "./skill-definitions.mjs";
+
+/**
+ * Validate and normalize a `requiredCheck` spec. The skill must be a real
+ * key of the central skill catalog (module/rules/skill-definitions.mjs) and
+ * the difficulty a finite number — the threshold the rules text states.
+ * @param {unknown} value
+ * @returns {{skill: string, difficulty: number}|null} A FRESH spec, or null.
+ */
+export function normalizeSw25RequiredCheck(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const skill = typeof value.skill === "string" ? value.skill.trim() : "";
+  if (skill === "" || !SKILL_DEFINITION_MAP.has(skill)) return null;
+  const difficulty = Number(value.difficulty);
+  if (!Number.isFinite(difficulty)) return null;
+  return { skill, difficulty };
+}
+
+/**
+ * The spell's rules-stated activation check (Phase 9, Task 7), read from the
+ * driving M16 binding's `requiredCheck` params. Null when the binding states
+ * none (the ordinary case — no check is ever fabricated).
+ * @param {string} spellName
+ * @returns {{skill: string, difficulty: number}|null}
+ */
+export function sw25SpellActivationCheck(spellName) {
+  const params = drivingM16BindingParams(spellName);
+  if (!params) return null;
+  return normalizeSw25RequiredCheck(params.requiredCheck);
+}
+
+// ── Mind/communication markers (Phase 9, Task 10, M19) ──────────────────────
+//
+// The reviewed M19 rows carry the structured marker params (`kind`,
+// `persistentMarker`, `markerAnchor`). A binding with `persistentMarker: true`
+// promotes its persistent marker through the STANDARD persistent-effect path
+// (the cast's sw25Effect — same family/castId/duration); a row without a
+// marker (Mindread — one question immediately after casting) drives nothing:
+// no effect document, no question dialog, no answer transport.
+
+/**
+ * The spell's reviewed mind marker (Phase 9, Task 10): the FIRST driving M19
+ * binding — rule-validated, not provisional, `persistentMarker === true` with
+ * a known markerAnchor. Null when the spell carries no marker.
+ * @param {string} spellName
+ * @returns {{kind: string, markerAnchor: "caster"|"target"|"area"}|null}
+ */
+export function sw25SpellMindMarker(spellName) {
+  const binding = bindingsForSpell(spellName);
+  for (const mechanic of binding?.mechanics ?? []) {
+    if (mechanic?.id !== "M19") continue;
+    if (mechanic.reviewState !== "rule-validated") continue;
+    if (mechanic.provisional === true) continue;
+    const params = mechanic.params ?? {};
+    if (params.persistentMarker !== true) continue;
+    const anchor = params.markerAnchor;
+    if (anchor !== "caster" && anchor !== "target" && anchor !== "area") continue;
+    return {
+      kind: typeof params.kind === "string" ? params.kind : "",
+      markerAnchor: anchor
+    };
+  }
+  return null;
 }

@@ -93,10 +93,13 @@ import { SW25_EFFECT_SCOPES } from "../effects/effect-model.mjs";
 import { resolveSw25EffectTargetKey } from "../effects/targets.mjs";
 import { sw25ConditionApplicationsForSpell } from "./condition-applications.mjs";
 import { sw25SpellRestrictionFor } from "./restriction-applications.mjs";
-import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger } from "./spell-riders.mjs";
+import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger, sw25SpellConcealment, sw25SpellActivationCheck, normalizeSw25RequiredCheck, sw25SpellMindMarker } from "./spell-riders.mjs";
+import { buildSw25RevealLines, sw25SpellReveal } from "./spell-reveal.mjs";
+import { describeSw25Concealment } from "../effects/concealment.mjs";
 import { transferHpButton } from "./spell-healing.mjs";
 import { canonicalSpellName, getSpellDurationData, getSpellResistance, spellDamageNature as spellDataNature, spellSchoolTag } from "./spell-data.mjs";
-import { SKILL_DEFINITIONS } from "./skill-definitions.mjs";
+import { SKILL_DEFINITIONS, SKILL_DEFINITION_MAP } from "./skill-definitions.mjs";
+import { resolveSkillClass } from "./skill-resolution.mjs";
 import {
   automaticFailureButton,
   criticalFailureHTML,
@@ -507,8 +510,19 @@ async function defaultAskOptional(target, spell) {
 const DEFAULT_DIALOGS = {
   askOptional: defaultAskOptional,
   selectSingleTarget: defaultSelectSingleTarget,
-  selectEffectChoice: defaultSelectEffectChoice
+  selectEffectChoice: defaultSelectEffectChoice,
+  // Task 7: the rules-stated activation check rolls through the same seam as
+  // every other cast-time interaction — the sheet roll pattern (2d6 + the
+  // composed skill modifier); tests stub it for deterministic outcomes.
+  rollActivationCheck: defaultRollActivationCheck
 };
+
+// The plain skill roll: the modifier is composed ONCE by
+// rollSw25SpellSkillCheck (ability bonus + class level + the effect ledger)
+// and handed here; the dice are plain 2d6 exactly like every sheet roll.
+async function defaultRollActivationCheck({ modifier }) {
+  return new Roll(`2d6 + ${modifier}`).evaluate();
+}
 
 // Target labels that name exactly ONE creature/object (spell-data.mjs
 // parseSpellTarget). A selection of several tokens is never silently widened
@@ -1170,6 +1184,9 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
   // Phase 5 (M06/M07): the spell's curated restriction payload, read ONCE per
   // application (null when the spell drives no restriction).
   const spellRestriction = sw25SpellRestrictionFor(spell?.name);
+  // Phase 9 (M16): the spell's reviewed concealment payload, read ONCE per
+  // application (null when the spell drives no concealment).
+  const spellConcealment = sw25SpellConcealment(spell?.name);
   const identity = getInstantXSpellIdentity(spell);
   if (!identity.family) {
     console.warn(`sw25-taka: the persistent component of "${spell.name}" was NOT created: the spell has no usable identity name (DEC-1).`);
@@ -1294,6 +1311,12 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
     // vocabulary at the write, and the enforcement hooks (Tasks 4-6) read
     // the stored payload through the query service.
     restriction: spellRestriction,
+    // Phase 9 (M16): the spell's reviewed concealment flags ride the SAME
+    // persistent effect — same castId, same duration — so Dispel/Wordbreak
+    // remove the concealment together with the spell. The payload is the
+    // binding's canonical `{ blocks }` echo over the closed vocabulary; the
+    // EffectService re-validates it at the write.
+    ...(spellConcealment ? { concealment: { blocks: [...spellConcealment.blocks] } } : {}),
     // EffectService boundary (DEC-R): the ONLY resistance information the
     // effect engine ever receives. The cast flow has already resolved every
     // resistance; a resisted target never gets here. The service accepts the
@@ -1512,6 +1535,120 @@ export function spellEffectChoicesFor(spellName) {
   return null;
 }
 
+// ── Rules-stated activation checks (Phase 9, Task 7) ────────────────────────
+//
+// A spell whose text demands a skill check to activate carries the check on
+// its binding (`requiredCheck`, validated by normalizeSw25RequiredCheck — a
+// real skill key + the rules-given difficulty; a threshold is never
+// invented). The runtime registration is the compatibility override path,
+// exactly like the M04 changes registry: an explicit registration wins over
+// the binding, and no spell rolls a check without one.
+
+const SW25_ACTIVATION_CHECKS = new Map();
+
+/**
+ * Register a rules-stated activation check for a spell (canonical key, like
+ * every spell registry). The spec is validated at registration — a malformed
+ * entry is a code error, never a silent skip.
+ * @param {string} spellName
+ * @param {{skill: string, difficulty: number}} check
+ * @returns {() => void} Unregister callback.
+ */
+export function registerSw25SpellActivationCheck(spellName, check) {
+  const spec = normalizeSw25RequiredCheck(check);
+  if (!spec) {
+    throw new TypeError("An activation check needs a real skill key and the rules-stated numeric difficulty ({ skill, difficulty }).");
+  }
+  const key = canonicalSpellKey(spellName);
+  if (!key) throw new TypeError("A spell name is required.");
+  const previous = SW25_ACTIVATION_CHECKS.get(key);
+  SW25_ACTIVATION_CHECKS.set(key, spec);
+  return () => {
+    if (SW25_ACTIVATION_CHECKS.get(key) !== spec) return;
+    if (previous) SW25_ACTIVATION_CHECKS.set(key, previous);
+    else SW25_ACTIVATION_CHECKS.delete(key);
+  };
+}
+
+/**
+ * The spell's rules-stated activation check (fresh copy per call): an
+ * explicit runtime registration overrides the binding, and null means the
+ * spell demands no check (never a fabricated one).
+ * @param {string} spellName
+ * @returns {{skill: string, difficulty: number}|null}
+ */
+export function spellActivationCheckFor(spellName) {
+  const entry = SW25_ACTIVATION_CHECKS.get(canonicalSpellKey(spellName));
+  if (entry) return { ...entry };
+  return sw25SpellActivationCheck(spellName);
+}
+
+/**
+ * Roll one rules-stated skill check with the sheet's composition (the
+ * actor-sheet skill-line pattern): ability bonus + resolved class level +
+ * the skill.all / skill.<key> effect ledger, rolled as 2d6 + modifier. The
+ * automatic detection is the shared one — natural double 1 fails whatever
+ * the total, natural double 6 succeeds whatever the difficulty
+ * (isCriticalFailure / isNaturalDouble, CR I pp. 116-118).
+ * @param {Actor} actor - The rolling actor (the caster).
+ * @param {{skill: string, difficulty: number}} check - The stated check.
+ * @param {Function} [rollOverride] - Async ({ actor, check, modifier }) =>
+ *   Roll-like seam (DEFAULT_DIALOGS.rollActivationCheck by default).
+ * @returns {Promise<{skillName: string, difficulty: number, modifier: number,
+ *   natural: number, total: number, automaticFailure: boolean,
+ *   automaticSuccess: boolean, success: boolean}>}
+ */
+async function rollSw25SpellSkillCheck(actor, check, rollOverride) {
+  const def = SKILL_DEFINITION_MAP.get(check.skill);
+  const skillName = def ? (def.displayName ?? def.name) : check.skill;
+  let modifier = 0;
+  if (def) {
+    // The sheet's skill-line composition: the class-based part resolves
+    // through the central class assignment (no class selected → zero; the
+    // ability modifier alone is never added).
+    const resolved = resolveSkillClass({
+      classes: [...(actor?.items ?? [])].filter(item => item?.type === "class"),
+      def,
+      savedValue: actor?.system?.skillClasses?.[def.key],
+      workSkills: Array.isArray(actor?.system?.workSkills) ? actor.system.workSkills : [],
+      adventurerLevel: Number(actor?.system?.attributes?.adventurerLevel ?? 0)
+    });
+    const classLevel = resolved?.classId ? Number(resolved.level ?? 0) : 0;
+    modifier = abilityBonus(actor?.system, def.ability) + classLevel
+      + enabledModifiersTotal(effectModifierParts(actor, ["skill.all", `skill.${check.skill}`]));
+  }
+  const roll = rollOverride
+    ? await rollOverride({ actor, check, modifier })
+    : await defaultRollActivationCheck({ actor, check, modifier });
+  const natural = naturalDiceTotal(roll);
+  const automaticFailure = isCriticalFailure(roll);
+  const automaticSuccess = !automaticFailure && isNaturalDouble(roll, 6);
+  const total = Number(roll?.total ?? 0);
+  return {
+    skillName,
+    difficulty: check.difficulty,
+    modifier,
+    natural,
+    total,
+    automaticFailure,
+    automaticSuccess,
+    success: !automaticFailure && (automaticSuccess || total >= check.difficulty)
+  };
+}
+
+/** The card's game-information line for one resolved activation check. */
+function sw25ActivationCheckLine(outcome) {
+  const comparison = `${outcome.total} vs ${outcome.difficulty}`;
+  if (outcome.success) {
+    return outcome.automaticSuccess
+      ? `${outcome.skillName} check: automatic success (${comparison}).`
+      : `${outcome.skillName} check: success (${comparison}).`;
+  }
+  return outcome.automaticFailure
+    ? `${outcome.skillName} check: automatic failure (${comparison}) — the effect was not applied.`
+    : `${outcome.skillName} check: failure (${comparison}) — the effect was not applied.`;
+}
+
 /**
  * Whether a cast of this spell creates a persistent component at all.
  * Instant/X spells always do; a timed spell WITHOUT an Instant/ part does
@@ -1544,6 +1681,18 @@ export function hasCastPersistentComponent(spell) {
   // enforcement hooks of Tasks 4-6 read it from there). Bind Operation (CR II
   // p. 137) and Distraction (CR II p. 178) are the verified entries.
   if (sw25SpellRestrictionFor(spell?.name)) return true;
+  // Phase 9 (M16): a reviewed concealment binding owns a persistent component
+  // too — the blocked-perception flags ride the cast's sw25Effect
+  // (`system.concealment`, read by the inspector/Effects tab). Prism Effect,
+  // Sneak, Invisibility, Masking and Conceal Self are the reviewed entries.
+  if (sw25SpellConcealment(spell?.name)) return true;
+  // Phase 9 (M19): a reviewed mind/communication marker binding owns a
+  // persistent component too — the marker rides the cast's sw25Effect (same
+  // family/castId/duration, the standard application payload needs NO extra
+  // clause) so the active link is visible in the Effects tab/inspector.
+  // Mind Link (1 hour) is the verified exemplar; Mindread (no marker) stays
+  // code-free — no effect document, no question dialog, no answer transport.
+  if (sw25SpellMindMarker(spell?.name)) return true;
   // An explicit registry entry gates the route, including the empty-array
   // reminder form (spellEffectChangesFor alone cannot tell them apart).
   const entry = SPELL_EFFECT_CHANGES.get(canonicalSpellKey(spell?.name));
@@ -1714,6 +1863,30 @@ export async function createCastEffects({ spell, caster, targetResults, successV
   // only — the spell's base duration and every other target of the cast are
   // untouched. The damage component of the damage-dealing temporary spells is
   // NOT clamped: the rule limits only the duration.
+  // Phase 9 (Task 7): a rules-stated activation check resolves ONCE per cast,
+  // here where the application is built. Success applies the effect to every
+  // eligible target; failure applies none, and the outcome rides each
+  // eligible target's summary for the card. Nothing rolls without a stated
+  // check, and an all-resisted/excluded cast never consults it.
+  const activationCheck = spellActivationCheckFor(spell?.name);
+  if (activationCheck && eligible.length > 0) {
+    const rollActivationCheck = dialogs.rollActivationCheck || DEFAULT_DIALOGS.rollActivationCheck;
+    const outcome = await rollSw25SpellSkillCheck(caster, activationCheck, rollActivationCheck);
+    const outcomeLine = {
+      skillName: outcome.skillName,
+      difficulty: outcome.difficulty,
+      natural: outcome.natural,
+      total: outcome.total,
+      automaticFailure: outcome.automaticFailure,
+      automaticSuccess: outcome.automaticSuccess,
+      success: outcome.success
+    };
+    for (const result of eligible) result.activationCheck = { ...outcomeLine };
+    if (!outcome.success) {
+      console.warn(`sw25-taka: "${spell.name}" demanded a ${outcome.skillName} check and it failed (${outcome.total} vs ${outcome.difficulty}): the persistent component is not created for this cast.`);
+      return isInstantXSpell(spell) ? immediateComponents : undefined;
+    }
+  }
   for (const result of eligible) {
     await applyInstantXPersistentEffect(result.target, {
       spellUuid: spell.uuid,
@@ -2068,8 +2241,51 @@ export async function postCastCard({ actor, spell, castingClass, cost, modality,
       const statusClass = result.statusClass ?? (result.resisted
         ? result.halfDamage ? "sw25-resistance-partial" : "sw25-resistance-resisted"
         : "sw25-resistance-affected");
-      return `<li class="sw25-resistance-line ${statusClass}">${result.summary}</li>`;
+      // Phase 9 (Task 7): a rules-stated activation check reports its outcome
+      // in the affected target's summary — labelled game information, with
+      // the not-applied consequence stated on a failure.
+      const activationNote = result.activationCheck
+        ? ` <span class="sw25-spell-activation-check">${escape(sw25ActivationCheckLine(result.activationCheck))}</span>`
+        : "";
+      return `<li class="sw25-resistance-line ${statusClass}">${result.summary}${activationNote}</li>`;
     }).join("")}</ul>`);
+  }
+  // Phase 9 (M16): the cast card announces the spell's concealment
+  // requirements as game information — exactly when the cast CREATED an effect
+  // carrying the flags (at least one affected, non-excluded, non-resisted
+  // target). Concealment never gates targeting: this line informs, it does not
+  // block.
+  const castConcealment = sw25SpellConcealment(spell?.name);
+  const concealmentPhrase = describeSw25Concealment(castConcealment?.blocks);
+  if (concealmentPhrase
+    && (targetResults ?? []).some(result => result?.target && !result.resisted && !result.excluded)) {
+    lines.push(`<p class="sw25-spell-concealment-note">Concealment: ${escape(concealmentPhrase)}.</p>`);
+  }
+  // Phase 9 (M18): a reviewed reveal binding publishes its text-defined
+  // subject as labelled game information. The effects subject (Analyze
+  // Enchantment) resolves per AFFECTED target through the Effects-tab row
+  // machinery — a resisted or excluded target is never listed as revealed;
+  // zero findings publish the explicit line. Any other reviewed subject
+  // publishes its reviewed text once (spell-level information, no per-target
+  // claim). Non-M18 spells render no section at all.
+  const spellReveal = sw25SpellReveal(spell?.name);
+  if (spellReveal) {
+    const sectionEntries = [];
+    if (spellReveal.subject === "effects") {
+      for (const result of targetResults ?? []) {
+        if (!result?.target || result.resisted || result.excluded) continue;
+        const targetLines = buildSw25RevealLines(result.target, spellReveal);
+        if (!targetLines.length) continue;
+        sectionEntries.push(`<li class="sw25-spell-reveal-target">${escape(result.target.name)}<ul class="sw25-spell-reveal-lines">${targetLines.map(line => `<li>${escape(line)}</li>`).join("")}</ul></li>`);
+      }
+    } else {
+      for (const line of buildSw25RevealLines(null, spellReveal)) {
+        sectionEntries.push(`<li>${escape(line)}</li>`);
+      }
+    }
+    if (sectionEntries.length) {
+      lines.push(`<div class="sw25-spell-reveal-section"><p class="sw25-spell-reveal-title">Revealed:</p><ul class="sw25-spell-reveal-list">${sectionEntries.join("")}</ul></div>`);
+    }
   }
   lines.push(spellCastMetadata({ actor, spell, castingClass, cost }));
   lines.push(`<p class="sw25-spell-mp-note"><em>${escape(actor.name)} spends ${cost} MP.</em></p>`);

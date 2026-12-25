@@ -21,6 +21,7 @@ import { SW25_TRIGGER_EVENTS, SW25_TRIGGER_KINDS, sw25TriggerEventKindAllowed } 
 import { sw25ActorFromToken } from "../rules/actor-identity.mjs";
 import { EFFECT_TARGETS } from "./targets.mjs";
 import { SKILL_DEFINITIONS } from "../rules/skill-definitions.mjs";
+import { SW25_CONCEALMENT_STATES } from "./concealment.mjs";
 
 /** Initial Damage Vulnerability form values (session-only, not a setting). */
 export const SW25_DAMAGE_VULNERABILITY_DEFAULTS = Object.freeze({
@@ -60,7 +61,10 @@ export const SW25_GENERIC_EFFECT_DEFAULTS = Object.freeze({
   triggerDamageTypes: "",
   triggerSourceTypes: "",
   triggerUses: "",
-  triggerSkipIfNoActions: false
+  triggerSkipIfNoActions: false,
+  // Phase 9 (Task 8): the optional canonical concealment state (closed
+  // catalog select; blank = no concealment).
+  concealmentStateId: ""
 });
 
 /** Magical-classification choices (maps to the boolean `isMagical` field). */
@@ -177,6 +181,16 @@ export function sw25GenericModifierTargetOptions() {
 }
 
 /**
+ * The Concealment select options (Phase 9, Task 8): EXACTLY the canonical
+ * catalog states — no free-form type composition, the same closed catalog
+ * the quick-assign flow offers.
+ * @returns {Array<{id: string, label: string}>}
+ */
+export function sw25GenericConcealmentStateOptions() {
+  return SW25_CONCEALMENT_STATES.map(state => ({ id: state.id, label: state.label }));
+}
+
+/**
  * Adapt the raw Generic trigger form values (Phase 4, M14/M15) to the
  * candidate payload the configured-effect builder validates. FormData
  * supplies strings: only integer text converts to a number, comma-separated
@@ -260,6 +274,29 @@ function genericModifierRowsInput(values) {
 }
 
 /**
+ * Adapt the raw Concealment select value (Phase 9, Task 8) to the candidate
+ * payload the configured-effect builder validates. The select offers only
+ * catalog ids, and the collected payload resolves its blocks FROM the chosen
+ * state's catalog entry — the form never supplies a blocks payload (the
+ * closed vocabulary is enforced again at collection, defense in depth; the
+ * descriptor is the last gate before the service's write validation). Blank
+ * means "no concealment" (undefined — the historical shape). An unknown id
+ * (never offered, forged anyway) cannot resolve: it passes through as the
+ * raw stateId so validation rejects it loudly, never a silent drop.
+ * @param {object} values - Raw Generic Effect configurator values.
+ * @returns {object|undefined} Candidate `concealment` payload.
+ */
+function genericConcealmentInput(values) {
+  const raw = values.concealmentStateId;
+  const stateId = typeof raw === "string" ? raw.trim() : raw;
+  if (stateId === undefined || stateId === null || stateId === "") return undefined;
+  const state = SW25_CONCEALMENT_STATES.find(entry => entry.id === stateId);
+  return state
+    ? { stateId: state.id, blocks: [...state.blocks] }
+    : { stateId };
+}
+
+/**
  * Adapt raw Generic Effect configurator values to a validated configured
  * effect with NO mechanical rules.
  *
@@ -324,6 +361,9 @@ export function buildSw25GenericEffectConfiguration(input) {
     condition,
     // Phase 4 (M14/M15): the optional trigger response; null when unused.
     trigger: genericTriggerInput(values),
+    // Phase 9 (Task 8): the optional canonical concealment state; undefined
+    // (absent) when the select is blank — the historical shape.
+    concealment: genericConcealmentInput(values),
     // Phase 12 catch-up (M04): the authored numeric modifiers; undefined
     // (absent) when the form has no rows.
     changes: genericModifierRowsInput(values),

@@ -147,6 +147,16 @@
             <p class="hint">Signed integer modifiers carried on the effect's <code>system.changes</code> (e.g. Defense +2, Accuracy −1, All Skill Checks +1). Reserved destinations are never offered.</p>
           </div>
 
+          <div class="form-group sw25-effects-wide" data-sw25-concealment-block>
+            <label for="sw25-generic-concealment">Concealment <span>(optional)</span></label>
+            <select id="sw25-generic-concealment" name="genericConcealmentState">
+              {{#each genericConcealmentStateOptions as |option|}}
+              <option value="{{option.id}}" {{#if option.selected}}selected{{/if}}>{{option.label}}</option>
+              {{/each}}
+            </select>
+            <p class="hint">The blocked-perception flags carried on the effect's <code>system.concealment</code> (Phase 9 M16): exactly the canonical states the reviewed spells define — Conceal Self, Prism Effect, Sneak, Invisibility, Masking. No free-form composition is offered; the state's blocked perception types are read from the closed catalog at collection.</p>
+          </div>
+
           <div class="form-group sw25-effects-wide">
             <p class="hint">Persistent (X) effects only. Rounds use the existing round-end expiration workflow; all other scales are GM-managed and have no numeric countdown. Instant and Instant/X immediate resolution is action-specific and is not offered here.</p>
           </div>

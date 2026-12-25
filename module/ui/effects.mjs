@@ -17,6 +17,7 @@ import {
   buildSw25GenericEffectConfiguration,
   resolveSw25ControlledActor,
   sw25CollectModifierRows,
+  sw25GenericConcealmentStateOptions,
   sw25GenericModifierTargetOptions,
   sw25GenericTriggerKindOptionsFor,
   SW25_DAMAGE_VULNERABILITY_DEFAULTS,
@@ -144,7 +145,15 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       })),
       // Phase 12 catch-up (M04): the grouped arithmetic destinations for the
       // numeric-modifier rows.
-      modifierTargetOptions: sw25GenericModifierTargetOptions()
+      modifierTargetOptions: sw25GenericModifierTargetOptions(),
+      // Phase 9 (Task 8): the closed canonical concealment-state select.
+      genericConcealmentStateOptions: [
+        { id: "", label: "None" },
+        ...sw25GenericConcealmentStateOptions()
+      ].map(option => ({
+        ...option,
+        selected: this._genericState.concealmentStateId === option.id
+      }))
     };
   }
 
@@ -263,6 +272,10 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       triggerSourceTypes: String(data.get("genericTriggerSourceTypes") ?? ""),
       triggerUses: String(data.get("genericTriggerUses") ?? ""),
       triggerSkipIfNoActions: data.get("genericTriggerSkipIfNoActions") !== null,
+      // Phase 9 (Task 8): the closed concealment-state select (blank = none;
+      // the blocks are resolved from the catalog at collection, never trusted
+      // from the form).
+      concealmentStateId: String(data.get("genericConcealmentState") ?? ""),
       // Phase 12 catch-up (M04): the uncontrolled rows are read from the form
       // (parallel getAll arrays) and collected through the shared helper.
       modifierRows: sw25CollectModifierRows(

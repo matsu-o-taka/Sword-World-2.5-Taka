@@ -516,6 +516,22 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
         required: false, nullable: true, blank: false, initial: null
       }),
 
+      // ── Blocked perception types (Phase 9, M16 concealment) ──────────────
+      // Additive optional nullable object { blocks: string[] } carrying the
+      // closed blocked-perception vocabulary (fiveSenses | magical |
+      // mechanical — module/effects/concealment.mjs owns the vocabulary,
+      // normalizer and canonical states). The schema only guarantees "array of
+      // non-blank strings"; semantic validation belongs to the normalizer at
+      // the repair layer and to EffectService on the write path. Null = no
+      // concealment (same as absent). Additive optional field, schema stays v1
+      // (DEC-41): effects written before the field existed load with null and
+      // are unaffected.
+      concealment: new fields.SchemaField({
+        blocks: new fields.ArrayField(new fields.StringField({
+          required: false, nullable: false, blank: false
+        }), { required: false, nullable: false, initial: [] })
+      }, { required: false, nullable: true, initial: null }),
+
       // ── Presentation visibility (gmOnly) ─────────────────────────────────
       // Presentation-layer visibility flag for the system's own effect
       // interfaces (the Effects tab, the inspector): when true, the effect is

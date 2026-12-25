@@ -191,6 +191,60 @@ assert.deepEqual([...REVIEW_STATES], ["auto", "reviewed", "rule-validated"]);
   console.log("  Phase 8 exemplars: Cure Poison + Calm M13 bindings are rule-validated with structured params");
 }
 
+// ▶ 4c. Phase 9 invariants (M16–M19 review pass, plan 2026-12-22) ▶▶▶▶▶▶▶▶▶▶▶
+// The Phase 9 review (docs/superpowers/plans/2026-12-22-phase9-perception-mind-form.md,
+// Task 1) requires, per binding, a FULL-TEXT verdict — never keyword matching:
+//   (a) every M16 binding carries structured concealment params
+//       (concealment.blocks ⊆ the closed three-type vocabulary — sight is part
+//       of the five senses, never a fourth type);
+//   (b) an M16 binding that defines a canonical state (stateId) cites its page;
+//   (c) every M16–M19 binding is either promoted (reviewed/rule-validated with
+//       a rule citation) or carries an explicit correction note stating what
+//       the spell's text actually says — no silent auto remains;
+//   (d) a rule-validated M17 binding declares its numbers (structured
+//       changes/choices, same shape the riders layer consumes) or a
+//       narrative-only note — transformation prose is never mechanized.
+{
+  const CONCEALMENT_TYPES = ["fiveSenses", "magical", "mechanical"];
+  const familyRows = mechId => bindings.flatMap(s => s.mechanics.filter(m => m.id === mechId).map(m => ({ spell: s.key, m })));
+  const rows = Object.fromEntries(["M16", "M17", "M18", "M19"].map(id => [id, familyRows(id)]));
+  const hasNote = m => typeof m.note === "string" && m.note.trim().length > 0;
+
+  for (const { spell, m } of rows.M16) {
+    // Review ruling (Phase 9 task 1): an M16 association the full text does
+    // not support is corrected with "M16 association not supported: ..." and
+    // is never mechanized (e.g. Chaff Grenade, Hidden Stranger, See-Through).
+    const corrected = typeof m.note === "string" && m.note.startsWith("M16 association not supported:");
+    if (corrected) {
+      assert.notEqual(m.reviewState, "rule-validated", `${spell}/M16: corrected association must not be rule-validated`);
+      continue;
+    }
+    const blocks = m.params?.concealment?.blocks;
+    assert.ok(Array.isArray(blocks) && blocks.length > 0, `${spell}/M16: concealment.blocks is a non-empty array`);
+    assert.ok(blocks.every(b => CONCEALMENT_TYPES.includes(b)), `${spell}/M16: blocks stay in the closed vocabulary (sight maps to fiveSenses)`);
+    assert.equal(new Set(blocks).size, blocks.length, `${spell}/M16: blocks carry no duplicates`);
+  }
+  for (const { spell, m } of rows.M16) {
+    if (m.params?.concealment?.stateId) {
+      assert.ok(m.ruleCitation && m.ruleCitation.length > 0, `${spell}/M16: stateId "${m.params.concealment.stateId}" requires a page citation`);
+    }
+  }
+  for (const mechId of ["M16", "M17", "M18", "M19"]) {
+    for (const { spell, m } of rows[mechId]) {
+      const promoted = (m.reviewState === "reviewed" || m.reviewState === "rule-validated") && m.ruleCitation;
+      assert.ok(promoted || hasNote(m), `${spell}/${mechId}: promoted with citation or explicit correction note (no silent auto)`);
+    }
+  }
+  for (const { spell, m } of rows.M17) {
+    if (m.reviewState !== "rule-validated") continue;
+    const structured = Array.isArray(m.params?.changes) || Array.isArray(m.params?.choices);
+    const narrativeOnly = hasNote(m) && /narrative/i.test(m.note);
+    assert.ok(structured || narrativeOnly, `${spell}/M17: rule-validated carries structured changes/choices or a narrative-only note`);
+  }
+  const rvCount = mechId => rows[mechId].filter(r => r.m.reviewState === "rule-validated").length;
+  console.log(`  Phase 9 review: M16 ${rows.M16.length} rows (rule-validated ${rvCount("M16")}), M17 ${rows.M17.length} (${rvCount("M17")}), M18 ${rows.M18.length} (${rvCount("M18")}), M19 ${rows.M19.length} (${rvCount("M19")})`);
+}
+
 // ── 5. Counts printed — a green run must never read as rule validation ──────
 const counts = bindingCounts();
 const provisionalByMechanic = {};

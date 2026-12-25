@@ -1424,4 +1424,80 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
     "prepareSw25EffectsTab remains the single sheet-facing wrapper");
 }
 
+// ── Phase 9 Task 3: concealment repair normalization (M16) ──────────────────
+
+{
+  // Absent: nothing invented, no issues.
+  const absent = normalizeSw25EffectSystem(structuredClone(VALID));
+  assert.equal("concealment" in absent.data, false, "absent concealment is not invented");
+  assert.equal(absent.issues.some(issue => issue.code.startsWith("concealment")), false);
+
+  // Valid closed-vocabulary payload: unchanged, no issues.
+  const valid = normalizeSw25EffectSystem({
+    ...structuredClone(VALID), concealment: { blocks: ["magical"] }
+  });
+  assert.deepEqual(valid.data.concealment, { blocks: ["magical"] });
+  assert.equal(valid.changed, false);
+  assert.equal(valid.issues.length, 0);
+
+  // Lossless canonicalization (dedupe + vocabulary order): auto-fixed.
+  const canonical = normalizeSw25EffectSystem({
+    ...structuredClone(VALID), concealment: { blocks: ["mechanical", "fiveSenses", "mechanical"] }
+  });
+  assert.deepEqual(canonical.data.concealment, { blocks: ["fiveSenses", "mechanical"] });
+  assert.ok(codes(canonical).includes("auto-fixed:concealment-normalized"));
+
+  // Explicit null: dropped as absent (lossless, mirroring the other optional fields).
+  const nullDropped = normalizeSw25EffectSystem({
+    ...structuredClone(VALID), concealment: null
+  });
+  assert.equal("concealment" in nullDropped.data, false);
+  assert.ok(codes(nullDropped).includes("auto-fixed:concealment-null-dropped"));
+
+  // Empty blocks: normalized to null (auto-fixed); "no blocked types" ≡ null.
+  const empty = normalizeSw25EffectSystem({
+    ...structuredClone(VALID), concealment: { blocks: [] }
+  });
+  assert.equal(empty.data.concealment, null);
+  assert.ok(codes(empty).includes("auto-fixed:concealment-empty-null"));
+
+  // Unknown entry (closed vocabulary — "sight" is NOT a type): the raw value
+  // is KEPT verbatim and reported for GM review (DEC-41, never dropped/coerced).
+  for (const rawBlocks of [["sight"], ["magical", "Sight", 42]]) {
+    const unknown = normalizeSw25EffectSystem({
+      ...structuredClone(VALID), concealment: { blocks: rawBlocks }
+    });
+    assert.deepEqual(unknown.data.concealment, { blocks: rawBlocks }, "unknown entries are kept verbatim");
+    assert.ok(codes(unknown).includes("review:concealment-unknown-type"),
+      `blocks ${JSON.stringify(rawBlocks)} yield a review issue`);
+    // Idempotent: re-normalizing the kept payload reports the same issue and writes nothing.
+    const again = normalizeSw25EffectSystem(structuredClone(unknown.data));
+    assert.equal(again.changed, false);
+    assert.ok(codes(again).includes("review:concealment-unknown-type"));
+  }
+
+  // Non-array blocks: kept verbatim + review issue.
+  const nonArray = normalizeSw25EffectSystem({
+    ...structuredClone(VALID), concealment: { blocks: "magical" }
+  });
+  assert.deepEqual(nonArray.data.concealment, { blocks: "magical" });
+  assert.ok(codes(nonArray).includes("review:concealment-invalid-shape"));
+
+  // Malformed concealment shapes (non-object / array): kept verbatim + review issue.
+  for (const malformed of ["magical", ["magical"], 7]) {
+    const kept = normalizeSw25EffectSystem({
+      ...structuredClone(VALID), concealment: malformed
+    });
+    assert.deepEqual(kept.data.concealment, malformed, "malformed value is kept in place");
+    assert.ok(codes(kept).includes("review:concealment-invalid-shape"));
+  }
+
+  // Unknown extra keys inside the payload: kept verbatim + review issue.
+  const extraKeys = normalizeSw25EffectSystem({
+    ...structuredClone(VALID), concealment: { blocks: ["magical"], stateId: "sneak" }
+  });
+  assert.deepEqual(extraKeys.data.concealment, { blocks: ["magical"], stateId: "sneak" });
+  assert.ok(codes(extraKeys).includes("review:concealment-unknown-keys"));
+}
+
 console.log("effects-schema.test.mjs: all repair/normalization/identity/tab assertions passed.");

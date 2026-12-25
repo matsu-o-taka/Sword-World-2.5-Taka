@@ -44,6 +44,7 @@ import { SW25_TRIGGER_EVENTS, SW25_TRIGGER_KINDS, SW25_TRIGGER_KEYS, normalizeSw
 import { performSw25EffectRepairWrite } from "./effect-service.mjs";
 import { repairSw25RuleElements } from "./rule-elements.mjs";
 import { normalizeSw25ConditionValue } from "./conditions.mjs";
+import { normalizeSw25ConcealmentValue } from "./concealment.mjs";
 
 /** Current schema version of the effect `system.*` payload (DEC-41). */
 export const EFFECT_SCHEMA_VERSION = SW25_EFFECT_SCHEMA_VERSION;
@@ -80,6 +81,7 @@ const SCHEMA_V1_KEYS = new Set([
   "gmOnly",
   "rules",
   "condition",
+  "concealment",
   "restriction",
   "linked"
 ]);
@@ -716,6 +718,56 @@ export function normalizeSw25EffectSystem(raw) {
     } else {
       pushIssue(issues, "condition-unsupported-type", SEVERITY_REVIEW,
         `system.condition has an unsupported type (${Array.isArray(data.condition) ? "array" : typeof data.condition}); expected a single condition id string. The value was NOT modified and needs GM review.`);
+    }
+  }
+
+  // ── Blocked perception types (Phase 9, M16 concealment) ────────────────
+  // Approved shape: nullable object `{ blocks: string[] }` over the CLOSED
+  // vocabulary fiveSenses | magical | mechanical (concealment.mjs). Absent
+  // stays absent (schema initial `null`); explicit null is dropped as
+  // lossless (null ≡ absent); dedupe/reordering through the shared normalizer
+  // is auto-fixed; empty blocks become null. Unknown entries, malformed shapes
+  // and foreign keys are KEPT verbatim and reported for GM review (DEC-41 —
+  // never silently dropped or coerced; "sight" is NOT a type).
+  if (data.concealment === undefined) {
+    // Absent: the schema initial applies; nothing to normalize.
+  } else if (data.concealment === null) {
+    delete data.concealment;
+    pushIssue(issues, "concealment-null-dropped", SEVERITY_AUTO_FIXED,
+      "system.concealment was null; normalized to absent (null ≡ absent for the concealment field; the schema initial `null` applies).");
+  } else if (typeof data.concealment !== "object" || Array.isArray(data.concealment)) {
+    pushIssue(issues, "concealment-invalid-shape", SEVERITY_REVIEW,
+      `system.concealment has an invalid shape (${Array.isArray(data.concealment) ? "array" : typeof data.concealment}); expected { blocks: string[] }. The value was NOT modified and needs GM review.`);
+  } else {
+    const raw = data.concealment;
+    const extraKeys = Object.keys(raw).filter(key => key !== "blocks");
+    if (extraKeys.length > 0) {
+      pushIssue(issues, "concealment-unknown-keys", SEVERITY_REVIEW,
+        `system.concealment carries fields outside the approved shape (${extraKeys.join(", ")}). The value was KEPT and needs GM review.`);
+    } else if (!Object.hasOwn(raw, "blocks")) {
+      pushIssue(issues, "concealment-invalid-shape", SEVERITY_REVIEW,
+        `system.concealment is missing the blocks list (${JSON.stringify(raw)}); expected { blocks: string[] }. The value was NOT modified and needs GM review.`);
+    } else {
+      const normalized = normalizeSw25ConcealmentValue(raw);
+      if (normalized && normalized.invalid === true) {
+        pushIssue(issues, "concealment-invalid-shape", SEVERITY_REVIEW,
+          `system.concealment.blocks is not a list of blocked perception types (${JSON.stringify(raw.blocks)}). The value was NOT modified and needs GM review.`);
+      } else if (normalized && normalized.unknown?.length > 0) {
+        pushIssue(issues, "concealment-unknown-type", SEVERITY_REVIEW,
+          `system.concealment carries entries outside the closed blocked-perception vocabulary (${JSON.stringify(normalized.unknown)}). The value was NOT modified and needs GM review.`);
+      } else if (normalized === null) {
+        data.concealment = null;
+        pushIssue(issues, "concealment-empty-null", SEVERITY_AUTO_FIXED,
+          "system.concealment carried no blocked types; normalized to null (no concealment).");
+      } else {
+        const canonical = normalized.blocks.length === raw.blocks.length
+          && normalized.blocks.every((type, index) => type === raw.blocks[index]);
+        if (!canonical) {
+          data.concealment = { blocks: normalized.blocks };
+          pushIssue(issues, "concealment-normalized", SEVERITY_AUTO_FIXED,
+            "system.concealment was canonicalized losslessly (deduplicated and ordered in the closed vocabulary order).");
+        }
+      }
     }
   }
 
