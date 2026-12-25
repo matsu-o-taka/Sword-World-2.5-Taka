@@ -262,7 +262,10 @@ export function spellcastingMagicPowerParts(actor, castingClass) {
   return [
     { label: `${castingClass?.name ?? "Class"} level`, value: Number(castingClass?.system?.level ?? 0), enabled: true, temporary: false },
     { label: "Intelligence bonus", value: abilityBonus(actor?.system, "intelligence"), enabled: true, temporary: false },
-    ...effectModifierParts(actor, ["skill.all", "combat.magicPower"])
+    // Phase 10 (M21): combat.spellcasting joins the SV composition (the
+    // Banish/Fear table penalty destination); it never affects damage Magic
+    // Power (spellDamageMagicPower reads combat.magicPower alone).
+    ...effectModifierParts(actor, ["skill.all", "combat.magicPower", "combat.spellcasting"])
   ];
 }
 

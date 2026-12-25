@@ -38,7 +38,7 @@ import { SW25_CONDITION_IDS, SW25_CONDITION_LABELS, normalizeSw25ConditionId } f
  * declared destinations or their treatment changes meaningfully.
  * @type {number}
  */
-export const EFFECT_TARGETS_VERSION = 4;
+export const EFFECT_TARGETS_VERSION = 5;
 
 /**
  * Classification groups of the declared destinations.
@@ -125,6 +125,10 @@ export const EFFECT_TARGETS = {
   "combat.initiative": { key: "combat.initiative", group: "combat", nature: "arithmetic", label: "Initiative", phase: "roll", ledger: "combat.initiative", treatment: "accumulate" },
   "combat.magicPower": { key: "combat.magicPower", group: "combat", nature: "arithmetic", label: "Magic Power", phase: "roll", ledger: "combat.magicPower", treatment: "accumulate" },
   "combat.additionalDamage": { key: "combat.additionalDamage", group: "combat", nature: "arithmetic", label: "Extra Damage", phase: "final", ledger: "combat.additionalDamage", treatment: "accumulate" },
+  // Phase 10 (M21): the Spellcasting check's own arithmetic destination. It
+  // is consumed by the SV composition ONLY (spellcastingMagicPowerParts);
+  // the damage Magic Power (spellDamageMagicPower) never reads it.
+  "combat.spellcasting": { key: "combat.spellcasting", group: "combat", nature: "arithmetic", label: "Spellcasting", phase: "roll", ledger: "combat.spellcasting", treatment: "accumulate" },
   // Phase 2 (M04): declared arithmetic and ledger-backed so reviewed bindings
   // can reference them; the mechanical consumers land with the first reviewed
   // binding needing them (no movement engine exists yet — declare-first, like
