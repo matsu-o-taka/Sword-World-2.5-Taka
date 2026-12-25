@@ -153,6 +153,19 @@ viewerIsGM = false;
 const emptyTarget = targetOf("Empty", []);
 assert.deepEqual(buildSw25RevealLines(emptyTarget, analyzeReveal),
   ["Nothing to reveal."], "zero findings produce the explicit line");
+// A real Actor's `effects` is a Foundry Collection — iterable but NOT an
+// array (live finding 2026-12-25: a real actor carrying an active effect
+// published "Nothing to reveal." because prepareSw25EffectRows only accepts
+// arrays). The reveal must convert any iterable effects holder.
+{
+  const collectionTarget = {
+    name: "Collection Holder",
+    effects: { *[Symbol.iterator]() { yield listed; } }
+  };
+  assert.deepEqual(buildSw25RevealLines(collectionTarget, analyzeReveal),
+    ["Protection — Remaining 2 minutes of 3 minutes, Success Value 10"],
+    "an iterable (non-array) effects holder lists its active effects");
+}
 // A non-array effects holder degrades to the explicit line, never a throw.
 assert.deepEqual(buildSw25RevealLines({ name: "Broken", effects: null }, analyzeReveal),
   ["Nothing to reveal."]);

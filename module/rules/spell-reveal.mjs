@@ -89,7 +89,14 @@ export function buildSw25RevealLines(targetActor, revealParams) {
   }
   if (revealParams.subject !== "effects") return [];
   const includeGmOnly = globalThis.game?.user?.isGM === true;
-  const { rows } = prepareSw25EffectRows(targetActor?.effects ?? [], null, { includeGmOnly });
+  // A real Actor's `effects` is a Foundry Collection (iterable, not an array;
+  // live finding 2026-12-25): convert any iterable holder so the row
+  // machinery sees the documents — a plain array keeps working unchanged.
+  const holder = targetActor?.effects;
+  const effectList = Array.isArray(holder)
+    ? holder
+    : Array.from(holder ?? []);
+  const { rows } = prepareSw25EffectRows(effectList, null, { includeGmOnly });
   const lines = [];
   for (const row of rows) {
     if (row.active !== true) continue;
