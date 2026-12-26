@@ -4,7 +4,7 @@
 
 This fork adds Sword World 2.5 rules, character-sheet improvements, combat tools and quality-of-life features to Foundry VTT.
 
-![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.28.0%2B-blue)
+![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.29.0%2B-blue)
 
 ## Features
 
@@ -36,7 +36,15 @@ The system requires Foundry VTT v14 or newer.
 
 ## Recent releases
 
-### v0.28.0 — Perception, mind and form
+### v0.29.0 - Generic 2d table effects
+
+- Added a generic 2d-table spell mechanic: stored `system.table` branch definitions, legacy damage bands migrated onto it and canonical tables resolved by spell name.
+- Added branch-dependent rider tables rolled at cast time (Insanity, Banish, Fear) with per-target effect application and the printed table texts on the cards.
+- Added the rolled table branch to the effect inspector summary.
+- Added the `combat.spellcasting` modifier destination for the Spellcasting check.
+- Fixed rider tables being treated as damage bands, same-cast effects stacking against each other, and Double Stomp damage cards missing their target names.
+
+### v0.28.0 - Perception, mind and form
 
 - Added concealment states (Conceal Self, Prism Effect, Sneak, Invisibility, Masking) with perception-block flags, token quick-assign and GM configurator support.
 - Added rules-stated spell activation checks from reviewed spell bindings.
