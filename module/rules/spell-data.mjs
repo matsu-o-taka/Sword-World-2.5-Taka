@@ -46,6 +46,11 @@
 // null — never silently assigned an invented meaning.
 // ---------------------------------------------------------------------------
 
+// Phase 10 (M21): system.table validation. Function-level ESM cycle with
+// spell-tables.mjs (which imports canonicalSpellName from this module): both
+// sides only dereference each other inside function bodies.
+import { validateSw25Table } from "./spell-tables.mjs";
+
 // ── Magical school (centralized class→school mapping) ──────────────────────
 
 /**
@@ -871,6 +876,26 @@ export function normalizeSpellData(system = {}, { name = "" } = {}) {
   if (next.area == null) next.area = derived.area;
   if (next.damageType == null) next.damageType = derived.damageType;
   if (next.effectType == null) next.effectType = derived.effectType;
+
+  // Phase 10 (M21): the generic 2d table is an additive field (DEC-41). The
+  // neutral shape `{ roll: "", branches: [] }` means "no table": an absent
+  // field defaults to it, the neutral shape itself is kept silently (so
+  // normalization stays idempotent without log noise), a valid stored table
+  // is kept verbatim, and a non-empty invalid table warns once naming the
+  // spell and collapses to the neutral shape.
+  const storedTable = next.table;
+  const isEmptyTableShape = storedTable !== null && typeof storedTable === "object" && !Array.isArray(storedTable)
+    && storedTable.roll === ""
+    && Array.isArray(storedTable.branches) && storedTable.branches.length === 0;
+  if (storedTable === undefined || storedTable === null) {
+    next.table = { roll: "", branches: [] };
+  } else if (!isEmptyTableShape) {
+    const tableCheck = validateSw25Table(storedTable);
+    if (!tableCheck.ok) {
+      console.warn(`sw25-taka: spell "${name || "?"}" carries an invalid system.table (${tableCheck.code}: ${tableCheck.error}); normalizing to the empty table shape.`);
+      next.table = { roll: "", branches: [] };
+    }
+  }
 
   delete next.school;
   delete next.cost;

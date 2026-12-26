@@ -385,4 +385,50 @@ record("corpus integrity: 656 spells, unique authored names");
   record("normalizeSpellData over 656 spells: durationData everywhere, 100 canonical renames reported, idempotent");
 }
 
+// ─── 13. system.table on the Spell Item (Phase 10, M21) ─────────────────────
+
+{
+  const warn = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warn.push(args.join(" "));
+
+  // A valid stored table survives normalization verbatim (same reference).
+  const table = {
+    roll: "2d",
+    branches: [
+      { min: 2, max: 6, effect: { kind: "damage", bonus: 1, damageType: "physical", text: "one" } },
+      { min: 7, max: 9, effect: { kind: "damage", bonus: 2, damageType: "physical", text: "two" } },
+      { min: 10, max: 12, effect: { kind: "damage", bonus: 3, damageType: "physical", text: "three" } }
+    ]
+  };
+  const valid = normalizeSpellData({ table, duration: "Instant" }, { name: "Table Spell" });
+  assert.equal(valid.system.table, table, "a valid stored table is kept verbatim");
+
+  // An invalid table (overlapping branches) collapses to the empty shape,
+  // warning once and naming the spell.
+  const broken = normalizeSpellData(
+    { table: { roll: "2d", branches: [ { min: 2, max: 7, effect: { kind: "damage", bonus: 1, damageType: "physical", text: "a" } }, { min: 7, max: 12, effect: { kind: "damage", bonus: 2, damageType: "physical", text: "b" } } ] } },
+    { name: "Broken Table Spell" }
+  );
+  assert.deepEqual(broken.system.table, { roll: "", branches: [] }, "an invalid table normalizes to the empty shape");
+  assert.ok(warn.some(w => w.includes("Broken Table Spell")), "the invalid-table warning names the spell");
+
+  // An absent table defaults to the empty shape (additive field, DEC-41).
+  const absent = normalizeSpellData({ duration: "Instant" }, { name: "Plain Spell" });
+  assert.deepEqual(absent.system.table, { roll: "", branches: [] }, "an absent table defaults to the empty shape");
+
+  // The empty shape itself is neutral (kept, never warned): normalization
+  // stays idempotent corpus-wide without log noise.
+  const neutral = normalizeSpellData({ table: { roll: "", branches: [] } }, { name: "Neutral Spell" });
+  assert.deepEqual(neutral.system.table, { roll: "", branches: [] }, "the empty shape is kept");
+  assert.ok(!warn.some(w => w.includes("Neutral Spell")), "the empty shape never warns");
+
+  // The spell template carries the empty-shape field.
+  const template = JSON.parse(readFileSync(new URL("../template.json", import.meta.url), "utf8"));
+  assert.deepEqual(template.Item?.spell?.table, { roll: "", branches: [] }, "template.json's spell template carries the empty-shape table");
+
+  console.warn = originalWarn;
+  record("system.table normalization: valid kept verbatim, invalid collapsed + warned, absent/empty neutral, template field");
+}
+
 console.log(`spell-normalization.test.mjs: ${passed} groups passed.`);
