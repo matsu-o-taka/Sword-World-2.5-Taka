@@ -15,12 +15,15 @@ import { resolveSw25TableBranch, spellTableWithSource } from "./spell-tables.mjs
 // view over the generic table engine.
 
 // Damage-branch view of one table: the legacy `{min,max,bonus,damageType,text}`
-// shape every spell-damage consumer keeps using.
+// shape every spell-damage consumer keeps using. Only `kind: "damage"`
+// branches are damage bands: rider branches of the same generic table engine
+// (Insanity, †Banish, ‡Fear) never enter the special-damage path.
 const tableDamageBands = table => (Array.isArray(table?.branches) ? table.branches : [])
+  .filter(branch => branch?.effect?.kind === "damage")
   .map(branch => ({
     min: branch?.min,
     max: branch?.max,
-    bonus: branch?.effect?.kind === "damage" ? branch.effect.bonus : undefined,
+    bonus: branch.effect.bonus,
     damageType: branch?.effect?.damageType,
     text: branch?.effect?.text
   }));

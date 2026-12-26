@@ -282,6 +282,27 @@ const riderBranch = (overrides = {}) => ({
   const bandsSpell = { system: { specialDamageBands: storedBands } };
   assert.equal(specialDamageBands(bandsSpell), storedBands, "stored bands remain the stored array reference");
 
+  // Rider tables carry NO damage bands: the damage-branch view is empty, so
+  // rider spells never enter the special-damage path (no Magic Power
+  // prerequisite, no Power Table damage roll).
+  for (const key of ["insanity", "\u2020banish", "\u2021fear"]) {
+    assert.notEqual(spellTable({ name: key }), null, `${key} resolves its rider table`);
+    assert.deepEqual(specialDamageBands({ name: key }), [], `${key} has no damage bands`);
+  }
+  const riderTable = {
+    roll: "2d",
+    branches: [
+      validTable().branches[0],
+      { min: 7, max: 9, effect: riderBranch().effect },
+      validTable().branches[2]
+    ]
+  };
+  assert.deepEqual(
+    specialDamageBands({ name: "Unlisted", system: { table: riderTable } }),
+    [viewOf(validTable())[0], viewOf(validTable())[2]],
+    "a stored mixed table keeps only its damage branches"
+  );
+
   // resolveSpecialSpellDamage keeps its shape, resolving through the engine.
   const wolfBands = specialDamageBands({ name: "Wolf's Bite" });
   assert.deepEqual(resolveSpecialSpellDamage(wolfBands, 8, 5), { band: wolfBands[1], bonus: 3, total: 8 }, "printed 7-9 band: 3 + Magic Power 5");
