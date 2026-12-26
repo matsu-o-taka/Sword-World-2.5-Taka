@@ -6,7 +6,7 @@ import { characterResourceValue, updateCharacterResourceValue } from "./resource
 import { sw25ActiveEffectSources, sw25EffectModifier } from "../effects/effective-values.mjs";
 import { automaticFailureButton, criticalFailureHTML, isCriticalFailure, isPowerTableCritical, naturalDiceTotal } from "./critical-failure.mjs";
 import { signedValue, sw25EffectSourcesSuffix } from "./roll-modifiers.mjs";
-import { sw25ActorFromToken } from "./actor-identity.mjs";
+import { resolveSw25BaseActor, sw25ActorFromToken } from "./actor-identity.mjs";
 import { resolveSw25TableBranch, spellTableWithSource } from "./spell-tables.mjs";
 
 // The 7 hardcoded nature-spirit band constants were REMOVED in Phase 10:
@@ -272,7 +272,13 @@ export async function rollDoubleStompDamage({ actor, spell, castingClass, target
   }
   if (previous.criticalFailure) return ui.notifications.warn("The previous Magic Power roll was a critical failure.");
   for (const token of targets) {
-    const target = sw25ActorFromToken(token);
+    // The cast flow (dispatchSpellConsequences) passes the RESOLVED TARGET
+    // ACTORS of targetResults, already canonicalized by castTargetsFromTokens;
+    // token-shaped inputs (the original contract) resolve through the same
+    // token path. Either way the card must name the base actor - a null
+    // target silently dropped the damage card and degenerated the
+    // critical-failure heading to "Double Stomp — Target".
+    const target = sw25ActorFromToken(token) ?? resolveSw25BaseActor(token);
     const roll = await new Roll("2d6").evaluate();
     const criticalFailure = isCriticalFailure(roll);
     if (criticalFailure) {
