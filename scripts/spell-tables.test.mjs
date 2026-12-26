@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const tables = await import("../module/rules/spell-tables.mjs");
+const { specialDamageBands, resolveSpecialSpellDamage } = await import("../module/rules/spell-damage.mjs");
 const {
   SW25_SPELL_TABLES,
   validateSw25Table,
@@ -185,7 +186,7 @@ const riderBranch = (overrides = {}) => ({
       assert.equal(b.effect.kind, "damage");
       assert.equal(b.effect.bonus, bonuses[i], `${key} branch ${i + 1} printed bonus`);
       assert.equal(b.effect.damageType, "physical");
-      assert.match(b.effect.text, /^\d+ \+ Magic Power points of physical damage\.$/, `${key} printed band text`);
+      assert.match(b.effect.text, /^(\d+ \+ Magic Power points of physical damage\.|Magic Power points as physical damage\.)$/, `${key} printed band text`);
     });
   }
   assert.match(SW25_SPELL_TABLES["double stomp"].branches[0].effect.text, /^24 \+ Magic Power/, "Double Stomp keeps its printed 24/27/30");
@@ -239,6 +240,55 @@ const riderBranch = (overrides = {}) => ({
     }
   }
   record("canonical tables: validate, exact printed bonuses, exact approved rider payloads with citations");
+}
+
+// 7. Migration (Task 3): specialDamageBands is a view over the table engine.
+{
+  const viewOf = table => table.branches.map(b => ({ min: b.min, max: b.max, bonus: b.effect.bonus, damageType: b.effect.damageType, text: b.effect.text }));
+  const damageKeys = ["wolf's bite", "thorn bash", "kong smash", "boar rush", "marsavra smash", "lunar attack", "double stomp"];
+  for (const key of damageKeys) {
+    const byName = spellTable({ name: key });
+    assert.deepEqual(specialDamageBands({ name: key }), viewOf(byName), `${key} by name`);
+  }
+  assert.deepEqual(
+    specialDamageBands({ system: { sourceUrl: "https://sw25.wikidot.com/spell:wolfs-bite" } }),
+    viewOf(SW25_SPELL_TABLES["wolf's bite"]),
+    "wolf's bite by slug"
+  );
+  assert.deepEqual(
+    specialDamageBands({ system: { sourceUrl: "https://sw25.wikidot.com/spell:bohr-rush" } }),
+    viewOf(SW25_SPELL_TABLES["boar rush"]),
+    "boar rush by its printed bohr-rush slug"
+  );
+
+  // A stored TABLE returns its damage view through specialDamageBands.
+  const storedTable = validTable();
+  assert.deepEqual(
+    specialDamageBands({ name: "Unlisted", system: { table: storedTable } }),
+    viewOf(storedTable),
+    "stored table's damage view"
+  );
+
+  // BOTH stored bands and a stored table: the stored table wins.
+  const legacyBands = [{ min: 2, max: 12, bonus: 99, damageType: "physical", text: "legacy" }];
+  assert.deepEqual(
+    specialDamageBands({ name: "Unlisted", system: { table: storedTable, specialDamageBands: legacyBands } }),
+    viewOf(storedTable),
+    "a stored table outranks stored bands"
+  );
+
+  // Identity: stored bands without a table come back BY REFERENCE.
+  const storedBands = [{ min: 2, max: 6, bonus: 4, damageType: "physical", text: "Special damage band." }];
+  const bandsSpell = { system: { specialDamageBands: storedBands } };
+  assert.equal(specialDamageBands(bandsSpell), storedBands, "stored bands remain the stored array reference");
+
+  // resolveSpecialSpellDamage keeps its shape, resolving through the engine.
+  const wolfBands = specialDamageBands({ name: "Wolf's Bite" });
+  assert.deepEqual(resolveSpecialSpellDamage(wolfBands, 8, 5), { band: wolfBands[1], bonus: 3, total: 8 }, "printed 7-9 band: 3 + Magic Power 5");
+  assert.deepEqual(resolveSpecialSpellDamage(wolfBands, 2, 0), { band: wolfBands[0], bonus: 0, total: 0 });
+  assert.deepEqual(resolveSpecialSpellDamage(wolfBands, 12, 1), { band: wolfBands[2], bonus: 6, total: 7 });
+  assert.equal(resolveSpecialSpellDamage(wolfBands, 13, 5), null, "outside 2-12");
+  record("specialDamageBands: canonical/slug/stored-table views, both-case precedence, by-reference bands, resolver shape");
 }
 
 console.log("spell-tables.test.mjs: all table-engine assertions passed.");

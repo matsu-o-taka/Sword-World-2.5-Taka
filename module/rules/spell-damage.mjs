@@ -7,62 +7,43 @@ import { sw25ActiveEffectSources, sw25EffectModifier } from "../effects/effectiv
 import { automaticFailureButton, criticalFailureHTML, isCriticalFailure, isPowerTableCritical, naturalDiceTotal } from "./critical-failure.mjs";
 import { signedValue, sw25EffectSourcesSuffix } from "./roll-modifiers.mjs";
 import { sw25ActorFromToken } from "./actor-identity.mjs";
+import { resolveSw25TableBranch, spellTableWithSource } from "./spell-tables.mjs";
 
-const WOLFS_BITE_BANDS = [
-  { min:2, max:6, bonus:0, damageType:"physical", text:"Magic Power points as physical damage." },
-  { min:7, max:9, bonus:3, damageType:"physical", text:"3 + Magic Power points of physical damage." },
-  { min:10, max:12, bonus:6, damageType:"physical", text:"6 + Magic Power points of physical damage." }
-];
+// The 7 hardcoded nature-spirit band constants were REMOVED in Phase 10:
+// the printed tables live in module/rules/spell-tables.mjs (SW25_SPELL_TABLES,
+// with printed citations) and `specialDamageBands` below is a compatibility
+// view over the generic table engine.
 
-const THORN_BASH_BANDS = [
-  { min:2, max:6, bonus:4, damageType:"physical", text:"4 + Magic Power points of physical damage." },
-  { min:7, max:9, bonus:7, damageType:"physical", text:"7 + Magic Power points of physical damage." },
-  { min:10, max:12, bonus:13, damageType:"physical", text:"13 + Magic Power points of physical damage." }
-];
+// Damage-branch view of one table: the legacy `{min,max,bonus,damageType,text}`
+// shape every spell-damage consumer keeps using.
+const tableDamageBands = table => (Array.isArray(table?.branches) ? table.branches : [])
+  .map(branch => ({
+    min: branch?.min,
+    max: branch?.max,
+    bonus: branch?.effect?.kind === "damage" ? branch.effect.bonus : undefined,
+    damageType: branch?.effect?.damageType,
+    text: branch?.effect?.text
+  }));
 
-const KONG_SMASH_BANDS = [
-  { min:2, max:6, bonus:12, damageType:"physical", text:"12 + Magic Power points of physical damage." },
-  { min:7, max:9, bonus:15, damageType:"physical", text:"15 + Magic Power points of physical damage." },
-  { min:10, max:12, bonus:18, damageType:"physical", text:"18 + Magic Power points of physical damage." }
-];
-
-const BOAR_RUSH_BANDS = [
-  { min:2, max:6, bonus:13, damageType:"physical", text:"13 + Magic Power points of physical damage." },
-  { min:7, max:9, bonus:16, damageType:"physical", text:"16 + Magic Power points of physical damage." },
-  { min:10, max:12, bonus:19, damageType:"physical", text:"19 + Magic Power points of physical damage." }
-];
-
-const MARSAVRA_SMASH_BANDS = [
-  { min:2, max:6, bonus:18, damageType:"physical", text:"18 + Magic Power points of physical damage." },
-  { min:7, max:9, bonus:21, damageType:"physical", text:"21 + Magic Power points of physical damage." },
-  { min:10, max:12, bonus:24, damageType:"physical", text:"24 + Magic Power points of physical damage." }
-];
-
-const LUNAR_ATTACK_BANDS = [
-  { min:2, max:6, bonus:18, damageType:"physical", text:"18 + Magic Power points of physical damage." },
-  { min:7, max:9, bonus:21, damageType:"physical", text:"21 + Magic Power points of physical damage." },
-  { min:10, max:12, bonus:36, damageType:"physical", text:"36 + Magic Power points of physical damage." }
-];
-
-const DOUBLE_STOMP_BANDS = [
-  { min:2, max:6, bonus:24, damageType:"physical", text:"24 + Magic Power points of physical damage." },
-  { min:7, max:9, bonus:27, damageType:"physical", text:"27 + Magic Power points of physical damage." },
-  { min:10, max:12, bonus:30, damageType:"physical", text:"30 + Magic Power points of physical damage." }
-];
-
+/**
+ * The special damage bands of one spell — now a VIEW over the generic 2d
+ * table engine (Phase 10, M21), keeping the exact pre-Phase-10 contract:
+ *   1. a stored `system.table` wins (its damage-branch view),
+ *   2. stored `system.specialDamageBands` are returned BY REFERENCE,
+ *   3. the canonical table (spell-tables.mjs, matched by name/alias/slug)
+ *      provides the printed bands,
+ *   4. `[]` when the spell has none.
+ * @param {object} spell - Spell document or stub.
+ * @returns {Array<{min:number,max:number,bonus:number,damageType:string,text:string}>}
+ */
 export function specialDamageBands(spell) {
-  const stored = Array.isArray(spell?.system?.specialDamageBands) ? spell.system.specialDamageBands : [];
-  if (stored.length) return stored;
-  const source = String(spell?.system?.sourceUrl || "").toLowerCase();
-  const name = String(spell?.name || "").trim().toLowerCase();
-  if (source.includes("spell:wolfs-bite") || name === "wolf's bite" || name === "wolfs bite") return WOLFS_BITE_BANDS;
-  if (source.includes("spell:thorn-bash") || name === "thorn bash") return THORN_BASH_BANDS;
-  if (source.includes("spell:kong-smash") || name === "kong smash") return KONG_SMASH_BANDS;
-  if (source.includes("spell:bohr-rush") || name === "boar rush" || name === "bohr rush") return BOAR_RUSH_BANDS;
-  if (source.includes("spell:marsavra-smash") || name === "marsavra smash") return MARSAVRA_SMASH_BANDS;
-  if (source.includes("spell:lunar-attack") || name === "lunar attack") return LUNAR_ATTACK_BANDS;
-  if (source.includes("spell:double-stomp") || name === "double stomp") return DOUBLE_STOMP_BANDS;
-  return [];
+  const resolved = spellTableWithSource(spell);
+  if (!resolved) return [];
+  if (resolved.source === "bands") {
+    const bands = spell?.system?.specialDamageBands;
+    return Array.isArray(bands) ? bands : [];
+  }
+  return tableDamageBands(resolved.table);
 }
 
 export function isDoubleStomp(spell) {
@@ -133,8 +114,9 @@ export async function rollNaturalPower({ actor, spell }) {
 }
 
 export function resolveSpecialSpellDamage(bands, diceTotal, magicPowerResult) {
-  const roll = Number(diceTotal) || 0;
-  const band = bands.find(entry => roll >= Number(entry.min) && roll <= Number(entry.max));
+  // Phase 10: the lookup goes through the shared table-engine resolver
+  // (inclusive bounds, first match, null outside 2-12).
+  const band = resolveSw25TableBranch({ roll: "2d", branches: bands }, diceTotal);
   if (!band) return null;
   const bonus = Number(band.bonus) || 0;
   return { band, bonus, total:(Number(magicPowerResult) || 0) + bonus };

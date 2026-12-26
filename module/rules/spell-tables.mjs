@@ -34,9 +34,10 @@ import { validateSw25RestrictionPayload } from "../effects/restrictions.mjs";
 // The seven nature-spirit damage tables (Monstrous Lore, printed pages
 // verified per entry in the Phase 10 review): three bands each, physical
 // damage = printed bonus + Magic Power. These replace the hardcoded
-// spell-damage.mjs constants verbatim (same bands, same texts).
-const damageBranches = (low, mid, high) => [
-  { min: 2, max: 6, effect: { kind: "damage", bonus: low, damageType: "physical", text: `${low} + Magic Power points of physical damage.` } },
+// spell-damage.mjs constants verbatim (same bands, same texts — including
+// Wolf's Bite's scrape branch, whose printed text omits the 0 bonus).
+const damageBranches = (low, mid, high, lowText) => [
+  { min: 2, max: 6, effect: { kind: "damage", bonus: low, damageType: "physical", text: lowText ?? `${low} + Magic Power points of physical damage.` } },
   { min: 7, max: 9, effect: { kind: "damage", bonus: mid, damageType: "physical", text: `${mid} + Magic Power points of physical damage.` } },
   { min: 10, max: 12, effect: { kind: "damage", bonus: high, damageType: "physical", text: `${high} + Magic Power points of physical damage.` } }
 ];
@@ -86,7 +87,7 @@ const BANISH_FEAR_BRANCHES = [
 ];
 
 export const SW25_SPELL_TABLES = Object.freeze({
-  "wolf's bite": { roll: "2d", citation: "Monstrous Lore p. 20 (spell entry)", aliases: ["wolfs bite"], branches: damageBranches(0, 3, 6) },
+  "wolf's bite": { roll: "2d", citation: "Monstrous Lore p. 20 (spell entry)", aliases: ["wolfs bite"], branches: damageBranches(0, 3, 6, "Magic Power points as physical damage.") },
   "thorn bash": { roll: "2d", citation: "Monstrous Lore p. 21 (spell entry)", branches: damageBranches(4, 7, 13) },
   "kong smash": { roll: "2d", citation: "Monstrous Lore p. 23 (spell entry)", branches: damageBranches(12, 15, 18) },
   "boar rush": { roll: "2d", citation: "Monstrous Lore p. 24 (spell entry)", aliases: ["bohr rush"], branches: damageBranches(13, 16, 19) },
@@ -318,7 +319,8 @@ const canonicalTableFor = spell => {
 };
 
 /**
- * The table of one spell, under the stored-data-wins fallback discipline:
+ * The table of one spell WITH its source layer, under the stored-data-wins
+ * fallback discipline:
  *   1. a stored `system.table` (validated — an invalid one warns and falls
  *      through instead of being honored),
  *   2. a stored `system.specialDamageBands` array (the legacy importer field,
@@ -326,18 +328,28 @@ const canonicalTableFor = spell => {
  *   3. the canonical table matched by canonical name, alias, or sourceUrl
  *      slug (mirroring the previous bands fallback).
  * @param {object} spell - Spell-like document or stub.
- * @returns {object|null} The table, or null when the spell has none.
+ * @returns {{table: object, source: "stored"|"bands"|"canonical"}|null}
  */
-export function spellTable(spell) {
+export function spellTableWithSource(spell) {
   const stored = spell?.system?.table;
   if (stored !== undefined && stored !== null) {
     const result = validateSw25Table(stored);
-    if (result.ok) return stored;
+    if (result.ok) return { table: stored, source: "stored" };
     console.warn(`sw25-taka: spell "${spell?.name ?? "?"}" carries an invalid system.table (${result.code}: ${result.error}); the stored table is ignored.`);
   }
   const bands = spell?.system?.specialDamageBands;
-  if (Array.isArray(bands) && bands.length > 0) return legacyBandsToTable(bands);
-  return canonicalTableFor(spell);
+  if (Array.isArray(bands) && bands.length > 0) return { table: legacyBandsToTable(bands), source: "bands" };
+  const canonical = canonicalTableFor(spell);
+  return canonical ? { table: canonical, source: "canonical" } : null;
+}
+
+/**
+ * The table of one spell (source-discarded view of `spellTableWithSource`).
+ * @param {object} spell - Spell-like document or stub.
+ * @returns {object|null} The table, or null when the spell has none.
+ */
+export function spellTable(spell) {
+  return spellTableWithSource(spell)?.table ?? null;
 }
 
 /**
