@@ -332,6 +332,7 @@
       "combatPreparation": false,
       "hasPowerTable": false,
       "specialDamageBands": [],
+      "table": { "roll": "", "branches": [] },
       "powerTable": {
         "3": 0,
         "4": 0,

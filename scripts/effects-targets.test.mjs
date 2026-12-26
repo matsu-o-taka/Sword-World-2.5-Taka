@@ -58,7 +58,7 @@ const record = (label) => console.log(`  ${label}`);
 // ── Catalog: version, structure and DEC-28 coverage ─────────────────────────
 
 {
-  assert.equal(EFFECT_TARGETS_VERSION, 4);
+  assert.equal(EFFECT_TARGETS_VERSION, 5);
   assert.equal(typeof EFFECT_TARGETS, "object");
   record("catalog version is 4");
 
@@ -245,6 +245,30 @@ const zeroed = ledger => {
   assert.equal(ledger.combat.defense, 2);
   assert.equal(sw25EffectModifier(actor, "combat.defense"), 2);
   record("effect with +2 Defense produces the prepared effective value");
+}
+
+// Phase 10 (M21): combat.spellcasting — the Spellcasting check's arithmetic
+// destination (the Banish/Fear 5–9 penalty lands here). It is consumed by the
+// SV composition ONLY (spellcastingMagicPowerParts); it never enters the
+// damage Magic Power (spellDamageMagicPower reads combat.magicPower alone).
+{
+  const entry = EFFECT_TARGETS["combat.spellcasting"];
+  assert.ok(entry, "the catalog declares combat.spellcasting");
+  assert.equal(entry.nature, "arithmetic");
+  assert.equal(entry.treatment, "accumulate");
+  assert.equal(entry.phase, "roll");
+  assert.equal(entry.ledger, "combat.spellcasting");
+  const resolved = resolveSw25EffectTargetKey("combat.spellcasting");
+  assert.equal(resolved.ok, true, "the new destination resolves");
+  assert.equal(resolved.code, "known-target");
+  const actor = makeActor([sw25Effect([{ key: "combat.spellcasting", type: "add", value: -1 }])]);
+  const { ledger, diagnostics } = prepareSw25EffectiveValues(actor);
+  assert.equal(diagnostics.length, 0);
+  assert.equal(ledger.combat.spellcasting, -1, "the ledger grows the dynamic combat.spellcasting path");
+  assert.equal(sw25EffectModifier(actor, "combat.spellcasting"), -1);
+  // Existing behavior untouched: near-miss keys still reject.
+  assert.equal(resolveSw25EffectTargetKey("combat.spellcastin").ok, false);
+  record("Phase 10: combat.spellcasting declared, resolves and accumulates");
 }
 
 // ── Removal restores the zero ledger exactly; base values never written ─────

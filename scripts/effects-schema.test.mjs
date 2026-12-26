@@ -1500,4 +1500,47 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
   assert.ok(codes(extraKeys).includes("review:concealment-unknown-keys"));
 }
 
+// ── Phase 10 Task 7: rolled 2d-table branch in the effect inspector ─────────
+
+{
+  const branch = {
+    roll: 7, min: 5, max: 9,
+    text: "For 3 minutes (18 rounds), the target's Intelligence score is reduced by -12 points.",
+    note: "The Intelligence score can only be reduced to a minimum of 1."
+  };
+  const flagged = typedEffectStub("sw25Effect", structuredClone(VALID), { id: "tbl-1" });
+  flagged.flags = { "sw25-taka": { sw25TableBranch: structuredClone(branch) } };
+  const inspected = effectsTab.describeSw25Effect(flagged, null);
+  assert.deepEqual(inspected.tableBranch, branch, "the branch flag surfaces intact in the inspection data");
+
+  // Absent flag: null, every existing field unchanged.
+  const plainStub = typedEffectStub("sw25Effect", structuredClone(VALID), { id: "tbl-2" });
+  const plainDesc = effectsTab.describeSw25Effect(plainStub, null);
+  assert.equal(plainDesc.tableBranch, null, "an effect without the flag reports tableBranch null");
+  assert.equal(plainDesc.durationLabel, "Remaining 3 of 4 rounds", "existing fields are unchanged");
+  assert.equal(plainDesc.successValueLabel, "12");
+
+  // Malformed flag shapes: null, nothing invented.
+  for (const invalid of [null, "nope", {}, { roll: "7", min: 5, max: 9, text: "x" }, { roll: 7, min: 9, max: 5, text: "x" }, { roll: 7, min: 5, max: 9 }, { roll: 2.5, min: 2, max: 4, text: "x" }]) {
+    const bad = typedEffectStub("sw25Effect", structuredClone(VALID), { id: "tbl-bad" });
+    bad.flags = { "sw25-taka": { sw25TableBranch: invalid } };
+    assert.equal(effectsTab.describeSw25Effect(bad, null).tableBranch, null, `invalid branch flag ${JSON.stringify(invalid)} -> null`);
+  }
+
+  // Absent note -> null (shape stays uniform: {roll, min, max, text, note}).
+  const noNote = typedEffectStub("sw25Effect", structuredClone(VALID), { id: "tbl-3" });
+  noNote.flags = { "sw25-taka": { sw25TableBranch: { roll: 2, min: 2, max: 4, text: "Berserk." } } };
+  assert.deepEqual(effectsTab.describeSw25Effect(noNote, null).tableBranch,
+    { roll: 2, min: 2, max: 4, text: "Berserk.", note: null });
+
+  // The template renders the branch text and note (game info, summary style).
+  const { readFileSync } = await import("node:fs");
+  const hbs = readFileSync(new URL("../templates/apps/effect-inspector.hbs", import.meta.url), "utf8");
+  assert.ok(hbs.includes("effect.tableBranch"), "the inspector template renders the table branch");
+  assert.ok(hbs.includes("effect.tableBranch.text"), "the printed branch text is rendered");
+  assert.ok(hbs.includes("effect.tableBranch.note"), "the branch note is rendered when present");
+
+  console.log("  PASS: Phase 10 tableBranch inspection field + template");
+}
+
 console.log("effects-schema.test.mjs: all repair/normalization/identity/tab assertions passed.");

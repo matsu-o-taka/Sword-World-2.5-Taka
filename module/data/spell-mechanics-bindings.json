@@ -3335,7 +3335,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR II p. 323); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M05",
@@ -3345,7 +3345,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR II p. 323); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M05",
@@ -3355,7 +3355,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR II p. 323); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M06",
@@ -3363,7 +3363,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR II p. 323); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M21",
@@ -4196,7 +4196,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR II p. 180); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M04",
@@ -4211,7 +4211,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR II p. 180); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M05",
@@ -4221,7 +4221,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR II p. 180); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M06",
@@ -4229,7 +4229,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR II p. 180); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M06",
@@ -4239,15 +4239,15 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR II p. 180); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M21",
      "params": {},
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 180 (spell entry)",
+     "note": "Full text verified CR II p. 180: the printed 2d table is automated via system.table branches (Phase 10)."
     }
    ]
   },
@@ -5483,10 +5483,10 @@
     {
      "id": "M21",
      "params": {},
-     "reviewState": "auto",
+     "reviewState": "reviewed",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 132 (spell entry)",
+     "note": "Full text verified Magus Arts p. 132: the 2d roll recurs at the end of each of the caster's turns (4-12 drains 2 fixed MP in area except the caster and stores it in the magisphere; 2-3 destroys it and cancels the spell). MANUAL EXCLUSION (Phase 10): a timed MP-drain accumulator needs no static table; the GM resolves it."
     },
     {
      "id": "M17",
@@ -6626,10 +6626,10 @@
     {
      "id": "M21",
      "params": {},
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 21 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 21: the printed 2d table is automated via system.table branches (Phase 10)."
     }
    ]
   },
@@ -7083,10 +7083,10 @@
     {
      "id": "M21",
      "params": {},
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 26 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 26: the printed 2d table is automated via system.table branches (Phase 10)."
     }
    ]
   },
@@ -9661,10 +9661,10 @@
     {
      "id": "M21",
      "params": {},
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 20 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 20: the printed 2d table is automated via system.table branches (Phase 10)."
     }
    ]
   },
@@ -11487,7 +11487,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR I p. 231); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M05",
@@ -11497,7 +11497,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR I p. 231); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M05",
@@ -11507,7 +11507,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR I p. 231); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M06",
@@ -11515,7 +11515,7 @@
      "reviewState": "auto",
      "provisional": false,
      "ruleCitation": null,
-     "note": null
+     "note": "Branch-dependent rider (M21): the printed effect is a 2d table (CR I p. 231); this static payload is not supported — the branch effects are resolved per-branch at roll time (Phase 10)."
     },
     {
      "id": "M21",
@@ -16793,10 +16793,10 @@
     {
      "id": "M21",
      "params": {},
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 24 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 24: the printed 2d table is automated via system.table branches (Phase 10)."
     }
    ]
   },
@@ -17488,10 +17488,10 @@
     {
      "id": "M21",
      "params": {},
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 27 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 27: the printed 2d table is automated via system.table branches (Phase 10)."
     }
    ]
   },
@@ -17874,10 +17874,10 @@
     {
      "id": "M21",
      "params": {},
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 24 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 24: the printed 2d table is automated via system.table branches (Phase 10)."
     }
    ]
   },
@@ -18091,10 +18091,10 @@
     {
      "id": "M21",
      "params": {},
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 23 (spell entry)",
+     "note": "Full text verified Monstrous Lore p. 23: the printed 2d table is automated via system.table branches (Phase 10)."
     }
    ]
   },
@@ -19294,7 +19294,7 @@
      "reviewState": "rule-validated",
      "provisional": false,
      "ruleCitation": "Magus Arts p. 123 (spell entry); CR I p. 231, CR II pp. 180, 323; CR II p. 146 (power table max 12)",
-     "note": "spot-check 2026-11-29: printed entry verified at Magus Arts p. 123; mechanic M21 probe matched (2d-table)."
+     "note": "spot-check 2026-11-29: printed entry verified at Magus Arts p. 123; mechanic M21 probe matched (2d-table). | MANUAL EXCLUSION (Phase 10): the effect is a cross-actor tally of 2d rolls for one round (Magus Arts p. 123), not a static table; the GM resolves it."
     },
     {
      "id": "M29",

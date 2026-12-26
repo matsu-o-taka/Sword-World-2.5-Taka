@@ -117,6 +117,8 @@ import { sw25ZoneCastNotice } from "../zones/zone-notices.mjs";
 import { sw25DeclareSummonFairy, sw25DispatchSummonFairy, sw25SummonFairyCastForSpell } from "../entities/summon-fairy.mjs";
 import { sw25DispatchEscapeCast, sw25EscapeCastForSpell, sw25EscapePreCastAdvisory } from "../entities/escape-teleport.mjs";
 import { sw25DeclareRemoval, sw25ResolveRemoval, sw25SpellRemovalBinding } from "./spell-removal.mjs";
+import { sw25SpellHasRiderTable } from "./spell-tables.mjs";
+import { applySw25SpellTableRiders } from "./spell-table-riders.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 
@@ -262,7 +264,10 @@ export function spellcastingMagicPowerParts(actor, castingClass) {
   return [
     { label: `${castingClass?.name ?? "Class"} level`, value: Number(castingClass?.system?.level ?? 0), enabled: true, temporary: false },
     { label: "Intelligence bonus", value: abilityBonus(actor?.system, "intelligence"), enabled: true, temporary: false },
-    ...effectModifierParts(actor, ["skill.all", "combat.magicPower"])
+    // Phase 10 (M21): combat.spellcasting joins the SV composition (the
+    // Banish/Fear table penalty destination); it never affects damage Magic
+    // Power (spellDamageMagicPower reads combat.magicPower alone).
+    ...effectModifierParts(actor, ["skill.all", "combat.magicPower", "combat.spellcasting"])
   ];
 }
 
@@ -1182,8 +1187,10 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
   // per application (null when the spell drives no trigger response).
   const spellTrigger = sw25SpellTrigger(spell?.name);
   // Phase 5 (M06/M07): the spell's curated restriction payload, read ONCE per
-  // application (null when the spell drives no restriction).
-  const spellRestriction = sw25SpellRestrictionFor(spell?.name);
+  // application (null when the spell drives no restriction). Phase 10 (M21):
+  // a branch-dependent rider passes its own restriction payload through the
+  // cast context (one call per facet); it wins over the curated table.
+  const spellRestriction = context.restriction !== undefined ? context.restriction : sw25SpellRestrictionFor(spell?.name);
   // Phase 9 (M16): the spell's reviewed concealment payload, read ONCE per
   // application (null when the spell drives no concealment).
   const spellConcealment = sw25SpellConcealment(spell?.name);
@@ -1217,7 +1224,10 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
       durationAnchor = overrideAnchor;
       scaleData = context.durationOverride;
     } else {
-      scaleData = { durationScale: "other", initialDuration: null, remainingDuration: null, sourceDuration: { unit: "seconds", amount: 10 } };
+      // The branch/override's own seconds identity (when present) travels to
+      // the manual fallback; the historical 10 s default stays for the
+      // temporary-resist clamp and every legacy override without one.
+      scaleData = { durationScale: "other", initialDuration: null, remainingDuration: null, sourceDuration: context.durationOverride.sourceDuration ?? { unit: "seconds", amount: 10 } };
     }
   } else if (spellData.durationScale === "rounds" || spellData.durationScale === "turns") {
     durationAnchor = resolveSw25CasterAnchor(casterUuid);
@@ -1330,7 +1340,16 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
   // re-applications never overwrite it. `flags` is an approved relay field
   // and EffectService persists it verbatim on the document.
   const tokenOverrideFlags = tokenVisualOverrideFlagsFor(actor, spell?.name);
-  if (tokenOverrideFlags) application.flags = tokenOverrideFlags;
+  const contextFlags = context.flags && typeof context.flags === "object" && !Array.isArray(context.flags) ? context.flags : null;
+  if (tokenOverrideFlags || contextFlags) {
+    // Phase 10 (M21): branch flags (flags["sw25-taka"].sw25TableBranch) travel
+    // with the effect; the token override keys still win inside the scope.
+    const mergedFlags = {};
+    for (const scope of new Set([...Object.keys(contextFlags ?? {}), ...Object.keys(tokenOverrideFlags ?? {})])) {
+      mergedFlags[scope] = { ...(contextFlags?.[scope] ?? {}), ...(tokenOverrideFlags?.[scope] ?? {}) };
+    }
+    application.flags = mergedFlags;
+  }
   const result = await requestSw25EffectOperation("apply", { actorUuid: actor.uuid, ...application });
   if (result && result.ok === false) {
     console.warn(`sw25-taka: the persistent component of "${spell.name}" was NOT created (${result.code}): ${result.error}`);
@@ -1693,6 +1712,10 @@ export function hasCastPersistentComponent(spell) {
   // Mind Link (1 hour) is the verified exemplar; Mindread (no marker) stays
   // code-free — no effect document, no question dialog, no answer transport.
   if (sw25SpellMindMarker(spell?.name)) return true;
+  // Phase 10 (M21): a spell whose resolved table carries rider branches owns
+  // persistent component(s) too - the branch payload rides the standard
+  // sw25Effect application (per target, resolved at roll time).
+  if (sw25SpellHasRiderTable(spell)) return true;
   // An explicit registry entry gates the route, including the empty-array
   // reminder form (spellEffectChangesFor alone cannot tell them apart).
   const entry = SPELL_EFFECT_CHANGES.get(canonicalSpellKey(spell?.name));
@@ -1887,7 +1910,29 @@ export async function createCastEffects({ spell, caster, targetResults, successV
       return isInstantXSpell(spell) ? immediateComponents : undefined;
     }
   }
+  // Phase 10 (M21): a spell whose table carries rider branches resolves its
+  // branch PER TARGET at roll time (2d roll, branch card, branch payload
+  // through the same persistent-effect path); the standard static marker
+  // application never runs for it.
+  const riderTableSpell = sw25SpellHasRiderTable(spell);
   for (const result of eligible) {
+    if (riderTableSpell) {
+      await applySw25SpellTableRiders({
+        spell,
+        caster,
+        target: result.target,
+        context: {
+          spellUuid: spell.uuid,
+          casterUuid: caster.uuid,
+          successValue,
+          successValueSource,
+          castId,
+          castingClassId: castingClass?.id ?? null,
+          damageType
+        }
+      });
+      continue;
+    }
     await applyInstantXPersistentEffect(result.target, {
       spellUuid: spell.uuid,
       casterUuid: caster.uuid,
@@ -2286,6 +2331,11 @@ export async function postCastCard({ actor, spell, castingClass, cost, modality,
     if (sectionEntries.length) {
       lines.push(`<div class="sw25-spell-reveal-section"><p class="sw25-spell-reveal-title">Revealed:</p><ul class="sw25-spell-reveal-list">${sectionEntries.join("")}</ul></div>`);
     }
+  }
+  // Phase 10 (M21): a spell whose table carries rider branches resolves a 2d
+  // table per affected target at cast time; the cast card announces it.
+  if (sw25SpellHasRiderTable(spell)) {
+    lines.push('<p class="sw25-spell-table-note">Roll 2d for each affected target and consult the table.</p>');
   }
   lines.push(spellCastMetadata({ actor, spell, castingClass, cost }));
   lines.push(`<p class="sw25-spell-mp-note"><em>${escape(actor.name)} spends ${cost} MP.</em></p>`);

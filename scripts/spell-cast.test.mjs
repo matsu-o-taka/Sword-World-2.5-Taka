@@ -455,7 +455,7 @@ const {
   registerSw25SpellEffectChanges,
   spellcastingMagicPowerParts
 } = spellCastModule;
-const { addNaturalPowerMP, expireNaturalPower, rollSpellPowerTableDamage } = spellDamageModule;
+const { addNaturalPowerMP, expireNaturalPower, rollSpellPowerTableDamage, spellDamageMagicPower } = spellDamageModule;
 const { registerAutomaticFailure } = criticalModule;
 const { deathCheckModifier } = deathModule;
 
@@ -555,6 +555,25 @@ record("monster X(Y) resistance notation parsed (active/passive)");
   assert.equal(row.value, -2, "Effects = skill.all (-4) + combat.magicPower (2)");
   assert.equal(row.locked, true);
   record("spellcastingMagicPowerParts: locked Effects row = skill.all + combat.magicPower");
+}
+
+// Phase 10 (M21): the Effects row of the Spellcasting check ALSO carries the
+// combat.spellcasting ledger entry (the Banish/Fear 5–9 penalty), while the
+// DAMAGE Magic Power composition never reads it (Review Focus 4: no leakage).
+{
+  const actor = new MockActor("mp2", "Spellcasting Ledger Caster", {
+    items: [CLASS("c-mp2", "Sorcerer", 5)],
+    abilityBases: { mind: 12 },
+    abilityAdjustments: {}
+  });
+  const cls = CLASS("c-mp2", "Sorcerer", 5);
+  actor.system.sw25EffectMods = { combat: { magicPower: 2, spellcasting: -1 }, skills: { all: -4 } };
+  const parts = spellcastingMagicPowerParts(actor, cls);
+  const row = parts.find(p => p.label === "Effects");
+  assert.equal(row.value, -3, "Effects = skill.all (-4) + combat.magicPower (2) + combat.spellcasting (-1)");
+  assert.equal(row.locked, true);
+  assert.equal(spellDamageMagicPower(actor, cls), 9, "damage Magic Power = class 5 + INT +2 + combat.magicPower 2; combat.spellcasting (-1) NEVER enters");
+  record("spellcastingMagicPowerParts: combat.spellcasting joins the SV row; damage Magic Power ignores it");
 }
 
 // Pure resistance resolution: ordinary comparison is STRICT (ties resist).

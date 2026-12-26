@@ -7,6 +7,7 @@
   <section class="sw25-effect-inspector-section">
     <h3>Effect</h3>
     <p class="sw25-effect-inspector-summary">{{effect.changesSummary}}</p>
+    {{#if effect.tableBranch}}<p class="sw25-effect-inspector-table-branch">2d table (rolled {{effect.tableBranch.roll}} &rarr; {{effect.tableBranch.min}}&ndash;{{effect.tableBranch.max}}): {{effect.tableBranch.text}}{{#if effect.tableBranch.note}} <em>{{effect.tableBranch.note}}</em>{{/if}}</p>{{/if}}
     {{#if effect.consequence}}<p class="sw25-effect-inspector-consequence">{{effect.consequence}}</p>{{/if}}
   </section>
 

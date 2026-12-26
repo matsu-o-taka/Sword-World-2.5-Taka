@@ -289,7 +289,8 @@ function makeEffect({
   damageType = null,
   duration = v14IndefiniteDuration(),
   disabled = false,
-  casterUUID = null
+  casterUUID = null,
+  castId = null
 } = {}) {
   return new MockEffect({
     type: "sw25Effect",
@@ -305,6 +306,7 @@ function makeEffect({
       remainingDuration,
       durationScale,
       casterUUID,
+      castId,
       effectType: null,
       familyPolicy,
       damageType,
@@ -402,6 +404,36 @@ const { SW25_EFFECT_SUBTYPE } = effectsTab;
   });
   assert.equal(decision5.policy, "spell");
   record("absent familyPolicy defaults to spell (DEC-3)");
+
+  // DEC-8: one castId per casting is shared by every representation of that
+  // cast. Effects created by the SAME casting are one application group and
+  // never stack against each other (Phase 10: Insanity 10-12 creates two
+  // restriction effects, attack + spellcast, in one cast).
+  const sameCast = resolveSw25Stacking({
+    actor: new MockActor("a4", "Target"),
+    application: applyPayload({ family: "Insanity", castId: "cast-same" }),
+    existing: [makeEffect({ family: "Insanity", castId: "cast-same" })]
+  });
+  assert.equal(sameCast.outcome, "accumulate");
+  assert.equal(sameCast.replaceIds, undefined);
+  record("same castId: representations of one casting never conflict (DEC-8)");
+
+  const otherCast = resolveSw25Stacking({
+    actor: new MockActor("a5", "Target"),
+    application: applyPayload({ family: "Insanity", castId: "cast-new" }),
+    existing: [makeEffect({ family: "Insanity", castId: "cast-same" })]
+  });
+  assert.equal(otherCast.outcome, "choice-required");
+  assert.equal(otherCast.code, "same-family-recast");
+  record("different castId: a recast still asks the target (DEC-3)");
+
+  const noCast = resolveSw25Stacking({
+    actor: new MockActor("a6", "Target"),
+    application: applyPayload({ family: "Insanity" }),
+    existing: [makeEffect({ family: "Insanity" })]
+  });
+  assert.equal(noCast.outcome, "choice-required");
+  record("absent castId: legacy effects keep the recast choice (no grouping)");
 
   // No duplicated identity fields are persisted (DEC-49): the approved v1
   // normalizer flags stackKey/familyKey/canonicalName as foreign.

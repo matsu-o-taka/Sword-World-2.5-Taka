@@ -616,6 +616,7 @@ const genericValues = (overrides = {}) => ({
   const options = sw25GenericModifierTargetOptions();
   const flat = options.flatMap(group => group.options.map(option => option.id));
   assert.ok(flat.includes("combat.defense"), "the combat group carries Defense");
+  assert.ok(flat.includes("combat.spellcasting"), "the combat group carries Spellcasting (Phase 10 M21)");
   assert.ok(flat.includes("skill.all"), "the skills group carries the all-wildcard");
   assert.ok(flat.some(id => id.startsWith("skill.") && id !== "skill.all"), "parameterized skill checks are offered");
   assert.equal(flat.includes("special.damageMatrix"), false, "reserved destinations are never offered");

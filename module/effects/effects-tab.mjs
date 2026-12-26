@@ -83,6 +83,29 @@ function readEffectSource(effect) {
 }
 
 /**
+ * Read the rolled 2d-table branch persisted on an sw25Effect by the cast flow
+ * (Phase 10, M21): `flags["sw25-taka"].sw25TableBranch = { roll, min, max,
+ * text, note }`. Read-only presentation: absent or malformed flags yield
+ * null (nothing invented, never written here).
+ * @param {object} effect - Effect document or plain stub.
+ * @returns {{roll: number, min: number, max: number, text: string,
+ *   note: string|null}|null}
+ */
+function readSw25TableBranchFlag(effect) {
+  let flags = effect?.flags;
+  if (!flags && typeof effect?.toObject === "function") {
+    try { flags = effect.toObject()?.flags; } catch { flags = null; }
+  }
+  const branch = flags?.["sw25-taka"]?.sw25TableBranch;
+  if (!branch || typeof branch !== "object" || Array.isArray(branch)) return null;
+  const { roll, min, max, text } = branch;
+  if (!Number.isInteger(roll) || !Number.isInteger(min) || !Number.isInteger(max) || min > max) return null;
+  if (typeof text !== "string") return null;
+  const note = typeof branch.note === "string" && branch.note.trim() !== "" ? branch.note : null;
+  return { roll, min, max, text, note };
+}
+
+/**
  * Build the editable unified time-counter context for one effect (Phase 3
  * U6): the amount in the scale's unit, the selectable units and whether this
  * viewer may edit it. Presentation/context only — the write, its unit
@@ -650,6 +673,9 @@ export function describeSw25Effect(effect, resolve = null, options = {}) {
     consequence: mechanics.consequence,
     // Concealment phrase (Phase 9, M16): "blocks ... perception" or null.
     concealmentLabel: mechanics.concealmentLabel,
+    // Rolled 2d-table branch (Phase 10, M21): the branch flags stamped by the
+    // cast flow ({roll, min, max, text, note}), or null when absent/invalid.
+    tableBranch: readSw25TableBranchFlag(effect),
     // Mechanical changes.
     changes,
     // Applied condition (Phase 1, M05), as stored: primary + co-applied ids
