@@ -118,6 +118,12 @@ function successValueOf(document) {
   return typeof value === "number" && Number.isInteger(value) ? value : 0;
 }
 
+/** Casting identity of an effect or application (DEC-8), or null. */
+function castIdOf(document) {
+  const value = systemLike(document).castId;
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+}
+
 /** Round-managed remaining duration of an effect or application, or null. */
 function remainingDurationOf(document) {
   const value = systemLike(document).remainingDuration;
@@ -671,7 +677,18 @@ export function resolveSw25Stacking({ actor, application, existing } = {}) {
     return unresolved("stacking-policy-unregistered",
       `No stacking policy is registered for familyPolicy "${requested}"; the application is neither accumulated nor replaced and nothing is written (DEC-44: no silent outcomes).`);
   }
-  const context = { actor, application, existing: Array.isArray(existing) ? existing : [] };
+  // DEC-8: one `castId` per casting is shared by every representation of that
+  // cast. Effects created by the SAME casting are one application group and
+  // never stack against each other (Phase 10: Insanity 10-12 creates two
+  // restriction effects, attack + spellcast, in one cast); only effects of
+  // OTHER castings (or legacy effects without a castId) can conflict. An
+  // absent castId never groups anything.
+  const incomingCastId = castIdOf(application);
+  const existingEffects = Array.isArray(existing) ? existing : [];
+  const stackingExisting = incomingCastId === null
+    ? existingEffects
+    : existingEffects.filter(effect => castIdOf(effect) !== incomingCastId);
+  const context = { actor, application, existing: stackingExisting };
   let decision;
   try {
     decision = policy(context);
