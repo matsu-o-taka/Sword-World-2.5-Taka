@@ -232,11 +232,16 @@
    "mechanics": [
     {
      "id": "M25",
-     "params": {},
+     "params": {
+      "kind": "summon-fairy-mako",
+      "requirement": 5,
+      "contributionFormula": "min(stored - requirement, cost)",
+      "stoneAlwaysConsumed": true
+     },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "CR II p. 161 (spell entry); CR I pp. 158, 203, 295",
-     "note": "spot-check 2026-11-29: printed entry verified at CR II p. 161; mechanic M25 probe matched (special-mp)."
+     "ruleCitation": "CR II pp. 161-162 (spell entry, summoning and mako stone); CR I p. 158 (mako stone rules)",
+     "note": "Full text verified CR II pp. 161-162 + CR I p. 158: the mako economy is automated via the pre-cost options engine (Phase 11a): the stone must hold at least 5 MP, the first 5 MP are a sacrifice (not cost), contribution = min(stored - 5, cost), the caster pays the rest, and the stone is always consumed. [Metamagic/Time] and [Metamagic/Accuracy] multiply only the MP cost; the requirement and the one-stone rule never change."
     },
     {
      "id": "M05",
@@ -2449,11 +2454,25 @@
    "mechanics": [
     {
      "id": "M26",
-     "params": {},
+     "params": {
+      "grantIds": [
+       "dodge",
+       "targeting",
+       "weapon-proficiency-a",
+       "dual-wielding",
+       "repeated-strike-i",
+       "aimed-attack-i",
+       "power-strike-i",
+       "taunting-strike-i",
+       "lethal-strike-i",
+       "armor-piercer-i"
+      ],
+      "mode": "choice-dialog"
+     },
      "reviewState": "rule-validated",
      "provisional": false,
      "ruleCitation": "CR I p. 223 (spell entry); CR I p. 180 (feat acquisition)",
-     "note": "spot-check 2026-11-29: printed entry verified at CR I p. 223; mechanic M26 probe matched (grant-feat)."
+     "note": "Full text verified CR I p. 223: the target gains ONE of the ten printed Combat Feats (list verified; Targeting overlaps with [Magician]); grants resolve from accessible local compendia at cast time (Phase 11a); the Weapon Proficiency A/** specialization is recorded per-grant in the temporary-grant registry."
     }
    ]
   },
@@ -2911,11 +2930,17 @@
     },
     {
      "id": "M25",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "kind": "extra",
+      "base": 1,
+      "extraMax": 20,
+      "creditOnFailedResist": true,
+      "mpSaveAllowed": false
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 235 (spell entry)",
+     "note": "Full text verified CR I p. 235: the caster declares the transferred amount (max 20; cost 1 + amount) and the target recovers it when it fails to resist; [MP Save/**] cannot reduce this spell's cost (printed) - no MP Save adjustment input is offered."
     },
     {
      "id": "M29",
@@ -5067,6 +5092,19 @@
      "provisional": false,
      "ruleCitation": null,
      "note": null
+    },
+    {
+     "id": "M25",
+     "params": {
+      "kind": "summon-fairy-mako",
+      "requirement": 5,
+      "contributionFormula": "min(stored - requirement, cost)",
+      "stoneAlwaysConsumed": true
+     },
+     "reviewState": "rule-validated",
+     "provisional": false,
+     "ruleCitation": "CR II pp. 162-164 (variant entry; 'It is the same as [Summon Fairy]' with &Mako Stone 5 pts.)",
+     "note": "Full text verified (Phase 11a): the variant repeats the Summon Fairy mako rule with requirement 5; cost/stone automation applies (Phase 11a); the summoning itself stays at the table (M09 governs the exemplar only)."
     }
    ]
   },
@@ -5731,19 +5769,32 @@
     },
     {
      "id": "M25",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "kind": "base-plus-target-level",
+      "base": 10,
+      "mpSaveOnComputedBase": true
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "ML p. 23 (spell entry)",
+     "note": "Full text verified ML p. 23: cost = 10 + the target's level (adventurer or monster level); [MP Save] reductions apply to the computed basic MP cost (printed) - the option dialog admits a manual signed MP Save adjustment (no feat lookup is automated)."
     },
     {
      "id": "M23",
-     "params": {},
+     "params": {
+      "action": "major",
+      "duration": {
+       "seconds": 10,
+       "rounds": 1
+      },
+      "cardLines": [
+       "The target can make one additional Major Action in its turn; the effect ends when the target's turn ends."
+      ]
+     },
      "reviewState": "rule-validated",
      "provisional": false,
      "ruleCitation": "Monstrous Lore p. 23 (spell entry); CR I p. 139",
-     "note": "spot-check 2026-11-29: printed entry verified at Monstrous Lore p. 23; mechanic M23 probe matched (action-economy)."
+     "note": "Full text verified ML p. 23: the extra-Major-Action behavior is informational (Phase 11a): persistent effect 10 seconds (1 round) + card line; no action tracker."
     }
    ]
   },
@@ -5852,11 +5903,26 @@
    "mechanics": [
     {
      "id": "M25",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "kind": "variant",
+      "variants": [
+       {
+        "id": "neg",
+        "cost": 14,
+        "resistance": "neg",
+        "default": true
+       },
+       {
+        "id": "temporary",
+        "cost": 21,
+        "resistance": "temporary"
+       }
+      ]
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "ML p. 26 (spell entry)",
+     "note": "Full text verified ML p. 26: the variant choice (14 MP -> Resistance Neg, default; 21 MP -> Resistance Temporary) is automated (Phase 11a); the persistent effect carries the printed -2 action-check penalty metadata (Undead/Daemon only) as information."
     },
     {
      "id": "M04",
@@ -8902,12 +8968,14 @@
     {
      "id": "M26",
      "params": {
-      "feat or ability": "Targeting"
+      "feat or ability": "Targeting",
+      "ability": "lock-on-targeting",
+      "representation": "effect-info"
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "MA p. 96 (spell entry)",
+     "note": "Full text verified MA p. 96: the 'similar to [Targeting]' information is carried as an effect on the target (18 r); no feat is granted and no Item is created; stray-shot mechanics stay manual (Phase 11a)."
     }
    ]
   },
@@ -9902,12 +9970,20 @@
     {
      "id": "M23",
      "params": {
-      "count": 1
+      "count": 1,
+      "action": "major",
+      "duration": {
+       "seconds": 10,
+       "rounds": 1
+      },
+      "cardLines": [
+       "One additional Major Action on the first turn within the duration; the effect is lost once it occurs."
+      ]
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 149 (spell entry)",
+     "note": "Full text verified CR II p. 149: +1 Major Action on the first turn within the duration, lost once it occurs - informational (Phase 11a): persistent effect 10 seconds (1 round) + card line; no action tracker."
     }
    ]
   },
@@ -10063,6 +10139,19 @@
      "provisional": false,
      "ruleCitation": null,
      "note": null
+    },
+    {
+     "id": "M25",
+     "params": {
+      "kind": "summon-fairy-mako",
+      "requirement": 5,
+      "contributionFormula": "min(stored - requirement, cost)",
+      "stoneAlwaysConsumed": true
+     },
+     "reviewState": "rule-validated",
+     "provisional": false,
+     "ruleCitation": "CR II pp. 162-164 (variant entry; 'It is the same as [Summon Fairy]' with &Mako Stone 5 pts.)",
+     "note": "Full text verified (Phase 11a): the variant repeats the Summon Fairy mako rule with requirement 5; cost/stone automation applies (Phase 11a); the summoning itself stays at the table (M09 governs the exemplar only)."
     }
    ]
   },
@@ -11225,6 +11314,19 @@
      "provisional": false,
      "ruleCitation": null,
      "note": null
+    },
+    {
+     "id": "M25",
+     "params": {
+      "kind": "summon-fairy-mako",
+      "requirement": 5,
+      "contributionFormula": "min(stored - requirement, cost)",
+      "stoneAlwaysConsumed": true
+     },
+     "reviewState": "rule-validated",
+     "provisional": false,
+     "ruleCitation": "CR II pp. 162-164 (variant entry; 'It is the same as [Summon Fairy]' with &Mako Stone 5 pts.)",
+     "note": "Full text verified (Phase 11a): the variant repeats the Summon Fairy mako rule with requirement 5; cost/stone automation applies (Phase 11a); the summoning itself stays at the table (M09 governs the exemplar only)."
     }
    ]
   },
@@ -11237,12 +11339,16 @@
     {
      "id": "M26",
      "params": {
-      "feat or ability": "Aimed Attack I"
+      "feat or ability": "Aimed Attack I",
+      "grantIds": [
+       "aimed-attack-i"
+      ],
+      "ability": "pack-leader-aimed-attack"
      },
      "reviewState": "rule-validated",
      "provisional": false,
      "ruleCitation": "Monstrous Lore p. 21 (spell entry); CR I p. 180 (feat acquisition)",
-     "note": "spot-check 2026-11-29: printed entry verified at Monstrous Lore p. 21; mechanic M26 probe matched (grant-feat)."
+     "note": "Full text verified ML p. 21: the granted [Aimed Attack I] feat is a temporary grant linked to the effect; the Pack Leader [Aimed Attack] ability is carried as effect information (no ability Item exists in any accessible source; Phase 11a)."
     }
    ]
   },
@@ -11435,12 +11541,20 @@
     {
      "id": "M23",
      "params": {
-      "kind": "combine two casts in one Major Action"
+      "kind": "combine two casts in one Major Action",
+      "action": "major",
+      "duration": {
+       "seconds": 10,
+       "rounds": 1
+      },
+      "cardLines": [
+       "The caster can cast two different [...Bomb] spells at the same time with one Major Action; both must share the same target."
+      ]
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "MA p. 131 (spell entry)",
+     "note": "Full text verified MA p. 131: two different [...Bomb] spells with one Major Action on the same target - informational (Phase 11a): persistent effect 10 seconds (1 round) + card line; no action tracker."
     }
    ]
   },
@@ -11452,11 +11566,14 @@
    "mechanics": [
     {
      "id": "M25",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "kind": "target-level",
+      "sumWithTargetsMetamagic": true
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 161 (spell entry)",
+     "note": "Full text verified CR III p. 161: the cost is the target's level ([Metamagic/Targets] sums levels); a target without a usable level blocks the cast before any cost; the 'sent away' outcome is stated on the card (table-level)."
     },
     {
      "id": "M29",
@@ -12795,6 +12912,19 @@
      "provisional": false,
      "ruleCitation": null,
      "note": null
+    },
+    {
+     "id": "M25",
+     "params": {
+      "kind": "summon-fairy-mako",
+      "requirement": 5,
+      "contributionFormula": "min(stored - requirement, cost)",
+      "stoneAlwaysConsumed": true
+     },
+     "reviewState": "rule-validated",
+     "provisional": false,
+     "ruleCitation": "CR II pp. 162-164 (variant entry; 'It is the same as [Summon Fairy]' with &Mako Stone 5 pts.)",
+     "note": "Full text verified (Phase 11a): the variant repeats the Summon Fairy mako rule with requirement 5; cost/stone automation applies (Phase 11a); the summoning itself stays at the table (M09 governs the exemplar only)."
     }
    ]
   },
@@ -14105,12 +14235,19 @@
     {
      "id": "M26",
      "params": {
-      "feat or ability": "Sword's Grace"
+      "feat or ability": "Sword's Grace",
+      "ability": "grace-of-lumiere",
+      "choices": [
+       "Change Fate",
+       "Gentle Water",
+       "Body Of Flame",
+       "Wings Of The Wind"
+      ]
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 144 (spell entry)",
+     "note": "Full text verified CR II p. 144: the spell grants one of the four graces for 1 hour (equivalent to 1st level regardless of target level); the 'already has' exclusion uses the target's race mapping plus active grace effects; the spell prints [Sword's Grace/Body Of Flame] while the Dwarf race prints [Sword's Grace/Flame Body] - the alias map covers both spellings. No ability Item is created (Phase 11a)."
     }
    ]
   },
@@ -14764,6 +14901,19 @@
      "provisional": false,
      "ruleCitation": null,
      "note": null
+    },
+    {
+     "id": "M25",
+     "params": {
+      "kind": "summon-fairy-mako",
+      "requirement": 5,
+      "contributionFormula": "min(stored - requirement, cost)",
+      "stoneAlwaysConsumed": true
+     },
+     "reviewState": "rule-validated",
+     "provisional": false,
+     "ruleCitation": "CR II pp. 162-164 (variant entry; 'It is the same as [Summon Fairy]' with &Mako Stone 5 pts.)",
+     "note": "Full text verified (Phase 11a): the variant repeats the Summon Fairy mako rule with requirement 5; cost/stone automation applies (Phase 11a); the summoning itself stays at the table (M09 governs the exemplar only)."
     }
    ]
   },
@@ -15729,6 +15879,19 @@
      "provisional": false,
      "ruleCitation": "CR II p. 162 (spell entry); CR II pp. 161-163 (summoning/mako stone); CR I pp. 158, 203, 295",
      "note": "spot-check 2026-11-29: printed entry verified at CR II p. 162; mechanic M09 probe matched (summon)."
+    },
+    {
+     "id": "M25",
+     "params": {
+      "kind": "summon-fairy-mako",
+      "requirement": 5,
+      "contributionFormula": "min(stored - requirement, cost)",
+      "stoneAlwaysConsumed": true
+     },
+     "reviewState": "rule-validated",
+     "provisional": false,
+     "ruleCitation": "CR II pp. 162-164 (variant entry; 'It is the same as [Summon Fairy]' with &Mako Stone 5 pts.)",
+     "note": "Full text verified (Phase 11a): the variant repeats the Summon Fairy mako rule with requirement 5; cost/stone automation applies (Phase 11a); the summoning itself stays at the table (M09 governs the exemplar only)."
     }
    ]
   },
@@ -16314,11 +16477,20 @@
     },
     {
      "id": "M23",
-     "params": {},
+     "params": {
+      "action": "major",
+      "duration": {
+       "seconds": 60,
+       "rounds": 6
+      },
+      "cardLines": [
+       "Roll 1d at the end of the target's turn: on 5-6, one additional Major Action that turn (once per turn)."
+      ]
+     },
      "reviewState": "rule-validated",
      "provisional": false,
      "ruleCitation": "CR III p. 139 (spell entry); CR I p. 139",
-     "note": "spot-check 2026-11-29: printed entry verified at CR III p. 139; mechanic M23 probe matched (action-economy)."
+     "note": "Full text verified CR III p. 139: the 1d end-of-turn roll for an additional Major Action (5-6, once per turn) is informational (Phase 11a): persistent effect 1 minute (6 rounds) + card line; no action tracker."
     }
    ]
   },
@@ -16330,11 +16502,14 @@
    "mechanics": [
     {
      "id": "M25",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "kind": "fixed",
+      "blockMetamagicTargets": true
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "AB p. 22 (spell entry)",
+     "note": "Full text verified AB p. 22: base version only, MP 2; [Metamagic/Targets] is prohibited (printed notice) and rejected with a warning; 'once per round per target' is stated on the card (table-level)."
     },
     {
      "id": "M05",
@@ -18151,12 +18326,22 @@
     {
      "id": "M26",
      "params": {
-      "feat or ability": "one magic combat feat"
+      "feat or ability": "one magic combat feat",
+      "grantIds": [
+       "targeting",
+       "magic-convergence",
+       "magic-control",
+       "hawk-eye",
+       "violentcast-i",
+       "mp-save"
+      ],
+      "mode": "choice-dialog",
+      "prerequisiteNote": true
      },
      "reviewState": "rule-validated",
      "provisional": false,
      "ruleCitation": "CR II p. 131 (spell entry); CR I p. 180 (feat acquisition)",
-     "note": "spot-check 2026-11-29: printed entry verified at CR II p. 131; mechanic M26 probe matched (grant-feat)."
+     "note": "Full text verified CR II p. 131: the six printed feats (list verified); the target must satisfy the prerequisites for learning the feat (printed) - the dialog asks for confirmation without parsing it; MP Save/** grants are renamed with the chosen class."
     }
    ]
   },
@@ -18610,11 +18795,13 @@
     },
     {
      "id": "M25",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "kind": "fixed"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "AB p. 25 (spell entry)",
+     "note": "Full text verified AB p. 25: base version only; Power 40 + Magic Power slashing damage via the spell's own power-table row 40 (M01 params unchanged); enhancement rows are not offered."
     },
     {
      "id": "M29",
@@ -18766,14 +18953,6 @@
      "provisional": false,
      "ruleCitation": "Abyss Breaker p. 22 (entry)",
      "note": "[M10 class C] Pocket Shallow Abyss storing one object — pocket dimension, GM-managed."
-    },
-    {
-     "id": "M23",
-     "params": {},
-     "reviewState": "auto",
-     "provisional": false,
-     "ruleCitation": null,
-     "note": null
     },
     {
      "id": "M29",
@@ -19232,11 +19411,33 @@
     },
     {
      "id": "M25",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "kind": "mode-dialog",
+      "modes": [
+       {
+        "id": "minor",
+        "cost": 8,
+        "power": 20,
+        "critical": 9
+       },
+       {
+        "id": "major",
+        "cost": 10,
+        "power": 30,
+        "critical": 10
+       },
+       {
+        "id": "ancient",
+        "cost": 12,
+        "power": 40,
+        "critical": 11
+       }
+      ]
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 141 (spell entry)",
+     "note": "Full text verified CR II p. 141: the printed mode table (Minor 8 MP / Power 20 / Crit 9; Major 10 / 30 / 10; Ancient 12 / 40 / 11) is automated via the pre-cost mode dialog (Phase 11a); the chosen mode drives cost and the damage parameters as button overrides - the spell Item is never mutated."
     },
     {
      "id": "M04",
@@ -19560,11 +19761,15 @@
    "mechanics": [
     {
      "id": "M25",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "kind": "target-level",
+      "sumWithTargetsMetamagic": true,
+      "resistance": "temporary"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 164 (spell entry)",
+     "note": "Full text verified CR II p. 164: the cost is the monster's level (sum with [Metamagic/Targets]); Temporary resistance; the persistent effect carries the printed -2 Skill Checks / -2 damage metadata."
     },
     {
      "id": "M14",
@@ -19664,11 +19869,21 @@
    "mechanics": [
     {
      "id": "M23",
-     "params": {},
+     "params": {
+      "action": "major",
+      "duration": {
+       "seconds": 60,
+       "rounds": 6
+      },
+      "cardLines": [
+       "Humanoid: roll 1d at the beginning of your next turn; on 3 or less, no movement or Major Actions that turn.",
+       "Barbarous: roll 1d at the end of each turn; on 4 or greater, one additional Major Action that turn (once per turn)."
+      ]
+     },
      "reviewState": "rule-validated",
      "provisional": false,
      "ruleCitation": "CR III p. 324 (spell entry); CR I p. 139",
-     "note": "spot-check 2026-11-29: printed entry verified at CR III p. 324; mechanic M23 probe matched (action-economy)."
+     "note": "Full text verified CR III p. 324: the two printed branches (Humanoid 1d <= 3 at turn start: no movement or Major Actions; Barbarous 1d >= 4 at turn end: one additional Major Action, once per turn) are informational card lines (Phase 11a); the rolls stay at the table."
     }
    ]
   },
@@ -20442,11 +20657,16 @@
    "mechanics": [
     {
      "id": "M25",
-     "params": {},
+     "params": {
+      "kind": "summon-fairy-mako",
+      "requirement": 10,
+      "contributionFormula": "min(stored - requirement, cost)",
+      "stoneAlwaysConsumed": true
+     },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "CR III p. 162 (spell entry); CR I pp. 158, 203, 295",
-     "note": "spot-check 2026-11-29: printed entry verified at CR III p. 162; mechanic M25 probe matched (special-mp)."
+     "ruleCitation": "CR III p. 162 (spell entry); CR I p. 158 (mako stone rules)",
+     "note": "Full text verified CR III p. 162: Fairy Lord repeats &Mako Stone 10 pts. (requirement 10); same sacrifice/contribution/always-consumed semantics as [Summon Fairy] (Phase 11a)."
     },
     {
      "id": "M09",

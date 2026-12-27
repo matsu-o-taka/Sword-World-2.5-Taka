@@ -433,7 +433,10 @@
     "once"
    ],
    "paramKeys": [
+    "action",
+    "cardLines",
     "count",
+    "duration",
     "kind"
    ],
    "ruleRefs": [
@@ -463,7 +466,22 @@
     "source",
     "limit"
    ],
-   "paramKeys": [],
+   "paramKeys": [
+    "base",
+    "blockMetamagicTargets",
+    "contributionFormula",
+    "creditOnFailedResist",
+    "extraMax",
+    "kind",
+    "modes",
+    "mpSaveAllowed",
+    "mpSaveOnComputedBase",
+    "requirement",
+    "resistance",
+    "stoneAlwaysConsumed",
+    "sumWithTargetsMetamagic",
+    "variants"
+   ],
    "ruleRefs": [
     "CR I pp. 158, 203, 295"
    ],
@@ -477,7 +495,13 @@
     "prerequisites"
    ],
    "paramKeys": [
-    "feat or ability"
+    "ability",
+    "choices",
+    "feat or ability",
+    "grantIds",
+    "mode",
+    "prerequisiteNote",
+    "representation"
    ],
    "ruleRefs": [
     "CR I p. 180 (feat acquisition)"
