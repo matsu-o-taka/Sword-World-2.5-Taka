@@ -59,6 +59,13 @@
       <label class="wide-field">Source URL <input type="url" name="system.sourceUrl" value="{{system.sourceUrl}}"></label>
     {{/if}}
 
+    {{#if isMakoStone}}
+      <label>Stored MP <input type="number" name="system.mp.value" value="{{system.mp.value}}" min="0"></label>
+      <label>Maximum MP <input type="number" name="system.mp.max" value="{{system.mp.max}}" min="0"></label>
+      <label class="wide-field">Description <textarea name="system.description">{{system.description}}</textarea></label>
+      <label class="wide-field">Source URL <input type="url" name="system.sourceUrl" value="{{system.sourceUrl}}"></label>
+    {{/if}}
+
     {{#if isAbility}}
       <label>Source
         <select name="system.source">

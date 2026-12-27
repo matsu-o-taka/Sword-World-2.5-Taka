@@ -621,7 +621,10 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     const languageOverride = Boolean(system.languagesInitialized);
     context.languages = languageOverride ? savedLanguages : importedNames.map(languageEntry);
     this._sheetLanguages = foundry.utils.deepClone(context.languages);
-    context.consumables = [...context.equipment, ...context.weapons].filter(item => item.system.consumable);
+    context.consumables = [
+      ...[...context.equipment, ...context.weapons].filter(item => item.system.consumable),
+      ...[...this.actor.items].filter(item => item.type === "makoStone")
+    ];
     context.inventoryItems = [
       ...context.equipment,
       ...context.weapons.filter(item => item.system.inventoryPrimary !== false),
@@ -1307,8 +1310,8 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
   }
 
   async _openAddInventoryDialog() {
-    const content=`<form><div class="form-group"><label>Name</label><input name="name"></div><div class="form-group"><label>Type</label><select name="type"><option value="weapon">Weapon</option><option value="armour">Armour</option><option value="equipment" selected>Equipment</option></select></div><div class="form-group"><label>Quantity</label><input type="number" name="quantity" value="1" min="1"></div><label><input type="checkbox" name="consumable"> Consumable</label><hr><div class="form-group"><label>Import URL</label><input name="url" placeholder="http://sw25.wikidot.com/items:adventure-tools"></div></form>`;
-    new Dialog({title:"Add Inventory Item",content,buttons:{manual:{label:"Add Manually",callback:async h=>{const type=h.find('[name=type]').val(); await this.actor.createEmbeddedDocuments("Item",[{name:String(h.find('[name=name]').val()||'New Item'),type,system:{quantity:Number(h.find('[name=quantity]').val()||1),consumable:h.find('[name=consumable]').is(':checked')}}]);}},import:{label:"Import Link",callback:async h=>{const url=String(h.find('[name=url]').val()||'').trim(); if(url){try{await game.sw25.importer.importUrl(url,this.actor);}catch(e){ui.notifications.warn('Item-page importing will be fleshed out next; add this item manually for now.');}}}}}}).render(true);
+    const content=`<form><div class="form-group"><label>Name</label><input name="name"></div><div class="form-group"><label>Type</label><select name="type"><option value="weapon">Weapon</option><option value="armour">Armour</option><option value="equipment" selected>Equipment</option><option value="makoStone">Mako Stone</option></select></div><div class="form-group" data-mako-fields><label>Stored MP</label><input type="number" name="mp" value="0" min="0"></div><div class="form-group" data-quantity-fields><label>Quantity</label><input type="number" name="quantity" value="1" min="1"></div><label data-quantity-fields><input type="checkbox" name="consumable"> Consumable</label><hr><div class="form-group"><label>Import URL</label><input name="url" placeholder="http://sw25.wikidot.com/items:adventure-tools"></div></form>`;
+    new Dialog({title:"Add Inventory Item",content,buttons:{manual:{label:"Add Manually",callback:async h=>{const type=h.find('[name=type]').val(); if(type==="makoStone"){const mp=Math.max(0,Number(h.find('[name=mp]').val())||0); await this.actor.createEmbeddedDocuments("Item",[{name:String(h.find('[name=name]').val()||'Mako Stone'),type:"makoStone",system:{mp:{value:mp,max:mp}}}]); return;} await this.actor.createEmbeddedDocuments("Item",[{name:String(h.find('[name=name]').val()||'New Item'),type,system:{quantity:Number(h.find('[name=quantity]').val()||1),consumable:h.find('[name=consumable]').is(':checked')}}]);}},import:{label:"Import Link",callback:async h=>{const url=String(h.find('[name=url]').val()||'').trim(); if(url){try{await game.sw25.importer.importUrl(url,this.actor);}catch(e){ui.notifications.warn('Item-page importing will be fleshed out next; add this item manually for now.');}}}}}}).render(true);
   }
 
   async _openAddLanguageDialog() {

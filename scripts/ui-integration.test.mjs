@@ -268,8 +268,79 @@ assert.ok(
   );
   assert.ok(
     !attackResolution.includes("sw25EffectModifier(monsterActor"),
-      "the raw sw25EffectModifier sums are gone — the assembly goes through the shared builder only"
+      "the raw sw25EffectModifier sums are gone - the assembly goes through the shared builder only"
   );
 }
+
+// ---------------------------------------------------------------------------
+// Phase 11a (M25): mako stone inventory integration.
+// One Item = one physical stone (no quantity anywhere in the mako path).
+// ---------------------------------------------------------------------------
+
+console.log("=== makoStone inventory integration ===");
+
+const itemSheetModule = await read("module/item/item-sheet.mjs");
+const itemSheetTemplate = await read("templates/item/item-sheet.hbs");
+
+// getData exposes the mako flag for the template branch.
+assert.ok(
+  itemSheetModule.includes('context.isMakoStone = this.item.type === "makoStone"'),
+  "item-sheet getData sets isMakoStone"
+);
+
+// The item sheet template gets a dedicated mako branch editing mp.value /
+// mp.max and the description, mirroring the isFeat branch style.
+assert.ok(itemSheetTemplate.includes("{{#if isMakoStone}}"),
+  "item-sheet template has an isMakoStone branch");
+assert.match(
+  itemSheetTemplate,
+  /\{\{#if isMakoStone\}\}[\s\S]*?name="system\.mp\.value"[\s\S]*?\{\{\/if\}\}/,
+  "isMakoStone branch edits system.mp.value"
+);
+assert.match(
+  itemSheetTemplate,
+  /\{\{#if isMakoStone\}\}[\s\S]*?name="system\.mp\.max"[\s\S]*?\{\{\/if\}\}/,
+  "isMakoStone branch edits system.mp.max"
+);
+
+// Actor sheet: consumables includes the mako stones; the inventory lists do not.
+assert.match(
+  actorSheet,
+  /context\.consumables = \[[\s\S]*?\[\.\.\.context\.equipment, \.\.\.context\.weapons\]\.filter\(item => item\.system\.consumable\)[\s\S]*?item\.type === "makoStone"[\s\S]*?\];/,
+  "consumables concat gains the makoStone filter"
+);
+assert.match(
+  actorSheet,
+  /\[\.\.\.this\.actor\.items\]\.filter\(item => item\.type === "makoStone"\)/,
+  "consumables include all makoStone items of the actor"
+);
+
+// The Add Inventory dialog offers the makoStone type and creates the stone
+// with mp.value = mp.max = the entered MP (no quantity on the mako path).
+assert.match(
+  actorSheet,
+  /<option value="makoStone">Mako Stone<\/option>/,
+  "Add Inventory dialog offers the Mako Stone type"
+);
+assert.match(
+  actorSheet,
+  /type === "makoStone"/,
+  "Add Inventory callback branches on the makoStone type"
+);
+assert.match(
+  actorSheet,
+  /mp:\s*\{\s*value:\s*mp,\s*max:\s*mp\s*\}/,
+  "Add Inventory creates the stone with mp.value = mp.max = entered MP"
+);
+
+// Character sheet: mako stones render stored MP instead of the disabled
+// quantity input on the Consumables row. Handlebars uses the lookup-safe
+// pattern (validated by scripts/check.mjs), so assert the compiled-safe
+// helper usage rather than a dotted subproperty.
+assert.match(
+  characterSheet,
+  /\{\{#if \(eq item\.type "makoStone"\)\}\}[\s\S]*?MP \{\{item\.system\.mp\.value\}\} \/ \{\{item\.system\.mp\.max\}\}[\s\S]*?\{\{else\}\}[\s\S]*?\{\{\/if\}\}/,
+  "Consumables row renders MP x/y for mako stones and the quantity input otherwise"
+);
 
 console.log("ui-integration: all checks passed");

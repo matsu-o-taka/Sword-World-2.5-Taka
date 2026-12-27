@@ -29,6 +29,7 @@ export class SW25ItemSheet extends foundry.appv1.sheets.ItemSheet {
     context.isSkill = this.item.type === "skill";
     context.isSpell = this.item.type === "spell";
     context.isEquipment = this.item.type === "equipment";
+    context.isMakoStone = this.item.type === "makoStone";
 
     if (context.isClass) {
       context.skillOptions = classEditorSkillOptions(context.system.skillChecks);
