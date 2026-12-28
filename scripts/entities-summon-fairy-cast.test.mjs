@@ -111,6 +111,14 @@ const caster = {
 
 {
   const calls = [];
+  const stone = {
+    id: "stone-1",
+    type: "makoStone",
+    name: "Test Stone",
+    system: { mp: { value: 8, max: 8 } },
+    async update(data) { this.system.mp.value = data["system.mp.value"]; },
+    async delete() { this.deleted = true; }
+  };
   const casterForCast = {
     uuid: "Actor.cast-caster",
     name: "Casting Caster",
@@ -120,6 +128,7 @@ const caster = {
       get: () => ({ id: "class-1", type: "class", name: "Fairy Tamer", system: { level: 1 } }),
       [Symbol.iterator]: function* () {
         yield { id: "class-1", type: "class", name: "Fairy Tamer", system: { level: 1 } };
+        yield stone;
       }
     },
     effects: [],
@@ -149,6 +158,9 @@ const caster = {
     applyCost: true,
     dialogs: {
       selectFairy: async ({ candidates }) => candidates[0].uuid,
+      // Phase 11a (M25): the summoning's mako sacrifice is declared through
+      // the pre-cost option seam (stone 8 → sacrifice 5, contributes 3).
+      declareCastOptions: async () => ({ castOptions: { stoneId: "stone-1" } }),
       entityEnv: {
         packs: [fairyPack],
         applySummon: async request => {
@@ -159,10 +171,11 @@ const caster = {
     }
   });
   assert.equal(castResult.cast, true);
-  assert.equal(casterForCast.system.mp.value, 14);
+  assert.equal(casterForCast.system.mp.value, 17, "the caster pays cost minus the stone contribution");
+  assert.equal(stone.deleted, true, "the sacrifice always consumes the stone");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].request.sourceUuid, "Compendium.arbitrary.fairies.fairy-1");
-  assert.equal(calls[0].mpAtDispatch, 14, "Summon Fairy dispatch runs after MP deduction");
+  assert.equal(calls[0].mpAtDispatch, 17, "Summon Fairy dispatch runs after MP deduction");
 }
 
 console.log("entities-summon-fairy-cast.test.mjs: OK");

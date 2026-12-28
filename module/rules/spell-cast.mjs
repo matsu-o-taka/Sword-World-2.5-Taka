@@ -119,6 +119,7 @@ import { sw25DispatchEscapeCast, sw25EscapeCastForSpell, sw25EscapePreCastAdviso
 import { sw25DeclareRemoval, sw25ResolveRemoval, sw25SpellRemovalBinding } from "./spell-removal.mjs";
 import { sw25SpellHasRiderTable } from "./spell-tables.mjs";
 import { applySw25SpellTableRiders } from "./spell-table-riders.mjs";
+import { sw25BuildCastOptionDialog, sw25NormalizeCastOptions, sw25SpellHasCostOptions, sw25SettleCastCost, sw25ValidateCastCost } from "./spell-cost-options.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 
@@ -519,7 +520,10 @@ const DEFAULT_DIALOGS = {
   // Task 7: the rules-stated activation check rolls through the same seam as
   // every other cast-time interaction — the sheet roll pattern (2d6 + the
   // composed skill modifier); tests stub it for deterministic outcomes.
-  rollActivationCheck: defaultRollActivationCheck
+  rollActivationCheck: defaultRollActivationCheck,
+  // Phase 11a (M25): the pre-cost option dialog (mako stones, mode tables,
+  // extras, variants, MP Save adjustments) through the shared seam.
+  declareCastOptions: sw25BuildCastOptionDialog
 };
 
 // The plain skill roll: the modifier is composed ONCE by
@@ -624,6 +628,19 @@ async function declareSummonFairyStep({ spell, dialogs = {} } = {}) {
     dialogs: { selectFairy: dialogs?.selectFairy },
     env: dialogs?.entityEnv ?? {}
   });
+}
+
+// Phase 11a (M25): the pre-cost option step. Only runs when the cast offers
+// cost options (a promoted M25 binding, the Summon Fairy family, or a usable
+// mako stone); a cancelled option dialog aborts the cast before any payment.
+// The dialog contract resolves to `{ castOptions } | null` — this step
+// unwraps the declared options for the validate/settle calls.
+async function declareCastOptionsStep({ actor, spell, castingClass, targets, dialogs }) {
+  if (!sw25SpellHasCostOptions(spell, actor)) return { castOptions: {} };
+  const declareCastOptions = dialogs?.declareCastOptions || DEFAULT_DIALOGS.declareCastOptions;
+  const result = await declareCastOptions({ actor, spell, castingClass, targets, dialogs, env: dialogs?.entityEnv ?? {} });
+  if (!result) return null;
+  return sw25NormalizeCastOptions(spell, result.castOptions ?? {});
 }
 
 /**
@@ -2054,9 +2071,15 @@ export function prepareSpellCast({ actor, spell, bypassRestriction = false } = {
     }
   }
 
+  // Phase 11a (M25): the early MP block only fires when the cast offers NO
+  // cost options. A mako stone, a promoted M25 cost binding or the Summon
+  // Fairy family opens the pre-cost option dialog instead — the exact
+  // affordability check runs there (sw25ValidateCastCost), after the
+  // declaration and before any payment.
   const cost = Math.max(0, Number(spell.system.mpCost ?? 0));
+  const costOptionsPending = sw25SpellHasCostOptions(spell, actor);
   const currentMP = characterResourceValue(actor, "mp");
-  if (currentMP < cost) return { blocked: true, reason: `${actor.name} does not have enough MP to cast ${spell.name}.` };
+  if (!costOptionsPending && currentMP < cost) return { blocked: true, reason: `${actor.name} does not have enough MP to cast ${spell.name}.` };
 
   // Phase 5 enforcement: the restriction gate is the LAST check — an
   // ordinarily invalid cast keeps its specific reason, and a restriction
@@ -2083,6 +2106,7 @@ export function prepareSpellCast({ actor, spell, bypassRestriction = false } = {
     blocked: false,
     castingClass,
     cost,
+    costOptionsPending,
     doubleStompTargets,
     regenerationTarget,
     needsPreviousMagicPower
@@ -2213,6 +2237,17 @@ function spellCastMetadata({ actor, spell, castingClass, cost }) {
   return `<div class="sw25-spell-cast-meta"><span><strong>${escape(castingClass.name)} Magic Power:</strong> ${spellDamageMagicPower(actor, castingClass)}</span><span><strong>MP:</strong> ${cost}</span><span><strong>Resistance:</strong> ${escape(resistance)}</span></div>`;
 }
 
+// Phase 11a (M25): the MP note splits when a mako stone paid part of the cost
+// — the metadata span above keeps the TOTAL, the note names the draw.
+function spellMpNote(actor, cost, costBreakdown, { still = false } = {}) {
+  const mako = Math.max(0, Number(costBreakdown?.mako) || 0);
+  const stoneName = costBreakdown?.stoneName;
+  if (mako <= 0 || !stoneName) {
+    return `<p class="sw25-spell-mp-note"><em>${escape(actor.name)} ${still ? "still spends" : "spends"} ${cost} MP.</em></p>`;
+  }
+  return `<p class="sw25-spell-mp-note"><em>${escape(actor.name)} ${still ? "still spends" : "spends"} ${costBreakdown.casterMp} MP and draws ${mako} MP from ${escape(stoneName)}.</em></p>`;
+}
+
 // The badge describes the spell's outcome, never its numeric SV. For multiple
 // targets, a fully affected target makes the overall result SUCCESS; if every
 // target resists, any Half result makes it RESISTED (partial effect), otherwise
@@ -2242,11 +2277,11 @@ function spellOutcomeBadge(automaticSuccess, targetResults) {
   return `<div class="sw25-spell-outcome"><span class="sw25-spell-outcome-badge ${className}">${label}</span></div>`;
 }
 
-async function postAutomaticFailureCard({ actor, spell, castingClass, cost, check, magicPowerParts = [] }) {
+async function postAutomaticFailureCard({ actor, spell, castingClass, cost, check, magicPowerParts = [], costBreakdown = null }) {
   const detailId = spellCardId();
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
-    content: `<div class="sw25-chat-card sw25-spell-card sw25-spell-failure"><h3>${escape(spell.name)}</h3>${spellModalityBadge("major")}<div class="sw25-spell-outcome"><span class="sw25-spell-outcome-badge sw25-spell-outcome-failure">FAILED</span></div>${spellCheckBlock(check, magicPowerParts, detailId)}${criticalFailureHTML()}<p class="sw25-spell-failure-note">The spell fizzles; its effects are not produced.</p>${spellCastMetadata({ actor, spell, castingClass, cost })}<p class="sw25-spell-mp-note"><em>${escape(actor.name)} still spends ${cost} MP.</em></p>${automaticFailureButton(actor)}</div>`
+    content: `<div class="sw25-chat-card sw25-spell-card sw25-spell-failure"><h3>${escape(spell.name)}</h3>${spellModalityBadge("major")}<div class="sw25-spell-outcome"><span class="sw25-spell-outcome-badge sw25-spell-outcome-failure">FAILED</span></div>${spellCheckBlock(check, magicPowerParts, detailId)}${criticalFailureHTML()}<p class="sw25-spell-failure-note">The spell fizzles; its effects are not produced.</p>${spellCastMetadata({ actor, spell, castingClass, cost })}${spellMpNote(actor, cost, costBreakdown, { still: true })}${automaticFailureButton(actor)}</div>`
   });
 }
 
@@ -2257,7 +2292,7 @@ async function postAutomaticFailureCard({ actor, spell, castingClass, cost, chec
 // the mechanical result of this cast.
 // Exported for the cast-card routing tests (the action block is the contract
 // under test; the function stays internal to the cast flow otherwise).
-export async function postCastCard({ actor, spell, castingClass, cost, modality, check = null, targetResults = [], magicPowerParts = [], immediateComponents = [] }) {
+export async function postCastCard({ actor, spell, castingClass, cost, modality, check = null, targetResults = [], magicPowerParts = [], immediateComponents = [], costBreakdown = null }) {
   const detailId = spellCardId();
   const automaticSuccess = modality === "major" && check?.automaticSuccess === true;
   const successValue = modality === "major" ? Number(check?.successValue ?? 0) : 0;
@@ -2338,7 +2373,7 @@ export async function postCastCard({ actor, spell, castingClass, cost, modality,
     lines.push('<p class="sw25-spell-table-note">Roll 2d for each affected target and consult the table.</p>');
   }
   lines.push(spellCastMetadata({ actor, spell, castingClass, cost }));
-  lines.push(`<p class="sw25-spell-mp-note"><em>${escape(actor.name)} spends ${cost} MP.</em></p>`);
+  lines.push(spellMpNote(actor, cost, costBreakdown));
   if (immediateComponents.some(component => component.kind === "created-water")) {
     lines.push('<p class="sw25-spell-immediate-result">The Healing Water is created now. A character must drink it using a Major Action to receive the listed healing; drinking and healing are not automatic.</p>');
   }
@@ -2534,11 +2569,25 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
   if (singleTargetDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
   const summonDeclaration = await declareSummonFairyStep({ actor, spell, dialogs });
   if (summonDeclaration?.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
+  // Phase 11a (M25): the pre-cost options (mako stone, mode, extra, variant,
+  // MP Save adjustment) are declared BEFORE any payment — a cancelled dialog
+  // or an unaffordable resolution aborts the cast with zero side effects.
+  const castOptions = await declareCastOptionsStep({ actor, spell, castingClass: prepared.castingClass, targets: singleTargetDeclaration.targets, dialogs });
+  if (!castOptions) return { cast: false, cancelled: true, mpSpent: 0 };
+  const settlement = sw25ValidateCastCost({
+    actor,
+    spell,
+    castingClass: prepared.castingClass,
+    targets: castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets }),
+    castOptions
+  });
+  if (!settlement.ok) { warn(settlement.reason); return { cast: false, mpSpent: 0 }; }
   await sw25EscapePreCastAdvisory({ actor, spell }, dialogs?.entityEnv ?? {});
 
   // (3) MP deduction happens immediately BEFORE the roll; a fizzle below
-  // never refunds it.
-  if (applyCost) await deductCastMP(actor, prepared.cost, spell);
+  // never refunds it. The mako stone (when used) is spent first and the
+  // caster pays only the remainder.
+  const costBreakdown = await sw25SettleCastCost({ actor, spell, castOptions, settlement, applyCost });
 
   // Phase 4 (ruling 7): the Major Action is committed here (the MP are
   // already spent — even an automatic failure performed the action). Mark the
@@ -2553,8 +2602,8 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
   // (CR1 p. 168), no effects are created, no damage is rolled. The MP stay
   // spent and the player may voluntarily register the Automatic Failure.
   if (check.automaticFailure) {
-    await postAutomaticFailureCard({ actor, spell, castingClass: prepared.castingClass, cost: prepared.cost, check, magicPowerParts });
-    return { cast: false, automaticFailure: true, mpSpent: prepared.cost, check };
+    await postAutomaticFailureCard({ actor, spell, castingClass: prepared.castingClass, cost: costBreakdown.total, check, magicPowerParts, costBreakdown });
+    return { cast: false, automaticFailure: true, mpSpent: costBreakdown.total, check };
   }
 
   // (2)+(6) Targets and their individual resistances (one shared check).
@@ -2587,7 +2636,10 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
       dialogs
     });
   } else {
-    const resistanceType = getSpellResistance(spell);
+    // Phase 11a (M25): a chosen Nature's Reprisal variant carries its own
+    // resistance (Neg 14 MP default / Temporary 21 MP); the printed default
+    // governs when no variant was declared.
+    const resistanceType = castOptions?.variant?.resistance ?? getSpellResistance(spell);
     targetResults = await resolveCastTargets({
       caster: actor,
       spell,
@@ -2614,10 +2666,10 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
 
   // (8) The cast card (with the check, the resistance results and the damage
   // button carrying the authentic SV) and the spell's own consequences.
-  await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: prepared.cost, modality: "major", check, targetResults, magicPowerParts, immediateComponents });
+  await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: costBreakdown.total, modality: "major", check, targetResults, magicPowerParts, immediateComponents, costBreakdown });
   await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults });
 
-  return { cast: true, check, targetResults, mpSpent: prepared.cost };
+  return { cast: true, check, targetResults, mpSpent: costBreakdown.total };
 }
 
 /**
@@ -2719,8 +2771,19 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
   if (singleTargetDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
   const summonDeclaration = await declareSummonFairyStep({ actor, spell, dialogs });
   if (summonDeclaration?.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
+  // Phase 11a (M25): the same pre-cost option seam as the Major flow.
+  const castOptions = await declareCastOptionsStep({ actor, spell, castingClass: prepared.castingClass, targets: singleTargetDeclaration.targets, dialogs });
+  if (!castOptions) return { cast: false, cancelled: true, mpSpent: 0 };
+  const settlement = sw25ValidateCastCost({
+    actor,
+    spell,
+    castingClass: prepared.castingClass,
+    targets: castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets }),
+    castOptions
+  });
+  if (!settlement.ok) { warn(settlement.reason); return { cast: false, mpSpent: 0 }; }
   await sw25EscapePreCastAdvisory({ actor, spell }, dialogs?.entityEnv ?? {});
-  if (applyCost) await deductCastMP(actor, prepared.cost, spell);
+  const costBreakdown = await sw25SettleCastCost({ actor, spell, castOptions, settlement, applyCost });
   // Phase 4 (ruling 7): a Minor Action (⏩) IS a turn action — the marker is
   // set too. Combat Preparation (△) happens before the rounds and never
   // marks the flag (the marker is turn-scoped).
@@ -2733,7 +2796,7 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
   let dispelDeclaration = null;
   if (isDispelMagicSpell(spell)) {
     const declaration = await declareDispelCancellation({ targets, dialogs });
-    if (declaration.cancelled) return { cast: false, cancelled: true, mpSpent: prepared.cost };
+    if (declaration.cancelled) return { cast: false, cancelled: true, mpSpent: costBreakdown.total };
     dispelDeclaration = declaration.selection;
   }
   const targetResults = isDispelMagicSpell(spell)
@@ -2741,7 +2804,8 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
     : await resolveCastTargets({
       caster: actor,
       spell,
-      resistanceType: getSpellResistance(spell),
+      // Phase 11a (M25): the variant's resistance overrides the printed one.
+      resistanceType: castOptions?.variant?.resistance ?? getSpellResistance(spell),
       successValue,
       targets,
       dialogs
@@ -2757,9 +2821,9 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
     entityEnv: dialogs?.entityEnv ?? {},
     summonDeclaration
   });
-  await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: prepared.cost, modality, check: null, targetResults, immediateComponents });
+  await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: costBreakdown.total, modality, check: null, targetResults, immediateComponents, costBreakdown });
   await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults });
-  return { cast: true, successValue, targetResults, mpSpent: prepared.cost };
+  return { cast: true, successValue, targetResults, mpSpent: costBreakdown.total };
 }
 
 /**

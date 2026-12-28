@@ -189,8 +189,6 @@ export async function sw25BuildCastOptionDialog({ actor, spell, castingClass, ta
   if (typeof override === "function") {
     return override({ actor, spell, castingClass, targets, env: env ?? envArg });
   }
-  const DialogV2 = envArg.DialogV2 ?? env?.DialogV2 ?? foundry?.applications?.api?.DialogV2;
-  if (typeof DialogV2?.wait !== "function") return null;
   const params = sw25SpellCostBinding(spell);
   const family = sw25SummonFairyFamilyForSpell(spell);
   const content = [
@@ -201,7 +199,11 @@ export async function sw25BuildCastOptionDialog({ actor, spell, castingClass, ta
     generalPiece(actor, spell, params),
     mpSavePiece(params, spell)
   ].filter(Boolean).join("");
+  // Nothing to ask (e.g. a family spell with no qualifying stone — the
+  // validator names the missing requirement): no dialog at all.
   if (!content) return { castOptions: {} };
+  const DialogV2 = envArg.DialogV2 ?? env?.DialogV2 ?? foundry?.applications?.api?.DialogV2;
+  if (typeof DialogV2?.wait !== "function") return null;
   const answer = await DialogV2.wait({
     window: { title: `${spell.name} — Cast options` },
     modal: true,
@@ -252,6 +254,28 @@ function findStoneById(actor, stoneId) {
 }
 
 /**
+ * Resolve the declared mode/variant ids into their binding objects so the
+ * downstream consumers (resistance override, damage overrides) read the full
+ * choice without re-querying the binding. Unknown ids stay as declared.
+ * @param {object} spell Spell Item document.
+ * @param {object|null} [castOptions] Declared options.
+ * @returns {object} The cast options with mode/variant normalized.
+ */
+export function sw25NormalizeCastOptions(spell, castOptions) {
+  const opts = { ...(castOptions ?? {}) };
+  const params = sw25SpellCostBinding(spell);
+  if (params?.kind === "mode-dialog" && typeof opts.mode === "string") {
+    const mode = (params.modes ?? []).find(entry => entry.id === opts.mode);
+    if (mode) opts.mode = mode;
+  }
+  if (params?.kind === "variant" && typeof opts.variant === "string") {
+    const variant = (params.variants ?? []).find(entry => entry.id === opts.variant);
+    if (variant) opts.variant = variant;
+  }
+  return opts;
+}
+
+/**
  * Resolve the exact cast cost from the declared options and the spell's
  * promoted M25 binding, then check affordability. NO document is written
  * here — settlement (sw25SettleCastCost) performs the writes.
@@ -266,7 +290,7 @@ function findStoneById(actor, stoneId) {
  *   sacrifice?: number}|{ok: false, reason: string}}
  */
 export function sw25ValidateCastCost({ actor, spell, castingClass, targets = [], castOptions } = {}) {
-  const opts = castOptions ?? {};
+  const opts = sw25NormalizeCastOptions(spell, castOptions);
   const family = sw25SummonFairyFamilyForSpell(spell);
   if (family) {
     const stone = findStoneById(actor, opts.stoneId);
@@ -291,7 +315,7 @@ export function sw25ValidateCastCost({ actor, spell, castingClass, targets = [],
   const params = sw25SpellCostBinding(spell);
   let cost;
   if (params?.kind === "mode-dialog") {
-    const mode = (params.modes ?? []).find(entry => entry.id === opts.mode);
+    const mode = (params.modes ?? []).find(entry => entry.id === (opts.mode?.id ?? opts.mode));
     if (!mode) return block("choose a mode");
     cost = Math.max(0, Number(mode.cost) || 0);
   } else if (params?.kind === "extra") {
@@ -299,7 +323,7 @@ export function sw25ValidateCastCost({ actor, spell, castingClass, targets = [],
     const extra = Math.max(0, Math.min(Number(opts.extra) || 0, max));
     cost = Math.max(0, Number(params.base) || 0) + extra;
   } else if (params?.kind === "variant") {
-    const variant = (params.variants ?? []).find(entry => entry.id === opts.variant);
+    const variant = (params.variants ?? []).find(entry => entry.id === (opts.variant?.id ?? opts.variant));
     if (!variant) return block("choose a variant");
     cost = Math.max(0, Number(variant.cost) || 0);
   } else if (params?.kind === "target-level") {
