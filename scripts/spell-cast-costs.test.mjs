@@ -329,9 +329,12 @@ const plainSpell = SPELL("plain-spell", "Phase Veil", {
   resistance: "cant"
 });
 
-// Fist of God (CR II p. 141): mode table drives the cost (8/10/12).
+// Fist of God (CR II p. 141): mode table drives the cost (8/10/12) and the
+// damage roll rides the mode's own Power Table row (hasPowerTable: true —
+// the card offers the damage button).
 const fistOfGod = SPELL("fist-of-god", "Fist of God", {
   mpCost: 8,
+  hasPowerTable: true,
   metadata: "Target: 1 enemy\nDuration: Instant\nResistance: Half",
   target: "character",
   duration: "Instant",
@@ -616,6 +619,30 @@ console.log("=== 5. Fist of God, mode ancient: 12 MP paid ===");
   assert.equal(result.cast, true, "the cast completes");
   assert.equal(result.mpSpent, 12, "the ancient mode costs 12 MP");
   assert.equal(caster.system.mp.value, 8, "the caster paid from their own MP");
+  // Phase 11a (M25): the damage button transports the declared mode's Power
+  // Table row, critical value and id (CR II p. 141 — the roll consults CR
+  // III's row 40 instead of the spell's own table; the Item is never written).
+  const modeCard = lastCard();
+  assert.ok(modeCard.includes('data-power-override="40"'), `the button transports the mode's Power row\n${modeCard}`);
+  assert.ok(modeCard.includes('data-critical-override="11"'), "the button transports the mode's critical value");
+  assert.ok(modeCard.includes('data-mode="ancient"'), "the button names the declared mode");
+
+  // Control: a plain power-table spell (no mode binding) renders the button
+  // WITHOUT any override attributes.
+  const plainTableSpell = SPELL("plain-table", "Energy Bolt", {
+    mpCost: 3,
+    hasPowerTable: true,
+    metadata: "Target: 1 enemy\nDuration: Instant\nResistance: Half",
+    target: "character",
+    duration: "Instant",
+    resistance: "half"
+  });
+  rollQueue.push([2, 3]);
+  await castSpellAsMajor({ actor: caster, spell: plainTableSpell });
+  const plainCard = lastCard();
+  assert.ok(plainCard.includes("roll-spell-damage"), "the plain spell still offers its damage button");
+  assert.ok(!plainCard.includes("data-power-override"), "no Power override without a declared mode");
+  assert.ok(!plainCard.includes("data-mode="), "no mode attribute without a declared mode");
 }
 
 console.log("=== 6. Nature's Reprisal variant drives the resistance type ===");

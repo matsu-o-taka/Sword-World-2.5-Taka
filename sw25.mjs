@@ -420,12 +420,17 @@ Hooks.on("renderChatMessageHTML", (message, html) => {
       // from the damage roll. An absent attribute means no cast SV (a
       // damage roll posted outside a cast) and no value is fabricated.
       const rawSuccessValue = button.dataset.successValue;
+      const rawPowerOverride = button.dataset.powerOverride;
+      const rawCriticalOverride = button.dataset.criticalOverride;
       await rollSpellPowerTableDamage({
         actor,
         spell,
         castingClass,
         targetActorUuid: button.dataset.targetId || null,
-        successValue: rawSuccessValue !== undefined && rawSuccessValue !== "" ? Number(rawSuccessValue) : null
+        successValue: rawSuccessValue !== undefined && rawSuccessValue !== "" ? Number(rawSuccessValue) : null,
+        powerOverride: rawPowerOverride !== undefined && rawPowerOverride !== "" ? Number(rawPowerOverride) : null,
+        criticalOverride: rawCriticalOverride !== undefined && rawCriticalOverride !== "" ? Number(rawCriticalOverride) : null,
+        mode: button.dataset.mode || null
       });
     });
   });

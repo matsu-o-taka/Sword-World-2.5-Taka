@@ -8,6 +8,7 @@ import { automaticFailureButton, criticalFailureHTML, isCriticalFailure, isPower
 import { signedValue, sw25EffectSourcesSuffix } from "./roll-modifiers.mjs";
 import { resolveSw25BaseActor, sw25ActorFromToken } from "./actor-identity.mjs";
 import { resolveSw25TableBranch, spellTableWithSource } from "./spell-tables.mjs";
+import { powerTableFor } from "./power-table-catalog.mjs";
 
 // The 7 hardcoded nature-spirit band constants were REMOVED in Phase 10:
 // the printed tables live in module/rules/spell-tables.mjs (SW25_SPELL_TABLES,
@@ -174,14 +175,33 @@ export function spellDamageMagicPower(actor, castingClass) {
 // eventually reuse an id already present in an older message.
 const spellDamageCardId = () => `spell-damage-card-${foundry.utils.randomID()}`;
 
-export async function rollSpellPowerTableDamage({ actor, spell, castingClass, successValue = null, targetActorUuid = null }) {
+export async function rollSpellPowerTableDamage({
+  actor,
+  spell,
+  castingClass,
+  successValue = null,
+  targetActorUuid = null,
+  powerOverride = null,
+  criticalOverride = null,
+  mode = null
+}) {
+  const hasPowerOverride = powerOverride !== null && powerOverride !== undefined;
+  const resolvedPowerTable = hasPowerOverride
+    ? powerTableFor(powerOverride, "core-rulebook-iii.power-table")
+    : null;
+  const tableSpell = hasPowerOverride
+    ? { ...spell, system: { ...spell.system, powerTable: resolvedPowerTable ?? {} } }
+    : spell;
+  const criticalValue = criticalOverride !== null && criticalOverride !== undefined
+    ? criticalOverride
+    : spell.system.critical;
   const chain = await resolveCriticalDamageChain({
     rollDamage: () => new Roll("2d6").evaluate(),
     resolveRoll: roll => {
       const diceTotal = naturalDiceTotal(roll);
       if (isCriticalFailure(roll)) return { automaticFailure:true, diceTotal };
-      const { result:tableValue } = resolvePowerTableResult(spell, diceTotal);
-      return { diceTotal, tableValue, critical:isPowerTableCritical(roll, spell.system.critical) };
+      const { result:tableValue } = resolvePowerTableResult(tableSpell, diceTotal);
+      return { diceTotal, tableValue, critical:isPowerTableCritical(roll, criticalValue) };
     }
   });
   if (chain.automaticFailure) {
@@ -204,6 +224,9 @@ export async function rollSpellPowerTableDamage({ actor, spell, castingClass, su
   // against the natural roll; never the attack or Spellcasting rule.
   const critical = chain.rolls.some(entry => entry.critical);
   const escape = value => foundry.utils.escapeHTML(String(value ?? ""));
+  const modeLabel = typeof mode === "string" && mode.trim() !== ""
+    ? ` — ${escape(mode)} mode (Power ${escape(powerOverride)}, Critical ${escape(criticalValue)})`
+    : "";
   const chainRows = chain.rolls.map((entry, index) =>
     `<li><span class="sw25-damage-breakdown-roll">${index === 0 ? "Initial roll" : `Critical continuation ${index}`}: ${entry.diceTotal} → ${entry.tableValue}</span><span class="sw25-damage-breakdown-running">Accumulated table damage: ${chain.rolls.slice(0, index + 1).reduce((sum, rollEntry) => sum + Number(rollEntry.tableValue ?? 0), 0)}</span>${entry.critical ? '<span class="sw25-damage-breakdown-critical">Critical — continuation rolled</span>' : ""}</li>`
   ).join("");
@@ -223,11 +246,14 @@ export async function rollSpellPowerTableDamage({ actor, spell, castingClass, su
     : "magical";
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor }),
-    content: `<div class="sw25-chat-card sw25-damage-card sw25-spell-damage"><h3>${escape(spell.name)} Damage</h3>${critical ? '<div class="sw25-damage-outcome"><span class="sw25-attack-outcome-badge sw25-attack-critical">CRITICAL DAMAGE</span></div>' : ""}<div class="sw25-damage-roll-sequence">${rollSteps}</div><div class="sw25-damage-stat sw25-damage-result" data-target="${totalId}"><div class="sw25-damage-stat-summary sw25-damage-result-summary" role="button" tabindex="0"><span class="sw25-damage-result-label">Damage</span><span class="sw25-damage-result-value">${total}</span><span class="sw25-damage-result-hint">breakdown</span></div><div class="sw25-damage-stat-detail" id="${totalId}" style="display:none;"><ul class="sw25-roll-breakdown">${chainRows}<li><strong>Accumulated table damage:</strong> ${powerTotal}</li><li><strong>Magic Power:</strong> ${signedValue(magicPowerParts.base)}</li>${(magicPowerParts.effect !== 0 || magicPowerParts.sources.length) ? `<li><strong>Effects:</strong> ${signedValue(magicPowerParts.effect)}${sw25EffectSourcesSuffix(magicPowerParts.sources, escape)}</li>` : ""}<li class="sw25-damage-breakdown-final"><strong>Final damage:</strong> ${total}</li></ul></div></div>${damageApplicationButton(total, damageNature, true, null, targetActorUuid, incomingDamageContext(spell))}</div>`
+    content: `<div class="sw25-chat-card sw25-damage-card sw25-spell-damage"><h3>${escape(spell.name)} Damage${modeLabel}</h3>${critical ? '<div class="sw25-damage-outcome"><span class="sw25-attack-outcome-badge sw25-attack-critical">CRITICAL DAMAGE</span></div>' : ""}<div class="sw25-damage-roll-sequence">${rollSteps}</div><div class="sw25-damage-stat sw25-damage-result" data-target="${totalId}"><div class="sw25-damage-stat-summary sw25-damage-result-summary" role="button" tabindex="0"><span class="sw25-damage-result-label">Damage</span><span class="sw25-damage-result-value">${total}</span><span class="sw25-damage-result-hint">breakdown</span></div><div class="sw25-damage-stat-detail" id="${totalId}" style="display:none;"><ul class="sw25-roll-breakdown">${chainRows}<li><strong>Accumulated table damage:</strong> ${powerTotal}</li><li><strong>Magic Power:</strong> ${signedValue(magicPowerParts.base)}</li>${(magicPowerParts.effect !== 0 || magicPowerParts.sources.length) ? `<li><strong>Effects:</strong> ${signedValue(magicPowerParts.effect)}${sw25EffectSourcesSuffix(magicPowerParts.sources, escape)}</li>` : ""}<li class="sw25-damage-breakdown-final"><strong>Final damage:</strong> ${total}</li></ul></div></div>${damageApplicationButton(total, damageNature, true, null, targetActorUuid, incomingDamageContext(spell))}</div>`
   });
   return {
     criticalFailure:false, total, spellSuccessValue, critical, chain:chain.rolls, magicPower,
-    diceTotal:chain.rolls[0].diceTotal, tableValue:chain.rolls[0].tableValue
+    diceTotal:chain.rolls[0].diceTotal, tableValue:chain.rolls[0].tableValue,
+    powerOverride: hasPowerOverride ? Number(powerOverride) : null,
+    criticalOverride: criticalOverride !== null && criticalOverride !== undefined ? Number(criticalOverride) : null,
+    mode: typeof mode === "string" && mode.trim() !== "" ? mode.trim() : null
   };
 }
 

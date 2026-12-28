@@ -2251,11 +2251,18 @@ function spellCheckBlock(check, magicPowerParts = [], detailId) {
     </div>`;
 }
 
-function rollDamageButton(actor, spell, castingClass, successValue, targetUuid = "") {
+function rollDamageButton(actor, spell, castingClass, successValue, targetUuid = "", castOptions = null) {
   // The AUTHENTIC cast SV travels to the damage procedure (DEC-6): the Power
   // Table never derives it. "0" is legitimate; the attribute is only absent
   // when there is genuinely no SV (impossible in a resolved cast).
-  return `<button type="button" data-sw25-chat-action="roll-spell-damage" data-actor-id="${escape(actor.id)}" data-item-id="${escape(spell.id)}" data-class-id="${escape(castingClass.id)}" data-target-id="${escape(targetUuid)}" data-success-value="${Number(successValue)}"><i class="fas fa-dice-d6"></i> Roll Damage</button>`;
+  const mode = canonicalSpellName(spell?.name).name.trim().toLocaleLowerCase() === "fist of god" ? castOptions?.mode : null;
+  const modeAttributes = mode
+    && Number.isFinite(Number(mode.power))
+    && Number.isFinite(Number(mode.critical))
+    && typeof mode.id === "string"
+    ? ` data-power-override="${Number(mode.power)}" data-critical-override="${Number(mode.critical)}" data-mode="${escape(mode.id)}"`
+    : "";
+  return `<button type="button" data-sw25-chat-action="roll-spell-damage" data-actor-id="${escape(actor.id)}" data-item-id="${escape(spell.id)}" data-class-id="${escape(castingClass.id)}" data-target-id="${escape(targetUuid)}" data-success-value="${Number(successValue)}"${modeAttributes}><i class="fas fa-dice-d6"></i> Roll Damage</button>`;
 }
 
 function rollHealingButton(actor, spell, castingClass, successValue, targetUuid = "") {
@@ -2449,8 +2456,8 @@ export async function postCastCard({ actor, spell, castingClass, cost, modality,
     // gate only removes the button when EVERY resolved target was excluded.
     actionBlock = (!targetResults.length || damageTargets.length)
       ? `<p class="sw25-spell-damage-action">${damageComponents.length
-        ? damageComponents.map(component => `${escape(component.targetName)}: ${rollDamageButton(actor, spell, castingClass, successValue, component.targetUuid)}`).join("<br>")
-        : rollDamageButton(actor, spell, castingClass, successValue, damageTargets.length === 1 ? damageTargets[0].target?.uuid ?? "" : "")}</p>`
+        ? damageComponents.map(component => `${escape(component.targetName)}: ${rollDamageButton(actor, spell, castingClass, successValue, component.targetUuid, castOptions)}`).join("<br>")
+        : rollDamageButton(actor, spell, castingClass, successValue, damageTargets.length === 1 ? damageTargets[0].target?.uuid ?? "" : "", castOptions)}</p>`
       : "";
   } else {
     // Phase 3 (M02 transfer): the binding-driven transfer flow. ONE button
