@@ -125,6 +125,11 @@ import { sw25BuildCastOptionDialog, sw25NormalizeCastOptions, sw25SpellHasCostOp
 // import creates no module cycle: temporary-grants.mjs never imports the cast
 // flow.
 import { sw25SpellGrantBinding } from "./temporary-grants.mjs";
+import {
+  sw25ActionEconomyDurationOverride,
+  sw25ActionEconomyLines,
+  sw25SpellActionEconomyBinding
+} from "./spell-action-economy.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 
@@ -1721,6 +1726,10 @@ function sw25ActivationCheckLine(outcome) {
  */
 export function hasCastPersistentComponent(spell) {
   if (isInstantXSpell(spell)) return true;
+  // Phase 11a (M23): reviewed extra-action spells own an informational
+  // persistent effect (same duration/lifecycle as any other cast). The
+  // additional action remains manual — no tracker or automation is installed.
+  if (sw25SpellActionEconomyBinding(spell)) return true;
   if (getSpellDurationData(spell).persistent === null) return false;
   // Phase 11a (M26): a rule-validated grant/ability binding owns a persistent
   // component too — the granted feat Item(s), the grace identity or the
@@ -1962,6 +1971,10 @@ export async function createCastEffects({ spell, caster, targetResults, successV
   // through the same persistent-effect path); the standard static marker
   // application never runs for it.
   const riderTableSpell = sw25SpellHasRiderTable(spell);
+  const actionEconomyBinding = sw25SpellActionEconomyBinding(spell);
+  const actionEconomyDuration = actionEconomyBinding
+    ? sw25ActionEconomyDurationOverride(spell)
+    : null;
   for (const result of eligible) {
     if (riderTableSpell) {
       await applySw25SpellTableRiders({
@@ -1985,6 +1998,21 @@ export async function createCastEffects({ spell, caster, targetResults, successV
     // Items (temporaryGrants), the grace identity rename and the ability
     // flags. Empty for every non-M26 spell.
     const m26Context = sw25M26ApplicationContext({ spell, castOptions, target: result.target });
+    const actionEconomyFlags = actionEconomyBinding
+      ? {
+          "sw25-taka": {
+            grantedAbility: {
+              kind: "action-economy",
+              spellName: String(spell?.name ?? ""),
+              citation: actionEconomyBinding.ruleCitation
+            }
+          }
+        }
+      : null;
+    const combinedTakaFlags = {
+      ...(m26Context.flags?.["sw25-taka"] ?? {}),
+      ...(actionEconomyFlags?.["sw25-taka"] ?? {})
+    };
     await applyInstantXPersistentEffect(result.target, {
       spellUuid: spell.uuid,
       casterUuid: caster.uuid,
@@ -2001,9 +2029,12 @@ export async function createCastEffects({ spell, caster, targetResults, successV
             durationOverride: { durationScale: "rounds", initialDuration: 1, remainingDuration: 1 },
             timeExtensionImmune: true
           }
+        : actionEconomyDuration ? { durationOverride: actionEconomyDuration }
         : {}),
       ...(chosenChanges ? { changes: chosenChanges } : {}),
-      ...(m26Context.flags ? { flags: m26Context.flags } : {}),
+      ...(m26Context.flags || actionEconomyFlags
+        ? { flags: { "sw25-taka": combinedTakaFlags } }
+        : {}),
       ...(m26Context.identityOverride ? { identityOverride: m26Context.identityOverride } : {}),
       ...(m26Context.temporaryGrants ? { temporaryGrants: m26Context.temporaryGrants } : {})
     });
@@ -2419,6 +2450,9 @@ export async function postCastCard({ actor, spell, castingClass, cost, modality,
   }
   if (canonicalSpellName(spell?.name).name.trim().toLocaleLowerCase() === "fast pain") {
     lines.push('<p class="sw25-spell-action-note">Fast Pain can be used once per round per target.</p>');
+  }
+  for (const line of sw25ActionEconomyLines(spell)) {
+    lines.push(`<p class="sw25-spell-action-note">${escape(line)}</p>`);
   }
   // Phase 11a (M26, Task 8): the grant/ability outcome of THIS cast is
   // announced per AFFECTED target — the granted feat (Weapon Mastery/
