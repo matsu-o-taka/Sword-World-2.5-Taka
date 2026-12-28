@@ -119,7 +119,7 @@ import { sw25DispatchEscapeCast, sw25EscapeCastForSpell, sw25EscapePreCastAdviso
 import { sw25DeclareRemoval, sw25ResolveRemoval, sw25SpellRemovalBinding } from "./spell-removal.mjs";
 import { sw25SpellHasRiderTable } from "./spell-tables.mjs";
 import { applySw25SpellTableRiders } from "./spell-table-riders.mjs";
-import { sw25BuildCastOptionDialog, sw25NormalizeCastOptions, sw25SpellHasCostOptions, sw25SettleCastCost, sw25ValidateCastCost, sw25M26ApplicationContext, sw25M26CardLine } from "./spell-cost-options.mjs";
+import { sw25BuildCastOptionDialog, sw25NormalizeCastOptions, sw25SpellHasCostOptions, sw25SettleCastCost, sw25ValidateCastCost, sw25M26ApplicationContext, sw25M26CardLine, sw25SpellCostBinding, requestTransferManaCredit } from "./spell-cost-options.mjs";
 // Phase 11a (M26): the rule-validated grant/ability bindings (CR I p. 223,
 // CR II pp. 131/144, ML p. 21, MA p. 96) own a persistent component. This
 // import creates no module cycle: temporary-grants.mjs never imports the cast
@@ -2417,6 +2417,9 @@ export async function postCastCard({ actor, spell, castingClass, cost, modality,
   if (sw25SpellHasRiderTable(spell)) {
     lines.push('<p class="sw25-spell-table-note">Roll 2d for each affected target and consult the table.</p>');
   }
+  if (canonicalSpellName(spell?.name).name.trim().toLocaleLowerCase() === "fast pain") {
+    lines.push('<p class="sw25-spell-action-note">Fast Pain can be used once per round per target.</p>');
+  }
   // Phase 11a (M26, Task 8): the grant/ability outcome of THIS cast is
   // announced per AFFECTED target — the granted feat (Weapon Mastery/
   // Magician/Sharp Attacker), the bestowed grace (Grace of Lumiere) or the
@@ -2488,7 +2491,7 @@ export async function postCastCard({ actor, spell, castingClass, cost, modality,
 // damage of that roll, never the cast (its effects were already created in
 // step 7). Regeneration and Exhaustive Sucking respect a resisted target:
 // their dedicated flows receive nothing when the target resisted.
-async function dispatchSpellConsequences({ actor, spell, castingClass, targetResults = [] }) {
+async function dispatchSpellConsequences({ actor, spell, castingClass, targetResults = [], castOptions = null }) {
   const doubleStomp = isDoubleStomp(spell);
   const regenerationSpell = regenerationSpellData(spell);
   if (specialDamageBands(spell).length > 0 && !doubleStomp) {
@@ -2498,6 +2501,23 @@ async function dispatchSpellConsequences({ actor, spell, castingClass, targetRes
     await rollDoubleStompDamage({ actor, spell, castingClass, targets: targetResults.map(result => result.target) });
   }
   if (isNaturalPower(spell)) await rollNaturalPower({ actor, spell });
+  const costBinding = sw25SpellCostBinding(spell);
+  if (costBinding?.kind === "extra" && costBinding.creditOnFailedResist === true) {
+    const extra = Math.max(0, Math.min(
+      Number(costBinding.extraMax) || 0,
+      Number(castOptions?.extra) || 0
+    ));
+    if (extra > 0) {
+      for (const result of targetResults ?? []) {
+        if (!result?.target || result.resisted) continue;
+        try {
+          await requestTransferManaCredit({ actor: result.target, amount: extra });
+        } catch (error) {
+          ui.notifications.error(error?.message || `Could not credit Transfer Mana to ${result.target.name}.`);
+        }
+      }
+    }
+  }
   if (regenerationSpell) {
     // The regeneration spell validates exactly ONE target in
     // prepareSpellCast; that target is the first resistance outcome.
@@ -2584,7 +2604,19 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
       parts: permanentMagicPowerParts
     });
     if (!modifiers) return { cast: false, cancelled: true, mpSpent: 0 };
-    const chosen = modifiers.map(normalizeModifier);
+    let chosen = modifiers.map(normalizeModifier);
+    const costBinding = sw25SpellCostBinding(spell);
+    if (costBinding?.blockMetamagicTargets === true) {
+      const prohibited = chosen.filter(part =>
+        String(part.label ?? "").trim().toLocaleLowerCase() === "metamagic/targets"
+      );
+      if (prohibited.length > 0) {
+        chosen = chosen.filter(part =>
+          String(part.label ?? "").trim().toLocaleLowerCase() !== "metamagic/targets"
+        );
+        warn(`${canonicalSpellName(spell.name).name} cannot be used with Metamagic/Targets (printed prohibition; AB p. 22).`);
+      }
+    }
     effectiveMagicPower = enabledModifiersTotal(chosen);
     // The card's breakdown shows the permanent composition plus only the
     // temporary rows the user added (the permanent ones are already listed).
@@ -2727,7 +2759,7 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
   // (8) The cast card (with the check, the resistance results and the damage
   // button carrying the authentic SV) and the spell's own consequences.
   await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: costBreakdown.total, modality: "major", check, targetResults, magicPowerParts, immediateComponents, costBreakdown, castOptions });
-  await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults });
+  await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults, castOptions });
 
   return { cast: true, check, targetResults, mpSpent: costBreakdown.total };
 }
@@ -2886,7 +2918,7 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
     castOptions
   });
   await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: costBreakdown.total, modality, check: null, targetResults, immediateComponents, costBreakdown, castOptions });
-  await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults });
+  await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults, castOptions });
   return { cast: true, successValue, targetResults, mpSpent: costBreakdown.total };
 }
 

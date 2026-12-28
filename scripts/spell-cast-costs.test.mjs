@@ -179,6 +179,9 @@ class MockActor {
     if (Object.prototype.hasOwnProperty.call(data ?? {}, "system.mp.value")) {
       this.system.mp.value = data["system.mp.value"];
     }
+    if (Array.isArray(data?.["system.combatStyles"])) {
+      this.system.combatStyles = structuredClone(data["system.combatStyles"]);
+    }
     return this;
   }
   getActiveTokens() { return []; }
@@ -194,7 +197,9 @@ const actorsCollection = [];
 const spellCollection = new Map();
 let gameTargets = [];
 let combatState = null;
+let gameIsGM = true;
 const socketEmissions = [];
+const socketHandlers = new Map();
 const uiMessages = [];
 
 globalThis.Roll = MockRoll;
@@ -251,13 +256,14 @@ globalThis.foundry = {
   utils: {
     escapeHTML: value => String(value ?? ""),
     randomID() { return `r${Math.random().toString(36).slice(2, 12)}`; },
+    deepClone: value => structuredClone(value),
     fromUuidSync: uuid => linkedDocuments.get(uuid) ?? featDocDocuments.get(uuid) ?? null,
     fromUuid: async uuid => linkedDocuments.get(uuid) ?? featDocDocuments.get(uuid) ?? null
   }
 };
 globalThis.game = {
   get user() {
-    return { get isGM() { return true; }, id: "gm-user", get targets() { return gameTargets; } };
+    return { get isGM() { return gameIsGM; }, id: gameIsGM ? "gm-user" : "player-user", get targets() { return gameTargets; } };
   },
   actors: actorsCollection,
   items: { get: uuid => spellCollection.get(uuid) ?? null },
@@ -268,7 +274,11 @@ globalThis.game = {
   users: { get activeGM() { return { id: "gm-user" }; } },
   socket: {
     async emit(_channel, payload) { socketEmissions.push(payload); },
-    on() {}
+    on(channel, handler) {
+      const list = socketHandlers.get(channel) ?? [];
+      list.push(handler);
+      socketHandlers.set(channel, list);
+    }
   },
   get combat() { return combatState; },
   combats: { get: () => null }
@@ -359,6 +369,28 @@ const transferMana = SPELL("transfer-mana", "Transfer Mana", {
   resistance: "neg"
 });
 
+const avoidFairy = SPELL("avoid-fairy", "Avoid Fairy", {
+  mpCost: 0,
+  metadata: "Target: 1 character\nDuration: 1 minute (6 rounds)\nResistance: Can't",
+  target: "character",
+  duration: "1 minute (6 rounds)",
+  resistance: "cant"
+});
+const multipleActor = SPELL("multiple-actor", "Multiple Actor/Crash Bear", {
+  mpCost: 0,
+  metadata: "Target: 1 character\nDuration: 1 minute (6 rounds)\nResistance: Can't",
+  target: "character",
+  duration: "1 minute (6 rounds)",
+  resistance: "cant"
+});
+const fastPain = SPELL("fast-pain", "⏩Fast Pain", {
+  mpCost: 2,
+  metadata: "Target: 1 character\nDuration: Instant\nResistance: Can't",
+  target: "character",
+  duration: "Instant",
+  resistance: "cant"
+});
+
 // Summon Fairy family.
 const summonFairy = SPELL("summon-fairy", "Summon Fairy", {
   mpCost: 6,
@@ -377,7 +409,7 @@ const monsterOf = (id, name, willpower) => {
   const monster = new MockActor(id, name, {
     type: "monster",
     willpower,
-    combatStyles: [{ id: "s1", style: "Weapon", hp: { value: 20 } }],
+    combatStyles: [{ id: "s1", style: "Weapon", hp: { value: 20 }, mp: { value: 0 } }],
     mp: { value: 0 },
     hp: { value: 20 }
   });
@@ -512,7 +544,7 @@ const temporaryGrantsModule = await import("../module/rules/temporary-grants.mjs
 
 const { registerSw25StackingResolver, initializeEffectService, removeSw25Effect } = service;
 const { castSpellAsMajor, prepareSpellCast } = spellCastModule;
-const { sw25BuildCastOptionDialog, sw25SpellHasCostOptions } = costOptionsModule;
+const { sw25BuildCastOptionDialog, sw25SpellHasCostOptions, initializeSpellCostFlows } = costOptionsModule;
 const { sw25GraceOptionsForTarget } = temporaryGrantsModule;
 
 registerSw25StackingResolver(() => ({ outcome: "accumulate" }));
@@ -990,6 +1022,167 @@ console.log("=== 14. Lock On: informational effect only — no grant, no Item, n
   assert.equal(effect.system.durationScale, "minutes", "the printed 3-minute duration rides the manual fallback");
   assert.match(lastCard(), /no stray shot/);
   gameTargets = [];
+}
+
+console.log("=== 15. Transfer Mana: credit extra MP only to targets that fail to resist ===");
+{
+  const caster = makeCaster("c15", 20);
+  const affected = monsterOf("m15a", "Affected MP Target", "1 (10)");
+  const resisted = monsterOf("m15r", "Resisted MP Target", "1 (20)");
+  gameTargets = [{ actor: affected, name: affected.name }];
+  rollQueue.push([2, 3]);
+  const granted = await castSpellAsMajor({
+    actor: caster,
+    spell: transferMana,
+    dialogs: { declareCastOptions: async () => ({ castOptions: { extra: 5 } }) }
+  });
+  assert.equal(granted.cast, true);
+  assert.equal(granted.targetResults[0].resisted, false, "the first target fails to resist");
+  assert.equal(affected.system.combatStyles[0].mp.value, 5, "the failed-resist target recovers the declared 5 MP");
+
+  gameTargets = [{ actor: resisted, name: resisted.name }];
+  rollQueue.push([2, 3]);
+  const blocked = await castSpellAsMajor({
+    actor: caster,
+    spell: transferMana,
+    dialogs: { declareCastOptions: async () => ({ castOptions: { extra: 5 } }) }
+  });
+  assert.equal(blocked.targetResults[0].resisted, true, "the second target resists");
+  assert.equal(resisted.system.combatStyles[0].mp.value, 0, "a resisted target receives no MP credit");
+  gameTargets = [];
+}
+
+console.log("=== 16. Transfer Mana: remote target uses the GM socket relay ===");
+{
+  initializeSpellCostFlows();
+  const caster = makeCaster("c16", 20);
+  const target = monsterOf("m16", "Remote MP Target", "1 (10)");
+  target.isOwner = false;
+  gameTargets = [{ actor: target, name: target.name }];
+  gameIsGM = false;
+  rollQueue.push([2, 3]);
+  const result = await castSpellAsMajor({
+    actor: caster,
+    spell: transferMana,
+    dialogs: { declareCastOptions: async () => ({ castOptions: { extra: 5 } }) }
+  });
+  assert.equal(result.cast, true);
+  const payload = socketEmissions.at(-1);
+  assert.equal(payload?.action, "apply-transfer-mana-credit", "the non-owner emits the GM credit action");
+  assert.equal(payload?.actorUuid, target.uuid);
+  assert.equal(payload?.amount, 5);
+  assert.equal(target.system.combatStyles[0].mp.value, 0, "the non-owner does not write the target directly");
+
+  gameIsGM = true;
+  const handlers = socketHandlers.get("system.sw25-taka") ?? [];
+  assert.ok(handlers.length > 0, "the cost-flow GM socket handler was registered");
+  await handlers.at(-1)(payload, "player-user");
+  assert.equal(target.system.combatStyles[0].mp.value, 5, "the GM handler applies the MP credit");
+  gameTargets = [];
+}
+
+console.log("=== 17. Avoid Fairy: target level is required before cost ===");
+{
+  const caster = makeCaster("c17", 20);
+  const noLevel = new MockActor("m17a", "Unlevelled Target", {
+    type: "character", mp: { value: 0, max: 20 }, abilityBases: { mind: 6 }, abilityAdjustments: {}
+  });
+  actorsCollection.push(noLevel);
+  gameTargets = [{ actor: noLevel, name: noLevel.name }];
+  const cardsBefore = cardCount();
+  const blocked = await castSpellAsMajor({ actor: caster, spell: avoidFairy });
+  assert.equal(blocked.cast, false);
+  assert.equal(blocked.mpSpent, 0);
+  assert.equal(caster.system.mp.value, 20, "missing target level blocks before payment");
+  assert.equal(cardCount(), cardsBefore, "the blocked cast posts no card");
+  assert.ok(uiMessages.some(message => /level/i.test(message.message)), "the warning names the missing level");
+
+  const levelled = new MockActor("m17b", "Level Three Target", {
+    type: "character", level: 3, mp: { value: 0, max: 20 }, abilityBases: { mind: 6 }, abilityAdjustments: {}
+  });
+  actorsCollection.push(levelled);
+  gameTargets = [{ actor: levelled, name: levelled.name }];
+  rollQueue.push([2, 3]);
+  const cast = await castSpellAsMajor({ actor: caster, spell: avoidFairy });
+  assert.equal(cast.cast, true);
+  assert.equal(cast.mpSpent, 3, "level 3 sets the cost to 3 MP");
+  gameTargets = [];
+}
+
+console.log("=== 18. Multiple Actor: level cost and signed MP Save adjustment ===");
+{
+  const casts = [
+    { adjustment: 0, expected: 12 },
+    { adjustment: 3, expected: 9 },
+    { adjustment: -2, expected: 14 },
+    { adjustment: 99, expected: 0 }
+  ];
+  for (const [index, scenario] of casts.entries()) {
+    const caster = makeCaster(`c18-${index}`, 20);
+    const target = new MockActor(`m18-${index}`, "Level Two Target", {
+      type: "character", level: 2, mp: { value: 0, max: 20 }, abilityBases: { mind: 6 }, abilityAdjustments: {}
+    });
+    actorsCollection.push(target);
+    gameTargets = [{ actor: target, name: target.name }];
+    rollQueue.push([2, 3]);
+    const result = await castSpellAsMajor({
+      actor: caster,
+      spell: multipleActor,
+      dialogs: { declareCastOptions: async () => ({ castOptions: { mpSaveAdjustment: scenario.adjustment } }) }
+    });
+    assert.equal(result.cast, true, `adjustment ${scenario.adjustment} cast completes`);
+    assert.equal(result.mpSpent, scenario.expected, `level 2 + signed adjustment ${scenario.adjustment}`);
+  }
+  gameTargets = [];
+}
+
+console.log("=== 19. Fast Pain: reject Metamagic/Targets and state the per-round limit ===");
+{
+  const caster = makeCaster("c19", 20);
+  rollQueue.push([2, 3]);
+  const result = await castSpellAsMajor({
+    actor: caster,
+    spell: fastPain,
+    promptModifiers: async ({ parts }) => [...parts,
+      { label: "Metamagic/Targets", value: 5, enabled: true, temporary: true }
+    ]
+  });
+  assert.equal(result.cast, true, "Fast Pain proceeds without the prohibited modifier");
+  assert.equal(result.mpSpent, 2, "Fast Pain retains its printed 2 MP cost");
+  assert.equal(result.check.successValue, 12, "the prohibited +5 is removed from the effective Magic Power");
+  assert.ok(
+    uiMessages.some(message => /Fast Pain.*Metamagic\/Targets.*printed prohibition/i.test(message.message)),
+    `the printed prohibition is reported: ${JSON.stringify(uiMessages.slice(-5))}`
+  );
+  assert.match(lastCard(), /once per round per target/i, "the table-level limit appears on the card");
+}
+
+console.log("=== 20. Natural Power: only the caster-paid mako remainder is tracked as spent ===");
+{
+  const caster = makeCaster("c20", 20);
+  caster.items.push(CLASS("cls-nature", "Nature", 5));
+  await caster.setFlag("sw25-taka", "naturalPower", { added: 10, spent: 0, combatId: "", round: 0 });
+  const natureSpell = SPELL("nature-ray", "Nature Ray", {
+    className: "Nature",
+    mpCost: 6,
+    target: "caster",
+    duration: "Instant",
+    resistance: "cant"
+  });
+  const stone = makeStone("st20", "Stone Four", 4, caster);
+  rollQueue.push([2, 3]);
+  const result = await castSpellAsMajor({
+    actor: caster,
+    spell: natureSpell,
+    dialogs: {
+      declareCastOptions: async () => ({ castOptions: { mako: { stoneId: stone.id, amount: 4 } } })
+    }
+  });
+  assert.equal(result.cast, true);
+  assert.equal(result.mpSpent, 6, "the total spell cost remains 6");
+  assert.equal(caster.system.mp.value, 18, "the caster pays only the remaining 2 MP");
+  assert.equal(caster.getFlag("sw25-taka", "naturalPower").spent, 2,
+    "Natural Power's spent ledger tracks the caster-paid remainder, not mako's 4");
 }
 
 console.log("spell-cast-costs.test.mjs: OK - cast flow wiring assertions passed");

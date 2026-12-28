@@ -27,6 +27,7 @@ import {
   sw25SpendMakoStone
 } from "./mako-stones.mjs";
 import { characterResourceValue } from "./resources.mjs";
+import { applyMpHealing } from "../combat/damage-application.mjs";
 import {
   sw25SpellGrantBinding,
   sw25AvailableGrantOptions,
@@ -40,6 +41,56 @@ import {
 // Function-level import: the cast flow (spell-cast.mjs) imports this module in
 // turn; ESM resolves the cycle through the hoisted function declarations.
 import { deductCastMP } from "./spell-cast.mjs";
+
+const SW25_COST_FLOW_SOCKET = "system.sw25-taka";
+let spellCostFlowsInitialized = false;
+
+/**
+ * Credit Transfer Mana's declared amount to an actor. Owners write through
+ * the shared MP-healing service; non-owners ask the active GM over the system
+ * socket, keeping the same document-ownership boundary as spell healing.
+ * @param {{actor: object, amount: number}} input
+ * @returns {Promise<boolean>}
+ */
+export async function requestTransferManaCredit({ actor, amount } = {}) {
+  const credit = Math.max(0, Math.ceil(Number(amount) || 0));
+  if (!actor || !credit) return false;
+  if (actor.isOwner) {
+    await applyMpHealing({ actor, amount: credit });
+    return true;
+  }
+  if (!game?.users?.activeGM) {
+    ui.notifications.error("An active GM is required to credit Transfer Mana to that target.");
+    return false;
+  }
+  await game.socket.emit(SW25_COST_FLOW_SOCKET, {
+    action: "apply-transfer-mana-credit",
+    actorUuid: actor.uuid,
+    amount: credit
+  });
+  return true;
+}
+
+/** Register the GM-only Transfer Mana MP-credit socket handler. */
+export function initializeSpellCostFlows() {
+  if (spellCostFlowsInitialized) return;
+  if (typeof game?.socket?.on !== "function") return;
+  spellCostFlowsInitialized = true;
+  game.socket.on(SW25_COST_FLOW_SOCKET, async payload => {
+    if (payload?.action !== "apply-transfer-mana-credit" || !game.user?.isGM) return;
+    const actorUuid = typeof payload.actorUuid === "string" ? payload.actorUuid.trim() : "";
+    const amount = Math.max(0, Math.ceil(Number(payload.amount) || 0));
+    if (!actorUuid || !amount) return;
+    let actor = null;
+    try { actor = await fromUuid(actorUuid); } catch { actor = null; }
+    if (!actor) return ui.notifications.warn("The Transfer Mana target could not be found.");
+    try {
+      await applyMpHealing({ actor, amount });
+    } catch (error) {
+      ui.notifications.error(error?.message || "Could not apply the Transfer Mana credit.");
+    }
+  });
+}
 
 // ── Test seam (precedent: spell-removal.mjs) ───────────────────────────────
 
