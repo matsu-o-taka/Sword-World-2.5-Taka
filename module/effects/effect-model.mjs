@@ -634,6 +634,14 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
         // (Phase 7). World UUIDs (`Actor.z`), never compendium references.
         actors: new fields.ArrayField(new fields.StringField(), {
           required: false, nullable: true, initial: null
+        }),
+        // Temporary-grant Item document UUIDs the effect created and owns
+        // (Phase 11a, M26: Weapon Mastery, Magician, Sharp Attacker). Full
+        // embedded-document UUIDs (`Actor.a.Item.i`). Cleanup deletes ONLY
+        // Items carrying the matching temporaryGrant flag (effect.id); a
+        // stale link to a permanent Item is reported skipped, never deleted.
+        items: new fields.ArrayField(new fields.StringField(), {
+          required: false, nullable: true, initial: null
         })
       }, { required: false, nullable: true, initial: null })
     };

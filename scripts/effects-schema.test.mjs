@@ -22,15 +22,62 @@ import assert from "node:assert/strict";
 
 // ── Global mock (before any import of the effect module graph) ──────────────
 
+class MockField {
+  constructor(options = {}) {
+    this.options = options;
+  }
+}
+class MockStringField extends MockField {}
+class MockNumberField extends MockField {}
+class MockBooleanField extends MockField {}
+class MockDocumentUUIDField extends MockField {}
+class MockAnyField extends MockField {}
+class MockSchemaField extends MockField {
+  constructor(fields, options = {}) {
+    super(options);
+    this.fields = fields;
+  }
+}
+class MockArrayField extends MockField {
+  constructor(element, options = {}) {
+    super(options);
+    this.element = element;
+  }
+}
+class MockObjectField extends MockField {}
+
 globalThis.foundry = {
   data: {
-    ActiveEffectTypeDataModel: class ActiveEffectTypeDataModelStub {}
+    ActiveEffectTypeDataModel: class ActiveEffectTypeDataModelStub {
+      static defineSchema() {
+        const fields = globalThis.foundry.data.fields;
+        return {
+          changes: new MockArrayField(new MockSchemaField({
+            key: new MockStringField({ required: true }),
+            type: new MockStringField({ required: true, blank: false, initial: "add" }),
+            value: new MockAnyField({ required: true, nullable: true, serializable: true, initial: "" }),
+            phase: new MockStringField({ required: true, blank: false, initial: "initial" }),
+            priority: new MockNumberField()
+          }))
+        };
+      }
+    },
+    fields: {
+      StringField: MockStringField,
+      NumberField: MockNumberField,
+      BooleanField: MockBooleanField,
+      DocumentUUIDField: MockDocumentUUIDField,
+      AnyField: MockAnyField,
+      SchemaField: MockSchemaField,
+      ArrayField: MockArrayField,
+      ObjectField: MockObjectField
+    }
   }
 };
 
 const repair = await import("../module/effects/effect-repair.mjs");
 const identity = await import("../module/effects/effect-identity.mjs");
-const { SW25_EFFECT_SCHEMA_VERSION } = await import("../module/effects/effect-model.mjs");
+const { SW25_EFFECT_SCHEMA_VERSION, SW25EffectModel } = await import("../module/effects/effect-model.mjs");
 const {
   normalizeSw25FamilyKey,
   sw25RankToRoman,
@@ -1541,6 +1588,34 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
   assert.ok(hbs.includes("effect.tableBranch.note"), "the branch note is rendered when present");
 
   console.log("  PASS: Phase 10 tableBranch inspection field + template");
+}
+
+// ── Phase 11a (M26): linked.items is additive schema v1 data ───────────────
+
+{
+  const schema = SW25EffectModel.defineSchema();
+  const linked = schema.linked;
+  assert.ok(linked?.fields?.items, "linked.items exists on the effect model");
+  assert.equal(linked.fields.items.options.required, false, "linked.items is optional");
+  assert.equal(linked.fields.items.options.nullable, true, "linked.items is nullable");
+  assert.equal(linked.fields.items.options.initial, null, "linked.items defaults to null");
+  assert.ok(linked.fields.items.element, "linked.items is an array of UUID strings");
+  assert.equal(SW25_EFFECT_SCHEMA_VERSION, 1, "the additive field never bumps the schema version");
+
+  // Repair layer: a linked payload carrying items stays known schema v1 data.
+  const result = normalizeSw25EffectSystem({
+    schemaVersion: 1,
+    family: "Weapon Mastery",
+    isMagical: true,
+    linked: { items: ["Actor.a.Item.i"] }
+  });
+  assert.equal(result.issues.some(issue => issue.code === "unknown-fields"), false,
+    `linked.items must not be flagged foreign: ${JSON.stringify(result.issues)}`);
+  assert.deepEqual(result.data.linked, { items: ["Actor.a.Item.i"] },
+    "the linked payload passes through normalization untouched");
+  const reloaded = normalizeSw25EffectSystem(JSON.parse(JSON.stringify(result.data)));
+  assert.equal(reloaded.changed, false, "normalization stays idempotent");
+  console.log("  PASS: Phase 11a linked.items additive schema field + repair pass-through");
 }
 
 console.log("effects-schema.test.mjs: all repair/normalization/identity/tab assertions passed.");

@@ -83,6 +83,13 @@ import {
 import { SW25_TRIGGER_EVENTS, SW25_TRIGGER_KINDS, normalizeSw25TriggerEvent, normalizeSw25TriggerKind, canonicalSw25TriggerDamageType, sw25TriggerEventKindAllowed } from "./trigger-engine.mjs";
 import { prepareSw25EffectRows } from "./effects-tab.mjs";
 import { normalizeSw25RuleElements } from "./rule-elements.mjs";
+import {
+  sw25GrantInstanceName,
+  sw25NormalizeGrantName,
+  sw25ResolveTemporaryGrant,
+  sw25TargetPossessesGrant,
+  sw25TemporaryGrantById
+} from "../rules/temporary-grants.mjs";
 
 /** Operations the service implements (relay + report vocabulary). */
 export const SW25_EFFECT_OPERATIONS = ["apply", "remove", "toggle", "refresh", "set-duration"];
@@ -863,6 +870,115 @@ function replaceDiscardedResult() {
   return { ok: false, code: "replace-discarded", error: "The decision kept the previous effect: the new application was discarded whole, without any write (DEC-3)." };
 }
 
+// ── Temporary grants (Phase 11a, M26) ──────────────────────────────────────
+
+/**
+ * Validate and normalize the optional `temporaryGrants` payload of an
+ * application: `[{ grantId, choice?, targetActorUuid? }]`. Shape-level +
+ * registry-level checks ONLY (the closed registry rows and wildcard choices);
+ * the compendium resolution and the Item writes run AFTER the effect exists
+ * so any failure rolls the whole application back. Absent/null/empty -> null.
+ * @param {*} raw - Candidate payload field.
+ * @returns {{ok: true, grants: Array|null}|{ok: false, code: string, error: string}}
+ */
+function validateTemporaryGrantsPayload(raw) {
+  if (raw === undefined || raw === null) return { ok: true, grants: null };
+  if (!Array.isArray(raw)) {
+    return {
+      ok: false,
+      code: "invalid-application",
+      error: "temporaryGrants, when present, must be an array of { grantId, choice?, targetActorUuid? } entries."
+    };
+  }
+  const normalized = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      return { ok: false, code: "invalid-application", error: "temporaryGrants entries must be objects { grantId, choice?, targetActorUuid? }." };
+    }
+    const unknownKeys = Object.keys(entry).filter(key => !["grantId", "choice", "targetActorUuid"].includes(key));
+    if (unknownKeys.length > 0) {
+      return { ok: false, code: "invalid-application", error: `temporaryGrants entry carries unsupported field(s): ${unknownKeys.join(", ")}.` };
+    }
+    if (typeof entry.grantId !== "string" || entry.grantId.trim() === "") {
+      return { ok: false, code: "invalid-application", error: "temporaryGrants entries require a non-blank grantId." };
+    }
+    const grant = sw25TemporaryGrantById(entry.grantId.trim());
+    if (!grant) {
+      return { ok: false, code: "invalid-application", error: `temporaryGrants names an unknown grant "${entry.grantId}".` };
+    }
+    let choice = null;
+    if (grant.specialization && grant.specialization !== "none") {
+      if (typeof entry.choice !== "string" || entry.choice.trim() === "") {
+        return { ok: false, code: "invalid-application", error: `temporaryGrants: ${grant.printedName} requires a specialization choice.` };
+      }
+      const wanted = sw25NormalizeGrantName(entry.choice);
+      const canonical = (Array.isArray(grant.choices) ? grant.choices : [])
+        .find(candidate => sw25NormalizeGrantName(candidate) === wanted) ?? null;
+      if (!canonical) {
+        return { ok: false, code: "invalid-application", error: `temporaryGrants: "${entry.choice}" is not a valid choice for ${grant.printedName}.` };
+      }
+      choice = canonical;
+    }
+    let targetActorUuid = null;
+    if (entry.targetActorUuid !== undefined && entry.targetActorUuid !== null) {
+      if (typeof entry.targetActorUuid !== "string" || entry.targetActorUuid.trim() === "") {
+        return { ok: false, code: "invalid-application", error: "temporaryGrants: targetActorUuid, when present, must be a non-blank document UUID." };
+      }
+      targetActorUuid = entry.targetActorUuid.trim();
+    }
+    normalized.push({ grant, grantId: grant.grantId, choice, targetActorUuid });
+  }
+  return { ok: true, grants: normalized.length > 0 ? normalized : null };
+}
+
+/**
+ * Resolve the target Actor of a temporary-grant entry: an explicit
+ * `targetActorUuid` resolves through the env-injected resolver or the
+ * Foundry v14 global `fromUuid`; absent means the application's actor.
+ * @param {object} actor - The application's actor.
+ * @param {string|null} targetActorUuid
+ * @param {object} [env]
+ * @returns {Promise<object|null>}
+ */
+async function resolveGrantTargetActor(actor, targetActorUuid, env) {
+  if (!targetActorUuid || targetActorUuid === actor?.uuid || targetActorUuid === actor?.id) return actor;
+  const injected = typeof env?.fromUuid === "function" ? env.fromUuid : null;
+  let fallback = null;
+  if (typeof globalThis.fromUuid === "function") fallback = globalThis.fromUuid;
+  else if (typeof foundry?.utils?.fromUuid === "function") fallback = uuid => foundry.utils.fromUuid(uuid);
+  const resolve = injected ?? fallback;
+  if (!resolve) return null;
+  try {
+    return (await resolve(targetActorUuid)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Best-effort deletion of the temporary-grant Items created by a failed application. */
+async function rollbackCreatedGrantItems(createdGrantItems) {
+  for (const entry of [...createdGrantItems].reverse()) {
+    try {
+      if (typeof entry.item?.delete === "function") await entry.item.delete();
+      else if (typeof entry.target?.deleteEmbeddedDocuments === "function") {
+        await entry.target.deleteEmbeddedDocuments("Item", [entry.item?.id].filter(Boolean));
+      }
+    } catch {
+      // best effort: the caller still reports temporary-grant-write-failed
+    }
+  }
+}
+
+/** Roll back the created effect documents and the grant Items of a failed application. */
+async function rollbackTemporaryGrants(actor, createdIds, createdGrantItems) {
+  try {
+    await runAuthorizedServiceWrite(() => actor.deleteEmbeddedDocuments("ActiveEffect", createdIds));
+  } catch {
+    // best effort; the caller reports temporary-grant-write-failed
+  }
+  await rollbackCreatedGrantItems(createdGrantItems);
+}
+
 // ── The four operations ────────────────────────────────────────────────────
 
 /**
@@ -908,7 +1024,13 @@ function replaceDiscardedResult() {
  *   decision for a pending stacking choice (DEC-3) and is NEVER persisted.
  *   Phase 1 adds `condition` (single closed-vocabulary condition id) and
  *   `conditions` (the cast's condition list; one effect per condition) —
- *   mutually exclusive, both optional.
+ *   mutually exclusive, both optional. Phase 11a (M26) adds `temporaryGrants`
+ *   (optional `[{ grantId, choice?, targetActorUuid? }]`): after the effect
+ *   is created each grant resolves its printed feat from the accessible local
+ *   compendia, creates the temporary flagged Item on the target (skipping a
+ *   grant the target already possesses) and links its UUID on the new
+ *   effect's `system.linked.items`; any failure rolls the application back
+ *   with code `temporary-grant-write-failed`.
  *   The document `name` is NOT accepted: it is always the canonical name
  *   derived from family + rank.
  * @param {object} [options]
@@ -917,11 +1039,17 @@ function replaceDiscardedResult() {
  *   for `choice-required` outcomes (T4.3): called with the choice data and
  *   must resolve to true (accept the new application) or false (keep the
  *   previous). Without it, a pending choice is returned untouched.
+ * @param {object} [options.env] - Optional resolver environment for the
+ *   temporary-grant compendium lookup (the same `{ packs, fromUuid }` contract
+ *   as module/content/local-compendia.mjs; tests inject fake packs here).
  * @returns {Promise<{ok: boolean, code: string, effectId?: string,
  *   effectIds?: string[], effectUuid?: string, successValue?: number,
- *   replacedIds?: string[], choice?: object, error?: string}>}
+ *   replacedIds?: string[], choice?: object, temporaryGrants?: {created:
+ *   Array<{grantId: string, choice: string|null, targetActorUuid: string,
+ *   itemUuid: string}>, skipped: Array<{grantId: string, choice: string|null,
+ *   targetActorUuid: string, reason: string}>}, error?: string}>}
  */
-export async function applySw25Effect(actor, application, { notify = false, decide = undefined } = {}) {
+export async function applySw25Effect(actor, application, { notify = false, decide = undefined, env = undefined } = {}) {
   if (game?.user?.isGM !== true) return notGmResult();
   if (!actor?.effects) return notActorResult();
   const payload = application && typeof application === "object" && !Array.isArray(application)
@@ -1122,6 +1250,15 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     conditionIds = [single.condition];
   }
 
+  // Temporary grants (Phase 11a, M26): the optional grant payload is validated
+  // at the source (registry rows + wildcard choices) BEFORE any write; the
+  // compendium resolution + Item writes execute after the effect is created.
+  const temporaryGrantsValidation = validateTemporaryGrantsPayload(payload.temporaryGrants);
+  if (!temporaryGrantsValidation.ok) {
+    return { ok: false, code: temporaryGrantsValidation.code, error: temporaryGrantsValidation.error };
+  }
+  const temporaryGrants = temporaryGrantsValidation.grants;
+
   // ── Central stacking resolution (Bloque 4) ─────────────────────────────
   // The resolver is consulted BEFORE any write, with an enriched application
   // view (the derived Success Value added so SV policies can compare without
@@ -1309,6 +1446,112 @@ export async function applySw25Effect(actor, application, { notify = false, deci
       return { ok: false, code: "write-failed", error: "The effect document(s) were not persisted (missing created id(s))." };
     }
     const createdIds = createdList.map(document => document.id);
+    // Phase 11a (M26): temporary grants (feat Items lent by the effect),
+    // executed AFTER the effect exists and BEFORE the replace delete. Effect
+    // first, Items second: any failure (target not found, unresolvable feat,
+    // throwing create, missing created id, failed linked write) rolls the
+    // entire application back — no orphan Items, no effect without its grant.
+    let temporaryGrantReport = null;
+    const createdGrantItems = [];
+    if (temporaryGrants) {
+      const primaryEffect = createdList[0];
+      const spellName = payload.family.trim();
+      const grantCastId = typeof data.castId === "string" && data.castId !== "" ? data.castId : null;
+      const createdEntries = [];
+      const skippedEntries = [];
+      for (const entry of temporaryGrants) {
+        const target = await resolveGrantTargetActor(actor, entry.targetActorUuid, env);
+        if (!target || typeof target.createEmbeddedDocuments !== "function") {
+          await rollbackTemporaryGrants(actor, createdIds, createdGrantItems);
+          return {
+            ok: false,
+            code: "temporary-grant-write-failed",
+            error: `Temporary grant "${entry.grant.printedName}" could not be written: the target actor was not found.`
+          };
+        }
+        const targetActorUuid = target.uuid ?? actor.uuid ?? null;
+        // Decision 11: duplicates are never created; the skip is reported.
+        if (sw25TargetPossessesGrant(target, entry.grant, entry.choice)) {
+          skippedEntries.push({ grantId: entry.grantId, choice: entry.choice, targetActorUuid, reason: "already-possessed" });
+          continue;
+        }
+        const resolved = await sw25ResolveTemporaryGrant({
+          grantId: entry.grantId,
+          choice: entry.choice ?? undefined,
+          env
+        });
+        if (!resolved.ok) {
+          await rollbackTemporaryGrants(actor, createdIds, createdGrantItems);
+          return { ok: false, code: "temporary-grant-write-failed", error: resolved.error };
+        }
+        // The granted instance is a clone of the printed feat: renamed with
+        // the specialization (wildcards), flagged with its owner effect, and
+        // with its system data untouched. The compendium _id is dropped so the
+        // embedded Item always receives a fresh Actor-scoped identity.
+        const instanceData = structuredClone(resolved.itemData);
+        delete instanceData._id;
+        instanceData.name = sw25GrantInstanceName(entry.grant, entry.choice);
+        const incomingFlags = instanceData.flags && typeof instanceData.flags === "object" && !Array.isArray(instanceData.flags)
+          ? instanceData.flags : {};
+        const incomingSystemFlags = incomingFlags["sw25-taka"] && typeof incomingFlags["sw25-taka"] === "object"
+          ? incomingFlags["sw25-taka"] : {};
+        instanceData.flags = {
+          ...incomingFlags,
+          "sw25-taka": {
+            ...incomingSystemFlags,
+            temporaryGrant: {
+              effectId: createdIds[0],
+              spellName,
+              castId: grantCastId,
+              grantId: entry.grantId,
+              ...(entry.choice ? { choice: entry.choice } : {})
+            }
+          }
+        };
+        let createdDocuments;
+        try {
+          createdDocuments = await target.createEmbeddedDocuments("Item", [structuredClone(instanceData)]);
+        } catch (createError) {
+          await rollbackTemporaryGrants(actor, createdIds, createdGrantItems);
+          return {
+            ok: false,
+            code: "temporary-grant-write-failed",
+            error: `Temporary grant "${entry.grant.printedName}" could not be written: ${String(createError?.message ?? createError)}`
+          };
+        }
+        const createdItem = (Array.isArray(createdDocuments) ? createdDocuments : [createdDocuments])
+          .find(document => document) ?? null;
+        const itemUuid = createdItem?.uuid ?? (createdItem?.id ? `${target.uuid ?? actor.uuid}.Item.${createdItem.id}` : null);
+        if (!createdItem || !itemUuid) {
+          await rollbackTemporaryGrants(actor, createdIds, createdGrantItems);
+          return {
+            ok: false,
+            code: "temporary-grant-write-failed",
+            error: `Temporary grant "${entry.grant.printedName}" could not be written: the Item was not persisted.`
+          };
+        }
+        createdGrantItems.push({ target, item: createdItem, uuid: itemUuid });
+        createdEntries.push({ grantId: entry.grantId, choice: entry.choice ?? null, targetActorUuid, itemUuid });
+      }
+      if (createdEntries.length > 0) {
+        const linkedItemUuids = createdEntries.map(entry => entry.itemUuid);
+        try {
+          await sw25WriteSw25EffectLinked(primaryEffect, currentLinked => {
+            const base = currentLinked && typeof currentLinked === "object" ? { ...currentLinked } : {};
+            const existingItems = Array.isArray(base.items) ? [...base.items] : [];
+            return { ...base, items: [...existingItems, ...linkedItemUuids] };
+          }, env);
+        } catch (linkError) {
+          await rollbackTemporaryGrants(actor, createdIds, createdGrantItems);
+          return {
+            ok: false,
+            code: "temporary-grant-write-failed",
+            error: `Temporary grants could not be linked on the effect: ${String(linkError?.message ?? linkError)}`
+          };
+        }
+      }
+      temporaryGrantReport = { created: createdEntries, skipped: skippedEntries };
+    }
     // Replacement plan (DEC-3/DEC-4): the new effect(s) are created FIRST,
     // then the replaced applications are deleted. If the delete fails, the NEW
     // documents are rolled back, so the actor ends either with the previous
@@ -1319,9 +1562,22 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     // itself is reported, never silently repaired (DEC-41).
     if (replaceIds.length) {
       try {
-        await runAuthorizedServiceWrite(() => actor.deleteEmbeddedDocuments("ActiveEffect", replaceIds));
+        // Phase 11a (M26, review focus 3): the replaced effects' linked
+        // documents (walls/regions/summons/temporary-grant Items) die with
+        // them, cleaned inside the same authorized write context BEFORE the
+        // effects are deleted so the effect documents are still resolvable.
+        await runAuthorizedServiceWrite(async () => {
+          const replacedEffects = replaceIds
+            .map(id => [...actor.effects].find(effect => effect?.id === id) ?? null)
+            .filter(Boolean);
+          for (const replaced of replacedEffects) {
+            await sw25DeleteLinkedDocuments(replaced);
+          }
+          return actor.deleteEmbeddedDocuments("ActiveEffect", replaceIds);
+        });
       } catch (deleteError) {
         try {
+          await rollbackCreatedGrantItems(createdGrantItems);
           await runAuthorizedServiceWrite(() => actor.deleteEmbeddedDocuments("ActiveEffect", createdIds));
         } catch (rollbackError) {
           return {
@@ -1345,7 +1601,8 @@ export async function applySw25Effect(actor, application, { notify = false, deci
       effectIds: createdIds,
       effectUuid: createdList[0]?.uuid ?? null,
       successValue: cast.successValue,
-      ...(replaceIds.length ? { replacedIds: [...replaceIds] } : {})
+      ...(replaceIds.length ? { replacedIds: [...replaceIds] } : {}),
+      ...(temporaryGrantReport ? { temporaryGrants: temporaryGrantReport } : {})
     };
   } catch (error) {
     return { ok: false, code: "write-failed", error: String(error?.message ?? error) };
@@ -1365,11 +1622,12 @@ function findSw25Effect(actor, effectId) {
 
 /**
  * The `system.linked` keys owned by the effect lifecycle, in cleanup order:
- * Phase 6 scene structures (walls, regions) plus the Phase 7 summon
- * documents (tokens, actors). Exported for the Phase 7 entity flows.
+ * Phase 6 scene structures (walls, regions), the Phase 7 summon documents
+ * (tokens, actors) and the Phase 11a temporary-grant Items (guarded branch).
+ * Exported for the Phase 7 entity flows.
  * @type {string[]}
  */
-export const SW25_LINKED_KEYS = Object.freeze(["walls", "regions", "tokens", "actors"]);
+export const SW25_LINKED_KEYS = Object.freeze(["walls", "regions", "tokens", "actors", "items"]);
 
 /**
  * Delete the linked documents owned by a removed effect (Phase 6 zones/
@@ -1388,35 +1646,52 @@ export const SW25_LINKED_KEYS = Object.freeze(["walls", "regions", "tokens", "ac
  * removal, the combat-end purge and duration expiry all flow through it).
  * Exported for the Phase 6/7 entity flows and their tests.
  *
+ * Phase 11a (M26): `system.linked.items` holds the temporary-grant Item UUIDs
+ * the effect created. Those Items die with their owner ONLY when they carry
+ * the guarded flag `flags["sw25-taka"].temporaryGrant.effectId === effect.id`;
+ * any other resolved Item (a permanent feat linked by a stale UUID, a
+ * foreign-owned temporary Item) is NEVER deleted and is reported in `skipped`
+ * (present only when non-empty, so the historical `{deleted, missing}` shape
+ * stays intact for every pre-11a effect).
+ *
  * @param {object} effect - The removed effect document; its in-memory
  *   `system.linked` value is the cleanup contract.
  * @param {object} [env]
  * @param {Function} [env.fromUuid] - UUID resolver override (tests);
  *   default `foundry.utils.fromUuidSync`.
- * @returns {Promise<{deleted: string[], missing: string[]}>} `deleted`: the
- *   UUIDs whose document resolved and was deleted; `missing`: the UUIDs that
- *   did not resolve or whose deletion failed.
+ * @returns {Promise<{deleted: string[], missing: string[], skipped?: string[]}>}
+ *   `deleted`: the UUIDs whose document resolved and was deleted; `missing`:
+ *   the UUIDs that did not resolve or whose deletion failed; `skipped`
+ *   (optional): listed temporary-grant Items preserved by the owner guard.
  */
 export async function sw25DeleteLinkedDocuments(effect, env = {}) {
   const result = { deleted: [], missing: [] };
   const linked = effect?.system?.linked;
   if (!linked || typeof linked !== "object") return result;
+  // Scene/summon documents keep their unconditional ownership cleanup; the
+  // temporary-grant Items are handled by the guarded branch below.
   const uuids = [];
   for (const key of SW25_LINKED_KEYS) {
+    if (key === "items") continue;
     const list = linked[key];
     if (Array.isArray(list)) uuids.push(...list);
   }
-  if (uuids.length === 0) return result;
+  const itemUuids = Array.isArray(linked.items)
+    ? linked.items.filter(uuid => typeof uuid === "string" && uuid !== "")
+    : [];
+  if (uuids.length === 0 && itemUuids.length === 0) return result;
   const resolve = typeof env?.fromUuid === "function"
     ? env.fromUuid
     : (typeof foundry?.utils?.fromUuidSync === "function" ? foundry.utils.fromUuidSync : null);
-  for (const uuid of uuids) {
-    let document = null;
+  const resolveDocument = async uuid => {
     try {
-      document = resolve ? (await resolve(uuid)) ?? null : null;
+      return resolve ? (await resolve(uuid)) ?? null : null;
     } catch {
-      document = null;
+      return null;
     }
+  };
+  for (const uuid of uuids) {
+    const document = await resolveDocument(uuid);
     if (!document || typeof document.delete !== "function") {
       result.missing.push(uuid);
       continue;
@@ -1428,6 +1703,29 @@ export async function sw25DeleteLinkedDocuments(effect, env = {}) {
       result.missing.push(uuid);
     }
   }
+  const skipped = [];
+  const ownerId = typeof effect?.id === "string" && effect.id !== "" ? effect.id : null;
+  for (const uuid of itemUuids) {
+    const document = await resolveDocument(uuid);
+    if (!document) {
+      result.missing.push(uuid);
+      continue;
+    }
+    const temporaryGrant = document.flags?.["sw25-taka"]?.temporaryGrant;
+    const owned = ownerId !== null && temporaryGrant?.effectId === ownerId;
+    if (!owned || typeof document.delete !== "function") {
+      // Listed but guarded: never deleted, never silent.
+      skipped.push(uuid);
+      continue;
+    }
+    try {
+      await document.delete();
+      result.deleted.push(uuid);
+    } catch {
+      result.missing.push(uuid);
+    }
+  }
+  if (skipped.length > 0) result.skipped = skipped;
 
   // Summon-lifecycle cleanup (Phase 7 Task 8) riding the same single
   // authorized choke point: when the removed effect owned summoned

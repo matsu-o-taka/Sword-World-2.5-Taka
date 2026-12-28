@@ -269,7 +269,12 @@ const OPERATION_FIELDS = new Map([
     // only the boolean outcome crosses to the effect engine, which never
     // interprets resistance types, difficulties or rolls (the field is
     // accepted for transport and ignored by the service).
-    "resisted"]],
+    "resisted",
+    // Phase 11a (M26): temporary-grant requests ([{ grantId, choice?,
+    // targetActorUuid? }]) ride the application; EffectService remains the
+    // sole validator (registry + choice validation at the source) and the
+    // only writer of the granted feat Items.
+    "temporaryGrants"]],
   ["remove", ["actorUuid", "effectId"]],
   ["toggle", ["actorUuid", "effectId", "active"]],
   ["refresh", ["actorUuid", "effectId", "cast", "successValue", "remainingDuration"]],

@@ -1287,4 +1287,38 @@ initializeEffectRelay();
   console.log("  concealment payload survives the relay whitelist (Phase 9)");
 }
 
+// ── Phase 11a (M26): temporaryGrants survives the relay whitelist ──────────
+// The temporary-grant payload rides the applied-effect transport like the
+// other payload fields; EffectService remains the sole validator (the whitelist
+// carries it, the service rejects an unknown grantId at the source). An
+// unrelated field is still stripped by the whitelist.
+
+{
+  resetWorld();
+  setPlayer();
+  const actor = new MockActor("actor-grant-relay", "Grant Relay Probe");
+  actorsCollection.push(actor);
+  socketEmissions.length = 0;
+  const rejected = await requestSw25EffectOperation("apply", {
+    actorUuid: actor.uuid,
+    family: "Weapon Mastery",
+    rank: 0,
+    cast: { successValue: 1 },
+    temporaryGrants: [{ grantId: "no-such-grant" }],
+    hostileField: "must-not-cross"
+  });
+  assert.equal(rejected.ok, false, "an unknown grant relayed by a player is rejected");
+  assert.equal(rejected.code, "invalid-application",
+    "the temporaryGrants payload crossed the whitelist and EffectService validated it");
+  const requestEmission = socketEmissions.find(emission => emission.payload?.action === "effect-request");
+  assert.ok(requestEmission, "the request crossed the socket");
+  assert.deepEqual(requestEmission.payload.request.temporaryGrants, [{ grantId: "no-such-grant" }],
+    "temporaryGrants survives the relay whitelist (Phase 11a M26)");
+  assert.equal(Object.hasOwn(requestEmission.payload.request, "hostileField"), false,
+    "an unrelated field is still stripped by the whitelist");
+  assert.equal(actor.effects.length, 0, "no effect created for the rejected relay");
+  resetWorld();
+  console.log("  temporaryGrants payload survives the relay whitelist (Phase 11a M26)");
+}
+
 console.log("effects-relay.test.mjs: all relay/service assertions passed.");
