@@ -169,8 +169,55 @@ export async function sw25ResolveTemporaryGrant({ grantId, choice, env } = {}) {
   };
 }
 
-// ── Possession / available options ─────────────────────────────────────────
+// ── Declaration validation (sync, registry-only; Task 8) ───────────────────
 
+/**
+ * Validate a grant DECLARATION (the dialog's `{ grantId, choice }` pick)
+ * against the registry alone — no compendium access, safe for the
+ * synchronous cost validator. Wildcards require a choice and it must be one
+ * of the registry's choices (canonicalized to the printed spelling).
+ * @param {{grantId: string, choice?: string}} [declaration]
+ * @returns {{ok: true, grant: object, choice: string|undefined}
+ *   |{ok: false, code: "unknown-grant"|"missing-choice"|"bad-choice", error: string}}
+ */
+export function sw25ValidateGrantDeclaration({ grantId, choice } = {}) {
+  const grant = sw25TemporaryGrantById(grantId);
+  if (!grant) {
+    return { ok: false, code: "unknown-grant", error: `Unknown temporary grant "${String(grantId ?? "")}".` };
+  }
+  if (hasWildcard(grant)) {
+    if (choice === null || choice === undefined || String(choice).trim() === "") {
+      return { ok: false, code: "missing-choice", error: `${grant.printedName} requires a specialization choice.` };
+    }
+    const canonical = canonicalGrantChoice(grant, choice);
+    if (!canonical) {
+      return { ok: false, code: "bad-choice", error: `"${String(choice)}" is not a valid choice for ${grant.printedName}.` };
+    }
+    return { ok: true, grant, choice: canonical };
+  }
+  return { ok: true, grant, choice: undefined };
+}
+
+// ── Printed prerequisite note (CR II p. 131, decision: never parsed) ───────
+
+/** The Magician spell's printed prerequisite sentence (CR II p. 131). */
+export const SW25_MAGICIAN_PREREQUISITE_NOTE
+  = "The target must satisfy the prerequisites for learning the feat.";
+
+/**
+ * The printed prerequisite confirmation text of an M26 grant spell: returned
+ * verbatim when the binding demands the confirmation (Magician,
+ * `prerequisiteNote: true`), null otherwise. The text is curated provenance —
+ * it is never parsed into conditions.
+ * @param {object} spell Spell Item document.
+ * @returns {string|null}
+ */
+export function sw25M26PrerequisiteNote(spell) {
+  const binding = sw25SpellGrantBinding(spell);
+  return binding?.prerequisiteNote === true ? SW25_MAGICIAN_PREREQUISITE_NOTE : null;
+}
+
+// ── Possession / available options ─────────────────────────────────────────
 function itemList(target) {
   const items = target?.items;
   if (!items) return [];

@@ -119,7 +119,12 @@ import { sw25DispatchEscapeCast, sw25EscapeCastForSpell, sw25EscapePreCastAdviso
 import { sw25DeclareRemoval, sw25ResolveRemoval, sw25SpellRemovalBinding } from "./spell-removal.mjs";
 import { sw25SpellHasRiderTable } from "./spell-tables.mjs";
 import { applySw25SpellTableRiders } from "./spell-table-riders.mjs";
-import { sw25BuildCastOptionDialog, sw25NormalizeCastOptions, sw25SpellHasCostOptions, sw25SettleCastCost, sw25ValidateCastCost } from "./spell-cost-options.mjs";
+import { sw25BuildCastOptionDialog, sw25NormalizeCastOptions, sw25SpellHasCostOptions, sw25SettleCastCost, sw25ValidateCastCost, sw25M26ApplicationContext, sw25M26CardLine } from "./spell-cost-options.mjs";
+// Phase 11a (M26): the rule-validated grant/ability bindings (CR I p. 223,
+// CR II pp. 131/144, ML p. 21, MA p. 96) own a persistent component. This
+// import creates no module cycle: temporary-grants.mjs never imports the cast
+// flow.
+import { sw25SpellGrantBinding } from "./temporary-grants.mjs";
 
 const FLAG_SCOPE = "sw25-taka";
 
@@ -1211,7 +1216,18 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
   // Phase 9 (M16): the spell's reviewed concealment payload, read ONCE per
   // application (null when the spell drives no concealment).
   const spellConcealment = sw25SpellConcealment(spell?.name);
-  const identity = getInstantXSpellIdentity(spell);
+  // Phase 11a (M26): a grace choice (Grace of Lumiere, CR II p. 144) renames
+  // THIS application's identity — the effect is created under the chosen
+  // grace's family, not the spell's name. Cast-time data the spell document
+  // cannot know; it never rides the relay (family/rank are already payload
+  // fields).
+  const baseIdentity = getInstantXSpellIdentity(spell);
+  const identityOverride = context.identityOverride
+    && typeof context.identityOverride === "object"
+    && !Array.isArray(context.identityOverride)
+    ? context.identityOverride
+    : null;
+  const identity = identityOverride ? { ...baseIdentity, ...identityOverride } : baseIdentity;
   if (!identity.family) {
     console.warn(`sw25-taka: the persistent component of "${spell.name}" was NOT created: the spell has no usable identity name (DEC-1).`);
     return;
@@ -1344,6 +1360,13 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
     // binding's canonical `{ blocks }` echo over the closed vocabulary; the
     // EffectService re-validates it at the write.
     ...(spellConcealment ? { concealment: { blocks: [...spellConcealment.blocks] } } : {}),
+    // Phase 11a (M26, Task 8): the granted feat Items travel with THIS
+    // application payload — Task 7's EffectService grant machinery resolves
+    // them from the local compendia, renames, links them on the effect and
+    // rolls back on failure. Absent for every non-grant application.
+    ...(Array.isArray(context.temporaryGrants) && context.temporaryGrants.length > 0
+      ? { temporaryGrants: context.temporaryGrants.map(grant => ({ ...grant })) }
+      : {}),
     // EffectService boundary (DEC-R): the ONLY resistance information the
     // effect engine ever receives. The cast flow has already resolved every
     // resistance; a resisted target never gets here. The service accepts the
@@ -1699,6 +1722,13 @@ function sw25ActivationCheckLine(outcome) {
 export function hasCastPersistentComponent(spell) {
   if (isInstantXSpell(spell)) return true;
   if (getSpellDurationData(spell).persistent === null) return false;
+  // Phase 11a (M26): a rule-validated grant/ability binding owns a persistent
+  // component too — the granted feat Item(s), the grace identity or the
+  // ability flag all ride the cast's sw25Effect (Weapon Mastery CR I p. 223,
+  // Magician CR II p. 131, Sharp Attacker ML p. 21, Grace of Lumiere
+  // CR II p. 144, Lock On MA p. 96). The reviewed auto rows (Troops of Ignis,
+  // Piercer) resolve to null and stay code-free.
+  if (sw25SpellGrantBinding(spell)) return true;
   // A curated spell that applies conditions (Phase 1, M05) owns persistent
   // condition effects even when it has no Instant/ component and no rider
   // registry entry (e.g. Deafness, 3 minutes). The duration must still be
@@ -1792,7 +1822,7 @@ export async function resolveCastImmediateComponents({ spell, targetResults }) {
  *   descriptors for the cast card (Instant/X only); undefined for
  *   non-Instant/X spells or an invalid SV.
  */
-export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {}, castingClass = null, entityEnv = {}, summonDeclaration = null }) {
+export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {}, castingClass = null, entityEnv = {}, summonDeclaration = null, castOptions = null }) {
   // The caster's active token (TokenDocument form), resolved ONCE for both
   // consumers (Task 12G hoist — no duplicated drift): the barrier dispatch's
   // zone suggestion below, and the zone cast notice's caster position in the
@@ -1950,6 +1980,11 @@ export async function createCastEffects({ spell, caster, targetResults, successV
       });
       continue;
     }
+    // Phase 11a (M26, Task 8): the declared grant/ability context of THIS
+    // cast rides each affected target's persistent effect — the granted feat
+    // Items (temporaryGrants), the grace identity rename and the ability
+    // flags. Empty for every non-M26 spell.
+    const m26Context = sw25M26ApplicationContext({ spell, castOptions, target: result.target });
     await applyInstantXPersistentEffect(result.target, {
       spellUuid: spell.uuid,
       casterUuid: caster.uuid,
@@ -1967,7 +2002,10 @@ export async function createCastEffects({ spell, caster, targetResults, successV
             timeExtensionImmune: true
           }
         : {}),
-      ...(chosenChanges ? { changes: chosenChanges } : {})
+      ...(chosenChanges ? { changes: chosenChanges } : {}),
+      ...(m26Context.flags ? { flags: m26Context.flags } : {}),
+      ...(m26Context.identityOverride ? { identityOverride: m26Context.identityOverride } : {}),
+      ...(m26Context.temporaryGrants ? { temporaryGrants: m26Context.temporaryGrants } : {})
     });
   }
   return isInstantXSpell(spell) ? immediateComponents : undefined;
@@ -2292,7 +2330,7 @@ async function postAutomaticFailureCard({ actor, spell, castingClass, cost, chec
 // the mechanical result of this cast.
 // Exported for the cast-card routing tests (the action block is the contract
 // under test; the function stays internal to the cast flow otherwise).
-export async function postCastCard({ actor, spell, castingClass, cost, modality, check = null, targetResults = [], magicPowerParts = [], immediateComponents = [], costBreakdown = null }) {
+export async function postCastCard({ actor, spell, castingClass, cost, modality, check = null, targetResults = [], magicPowerParts = [], immediateComponents = [], costBreakdown = null, castOptions = null }) {
   const detailId = spellCardId();
   const automaticSuccess = modality === "major" && check?.automaticSuccess === true;
   const successValue = modality === "major" ? Number(check?.successValue ?? 0) : 0;
@@ -2371,6 +2409,16 @@ export async function postCastCard({ actor, spell, castingClass, cost, modality,
   // table per affected target at cast time; the cast card announces it.
   if (sw25SpellHasRiderTable(spell)) {
     lines.push('<p class="sw25-spell-table-note">Roll 2d for each affected target and consult the table.</p>');
+  }
+  // Phase 11a (M26, Task 8): the grant/ability outcome of THIS cast is
+  // announced per AFFECTED target — the granted feat (Weapon Mastery/
+  // Magician/Sharp Attacker), the bestowed grace (Grace of Lumiere) or the
+  // informational ability line (Lock On). A resisted or excluded target
+  // received nothing and is never listed.
+  for (const result of targetResults ?? []) {
+    if (!result?.target || result.resisted || result.excluded) continue;
+    const grantLine = sw25M26CardLine({ spell, castOptions, target: result.target });
+    if (grantLine) lines.push(`<p class="sw25-spell-grant-note">${escape(grantLine)}</p>`);
   }
   lines.push(spellCastMetadata({ actor, spell, castingClass, cost }));
   lines.push(spellMpNote(actor, cost, costBreakdown));
@@ -2569,16 +2617,20 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
   if (singleTargetDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
   const summonDeclaration = await declareSummonFairyStep({ actor, spell, dialogs });
   if (summonDeclaration?.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
-  // Phase 11a (M25): the pre-cost options (mako stone, mode, extra, variant,
-  // MP Save adjustment) are declared BEFORE any payment — a cancelled dialog
-  // or an unaffordable resolution aborts the cast with zero side effects.
-  const castOptions = await declareCastOptionsStep({ actor, spell, castingClass: prepared.castingClass, targets: singleTargetDeclaration.targets, dialogs });
+  // Phase 11a (M25/M26): the pre-cost options (mako stone, mode, extra,
+  // variant, MP Save adjustment, grant choice) are declared BEFORE any
+  // payment — a cancelled dialog or an unaffordable resolution aborts the
+  // cast with zero side effects. The RESOLVED target list is hoisted here so
+  // the M26 grant dialog sees the real target (its possession/grace
+  // exclusions are per-target) and the validator re-checks the SAME list.
+  const castTargets = castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
+  const castOptions = await declareCastOptionsStep({ actor, spell, castingClass: prepared.castingClass, targets: castTargets, dialogs });
   if (!castOptions) return { cast: false, cancelled: true, mpSpent: 0 };
   const settlement = sw25ValidateCastCost({
     actor,
     spell,
     castingClass: prepared.castingClass,
-    targets: castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets }),
+    targets: castTargets,
     castOptions
   });
   if (!settlement.ok) { warn(settlement.reason); return { cast: false, mpSpent: 0 }; }
@@ -2611,7 +2663,7 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
   // so the normal resistance phase does not run (the printed Neg is the
   // effect-SV comparison, CR I pp. 166-167). Eligible effects only are
   // compared and removed through EffectService (DEC-7/DEC-8).
-  targets = targets ?? castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
+  targets = targets ?? castTargets;
   let targetResults;
   if (removalBinding) {
     // Phase 8 (M13): the removal spells' target is an EFFECT OF A TYPE, not a
@@ -2661,12 +2713,13 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
     successValueSource: check.automaticSuccess ? "automatic" : "check",
     dialogs,
     entityEnv: dialogs?.entityEnv ?? {},
-    summonDeclaration
+    summonDeclaration,
+    castOptions
   });
 
   // (8) The cast card (with the check, the resistance results and the damage
   // button carrying the authentic SV) and the spell's own consequences.
-  await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: costBreakdown.total, modality: "major", check, targetResults, magicPowerParts, immediateComponents, costBreakdown });
+  await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: costBreakdown.total, modality: "major", check, targetResults, magicPowerParts, immediateComponents, costBreakdown, castOptions });
   await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults });
 
   return { cast: true, check, targetResults, mpSpent: costBreakdown.total };
@@ -2771,14 +2824,17 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
   if (singleTargetDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
   const summonDeclaration = await declareSummonFairyStep({ actor, spell, dialogs });
   if (summonDeclaration?.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
-  // Phase 11a (M25): the same pre-cost option seam as the Major flow.
-  const castOptions = await declareCastOptionsStep({ actor, spell, castingClass: prepared.castingClass, targets: singleTargetDeclaration.targets, dialogs });
+  // Phase 11a (M25/M26): the same pre-cost option seam as the Major flow,
+  // with the resolved target list hoisted for the M26 grant dialog and the
+  // validator (same list, both consumers).
+  const castTargets = castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
+  const castOptions = await declareCastOptionsStep({ actor, spell, castingClass: prepared.castingClass, targets: castTargets, dialogs });
   if (!castOptions) return { cast: false, cancelled: true, mpSpent: 0 };
   const settlement = sw25ValidateCastCost({
     actor,
     spell,
     castingClass: prepared.castingClass,
-    targets: castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets }),
+    targets: castTargets,
     castOptions
   });
   if (!settlement.ok) { warn(settlement.reason); return { cast: false, mpSpent: 0 }; }
@@ -2790,7 +2846,7 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
   if (modality === "minor") await setSw25ActedThisTurn(actor);
   // No dice are rolled, so no automatic failure can occur (CR1 p. 174).
   const successValue = 0;
-  const targets = castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
+  const targets = castTargets;
   // Dispel Magic also declares its single target effect before the attempt
   // is resolved (no check is rolled in these modalities).
   let dispelDeclaration = null;
@@ -2819,9 +2875,10 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
     successValueSource: "none",
     dialogs,
     entityEnv: dialogs?.entityEnv ?? {},
-    summonDeclaration
+    summonDeclaration,
+    castOptions
   });
-  await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: costBreakdown.total, modality, check: null, targetResults, immediateComponents, costBreakdown });
+  await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: costBreakdown.total, modality, check: null, targetResults, immediateComponents, costBreakdown, castOptions });
   await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults });
   return { cast: true, successValue, targetResults, mpSpent: costBreakdown.total };
 }

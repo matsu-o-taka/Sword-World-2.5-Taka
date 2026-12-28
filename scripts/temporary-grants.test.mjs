@@ -29,6 +29,8 @@ const {
   sw25ResolveTemporaryGrant,
   sw25TargetPossessesGrant,
   sw25AvailableGrantOptions,
+  sw25ValidateGrantDeclaration,
+  sw25M26PrerequisiteNote,
   SW25_GRACE_RACE_MAP,
   sw25GraceOptionsForTarget
 } = grantsModule;
@@ -416,6 +418,68 @@ console.log("=== 5. Grace helpers (Grace of Lumiere) ===");
     sw25GraceOptionsForTarget({ items: [{ type: "race", name: "Human" }], effects: withEffect({ choice: "Gentle Water" }).effects }),
     ["Body Of Flame", "Wings Of The Wind"]
   );
+}
+
+// ── 6. M26 binding reader (Task 8 dialog-assembly input) ───────────────────
+
+console.log("=== 6. M26 binding reader: the five dialog-assembly inputs ===");
+{
+  const spellOf = name => ({ name });
+
+  const mastery = sw25SpellGrantBinding(spellOf("Weapon Mastery"));
+  assert.deepEqual(mastery.grantIds, [
+    "dodge", "targeting", "weapon-proficiency-a", "dual-wielding", "repeated-strike-i",
+    "aimed-attack-i", "power-strike-i", "taunting-strike-i", "lethal-strike-i", "armor-piercer-i"
+  ], "Weapon Mastery carries the ten printed grants");
+  assert.equal(mastery.mode, "choice-dialog");
+
+  const magician = sw25SpellGrantBinding(spellOf("Magician"));
+  assert.deepEqual(magician.grantIds, ["targeting", "magic-convergence", "magic-control", "hawk-eye", "violentcast-i", "mp-save"]);
+  assert.equal(magician.prerequisiteNote, true, "Magician demands the printed prerequisite confirmation");
+
+  const sharp = sw25SpellGrantBinding(spellOf("⏩Sharp Attacker"));
+  assert.deepEqual(sharp.grantIds, ["aimed-attack-i"]);
+  assert.equal(sharp.ability, "pack-leader-aimed-attack");
+
+  const grace = sw25SpellGrantBinding(spellOf("Grace of Lumiere"));
+  assert.equal(grace.ability, "grace-of-lumiere");
+  assert.deepEqual(grace.choices, ["Change Fate", "Gentle Water", "Body Of Flame", "Wings Of The Wind"]);
+  assert.equal(grace.grantIds, undefined, "graces are not registry grants");
+
+  const lockOn = sw25SpellGrantBinding(spellOf("⏩Lock On"));
+  assert.equal(lockOn.ability, "lock-on-targeting");
+  assert.equal(lockOn.representation, "effect-info");
+  assert.equal(lockOn.grantIds, undefined, "Lock On grants no feat");
+
+  assert.equal(sw25SpellGrantBinding(spellOf("Troops of Ignis")), null, "an auto M26 row is inert");
+  assert.equal(sw25SpellGrantBinding(spellOf("⏩Piercer")), null, "an auto M26 row is inert");
+  assert.equal(sw25SpellGrantBinding(spellOf("Phase Veil")), null, "a non-M26 spell has no grant binding");
+}
+
+// ── 7. Declaration validation + printed prerequisite note ──────────────────
+
+console.log("=== 7. Grant declaration validation + printed prerequisite note ===");
+{
+  assert.equal(sw25ValidateGrantDeclaration({ grantId: "dodge" }).ok, true, "a plain grant declares cleanly");
+  const wpa = sw25ValidateGrantDeclaration({ grantId: "weapon-proficiency-a", choice: "swords" });
+  assert.equal(wpa.ok, true, "a wildcard choice declares cleanly");
+  assert.equal(wpa.choice, "Swords", "the choice is canonicalized to the printed spelling");
+  assert.equal(sw25ValidateGrantDeclaration({ grantId: "mp-save", choice: "Sorcerer" }).ok, true);
+
+  assert.equal(sw25ValidateGrantDeclaration({ grantId: "weapon-proficiency-a" }).code, "missing-choice");
+  assert.equal(sw25ValidateGrantDeclaration({ grantId: "weapon-proficiency-a", choice: "   " }).code, "missing-choice");
+  assert.equal(sw25ValidateGrantDeclaration({ grantId: "weapon-proficiency-a", choice: "Laser Cannon" }).code, "bad-choice");
+  assert.equal(sw25ValidateGrantDeclaration({ grantId: "no-such-grant" }).code, "unknown-grant");
+  assert.equal(sw25ValidateGrantDeclaration({}).code, "unknown-grant", "an absent grantId is unknown");
+
+  assert.equal(
+    sw25M26PrerequisiteNote({ name: "Magician" }),
+    "The target must satisfy the prerequisites for learning the feat.",
+    "the printed prerequisite sentence (CR II p. 131), never parsed"
+  );
+  assert.equal(sw25M26PrerequisiteNote({ name: "Weapon Mastery" }), null, "no note without the binding flag");
+  assert.equal(sw25M26PrerequisiteNote({ name: "Grace of Lumiere" }), null);
+  assert.equal(sw25M26PrerequisiteNote(null), null);
 }
 
 console.log("temporary-grants.test.mjs: OK - registry, resolution, possession, options and grace assertions passed");

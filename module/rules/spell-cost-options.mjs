@@ -27,6 +27,16 @@ import {
   sw25SpendMakoStone
 } from "./mako-stones.mjs";
 import { characterResourceValue } from "./resources.mjs";
+import {
+  sw25SpellGrantBinding,
+  sw25AvailableGrantOptions,
+  sw25GraceOptionsForTarget,
+  sw25GrantInstanceName,
+  sw25TemporaryGrantById,
+  sw25NormalizeGrantName,
+  sw25ValidateGrantDeclaration,
+  sw25M26PrerequisiteNote
+} from "./temporary-grants.mjs";
 // Function-level import: the cast flow (spell-cast.mjs) imports this module in
 // turn; ESM resolves the cycle through the hoisted function declarations.
 import { deductCastMP } from "./spell-cast.mjs";
@@ -113,6 +123,16 @@ export function sw25SpellHasCostOptions(spell, actor) {
   const params = sw25SpellCostBinding(spell);
   if (params && params.kind !== "fixed") return true;
   if (sw25SummonFairyFamilyForSpell(spell)) return true;
+  // Phase 11a (M26): a rule-validated grant/ability binding opens the dialog
+  // too — the grant choice (and the Magician prerequisite confirmation) is
+  // declared before any cost (Task 8). A representation-only ability (Lock
+  // On, MA p. 96) carries no choice and never opens one.
+  const grantBinding = sw25SpellGrantBinding(spell);
+  if (grantBinding
+    && ((Array.isArray(grantBinding.grantIds) && grantBinding.grantIds.length > 0)
+      || grantBinding.ability === "grace-of-lumiere")) {
+    return true;
+  }
   return baseMpCost(spell) > 0 && hasUsableMakoStone(actor);
 }
 
@@ -168,6 +188,72 @@ function mpSavePiece(params, spell) {
   return `<fieldset><legend>MP Save adjustment</legend><input type="number" name="sw25-mp-save" value="0" step="1"><span class="notes">computed base: ${base} (positive reduces it, negative increases it)</span></fieldset>`;
 }
 
+// ── Grant-choice piece (Phase 11a, M26, Task 8) ────────────────────────────
+
+const escape = value => foundry.utils.escapeHTML(String(value ?? ""));
+
+/**
+ * The grant options an M26 binding can still offer THIS cast: wildcards
+ * expanded per choice, possessed/unresolvable options removed (grant
+ * bindings), or the target's open graces (Grace of Lumiere). Resolved
+ * through the shared local-compendium resolver — never a hardcoded pack.
+ * @param {{spell: object, targets: object[], actor: object, env: object}} args
+ * @returns {Promise<{binding: object, kind: "grant"|"grace",
+ *   options: Array<{grantId: string, choice?: string, label: string}>,
+ *   unavailableName: string}|null>} null when the spell has no M26 grant
+ *   contract.
+ */
+async function m26GrantChoices({ spell, targets, actor, env }) {
+  const binding = sw25SpellGrantBinding(spell);
+  if (!binding) return null;
+  const target = Array.isArray(targets) && targets.length > 0 ? targets[0] : actor ?? null;
+  if (binding.ability === "grace-of-lumiere") {
+    const choices = target ? sw25GraceOptionsForTarget(target) : [];
+    return {
+      binding,
+      kind: "grace",
+      options: choices.map(choice => ({ grantId: "grace-of-lumiere", choice, label: choice })),
+      unavailableName: Array.isArray(binding.choices) && binding.choices.length > 0 ? binding.choices[0] : "the grace"
+    };
+  }
+  const grantIds = Array.isArray(binding.grantIds) ? binding.grantIds : [];
+  if (grantIds.length === 0) return null;
+  const available = target ? await sw25AvailableGrantOptions({ target, spell, env }) : [];
+  return {
+    binding,
+    kind: "grant",
+    options: available.map(entry => ({
+      grantId: entry.grant.grantId,
+      ...(entry.choice ? { choice: entry.choice } : {}),
+      label: sw25GrantInstanceName(entry.grant, entry.choice)
+    })),
+    unavailableName: sw25TemporaryGrantById(grantIds[0])?.printedName ?? "the feat"
+  };
+}
+
+function grantPiece(spell, grantChoices) {
+  if (!grantChoices) return { html: "", options: null, prerequisiteRequired: false };
+  const binding = grantChoices.binding;
+  const prerequisiteRequired = binding.prerequisiteNote === true;
+  const radios = grantChoices.options.map((option, index) =>
+    `<label><input type="radio" name="sw25-cost-grant" value="${index}"> ${escape(option.label)}</label>`
+  ).join("");
+  const legend = grantChoices.kind === "grace"
+    ? "Grace of Lumiere — choose one grace (CR II p. 144)"
+    : `${spell?.name ?? "The spell"} — choose one feat to grant for the effect's duration`;
+  const abilityNote = binding.ability === "pack-leader-aimed-attack"
+    ? '<p class="notes">The Pack Leader [Aimed Attack] ability rides the same effect (ML p. 21).</p>'
+    : "";
+  const prerequisite = prerequisiteRequired
+    ? `<label class="sw25-prerequisite-confirm"><input type="checkbox" name="sw25-prerequisite-ok"> ${escape(sw25M26PrerequisiteNote(spell))}</label>`
+    : "";
+  return {
+    html: `<fieldset><legend>${escape(legend)}</legend>${radios}${abilityNote}${prerequisite}</fieldset>`,
+    options: grantChoices.options,
+    prerequisiteRequired
+  };
+}
+
 /**
  * ONE pre-cost dialog per cast, assembled from the applicable pieces in the
  * fixed priority: mode → extra → variant → family stone → general mako →
@@ -191,13 +277,23 @@ export async function sw25BuildCastOptionDialog({ actor, spell, castingClass, ta
   }
   const params = sw25SpellCostBinding(spell);
   const family = sw25SummonFairyFamilyForSpell(spell);
+  // Phase 11a (M26, Task 8): the grant-choice piece is resolved BEFORE the
+  // empty-content early return — an M26 spell with NO selectable option
+  // reports its unavailability instead of silently skipping the dialog (the
+  // validator turns the marker into the exact pre-cost block).
+  const grantChoices = await m26GrantChoices({ spell, targets, actor, env: env ?? envArg });
+  if (grantChoices && grantChoices.options.length === 0) {
+    return { castOptions: { grantUnavailable: grantChoices.unavailableName } };
+  }
+  const grant = grantPiece(spell, grantChoices);
   const content = [
     fistOfGodPiece(params),
     extraPiece(params),
     variantPiece(params),
     familyPiece(actor, spell, family),
     generalPiece(actor, spell, params),
-    mpSavePiece(params, spell)
+    mpSavePiece(params, spell),
+    grant.html
   ].filter(Boolean).join("");
   // Nothing to ask (e.g. a family spell with no qualifying stone — the
   // validator names the missing requirement): no dialog at all.
@@ -209,16 +305,35 @@ export async function sw25BuildCastOptionDialog({ actor, spell, castingClass, ta
     modal: true,
     content,
     buttons: [
-      { action: "confirm", label: "Confirm", default: true },
+      // The confirm callback resolves `wait` to the form element (the v14
+      // DialogV2ButtonCallback contract: `(event, button, dialog)`; the
+      // documented example reads the checked inputs through `button.form`).
+      // Without a callback `wait` would resolve to the plain action id and
+      // every declared value would be lost.
+      { action: "confirm", label: "Confirm", default: true, callback: (_event, button) => button?.form ?? null },
       { action: "cancel", label: "Cancel" }
     ]
   });
-  if (answer !== "confirm") return null;
+  if (answer !== "confirm" && (answer === null || typeof answer !== "object")) return null;
   const form = typeof answer === "object" ? (answer.form ?? answer) : null;
   const value = name => {
     const node = form?.querySelector?.(`[name="${name}"]`);
     return node ? node.value : null;
   };
+  // The declared grant: the selected radio index maps back onto the offered
+  // { grantId, choice } option. Nothing selected → no declaration (the
+  // validator blocks with the exact reason instead of guessing a pick).
+  const grantValue = value("sw25-cost-grant");
+  let declaredGrant = null;
+  if (grant.options && grantValue !== null && /^\d+$/.test(grantValue)) {
+    const option = grant.options[Number(grantValue)];
+    if (option) declaredGrant = { grantId: option.grantId, ...(option.choice ? { choice: option.choice } : {}) };
+  }
+  const prerequisiteNode = form?.querySelector?.('[name="sw25-prerequisite-ok"]');
+  const prerequisiteConfirmed = prerequisiteNode ? prerequisiteNode.checked === true : false;
+  // The printed prerequisite (Magician, CR II p. 131): declining cancels the
+  // cast with zero side effects — the confirmation is part of the declaration.
+  if (grant.prerequisiteRequired && !prerequisiteConfirmed) return null;
   const familyStone = value("sw25-family-stone");
   const generalStone = value("sw25-general-stone");
   return {
@@ -228,7 +343,9 @@ export async function sw25BuildCastOptionDialog({ actor, spell, castingClass, ta
       variant: value("sw25-cost-variant") ?? null,
       stoneId: familyStone || null,
       mako: generalStone ? { stoneId: generalStone, amount: Number(value("sw25-general-amount")) || 0 } : null,
-      mpSaveAdjustment: Number(value("sw25-mp-save")) || 0
+      mpSaveAdjustment: Number(value("sw25-mp-save")) || 0,
+      ...(declaredGrant ? { grant: declaredGrant } : {}),
+      ...(grant.prerequisiteRequired ? { grantPrerequisiteConfirmed: true } : {})
     }
   };
 }
@@ -243,6 +360,55 @@ function targetLevelOf(target) {
 }
 
 const block = reason => ({ ok: false, reason });
+
+// ── M26 grant-block reasons (Phase 11a, Task 8) ────────────────────────────
+
+const unresolvableGrantReason = (spellLabel, name) =>
+  `${spellLabel} cannot be cast: ${name} could not be resolved from any accessible source (or is already possessed).`;
+
+/**
+ * Why the cast's M26 grant contract blocks the cast BEFORE any cost (null
+ * when it does not). Synchronous and registry-only: the dialog offered only
+ * resolvable, unpossessed options and stamps `grantUnavailable` when NOTHING
+ * was selectable; the declared pick is re-checked against the registry here.
+ * @param {{spell: object, actor: object, targets: object[], castOptions: object}} args
+ * @returns {string|null}
+ */
+function sw25M26GrantBlockReason({ spell, actor, targets, castOptions }) {
+  const binding = sw25SpellGrantBinding(spell);
+  if (!binding) return null;
+  const spellLabel = String(spell?.name ?? "The spell");
+  // The printed prerequisite (Magician, CR II p. 131): the confirmation is
+  // part of the declaration — never parsed, only confirmed.
+  if (binding.prerequisiteNote === true && castOptions?.grantPrerequisiteConfirmed !== true) {
+    return `${spellLabel} cannot be cast: the printed prerequisite for learning the granted feat was not confirmed.`;
+  }
+  if (typeof castOptions?.grantUnavailable === "string" && castOptions.grantUnavailable.trim() !== "") {
+    return unresolvableGrantReason(spellLabel, castOptions.grantUnavailable);
+  }
+  if (binding.ability === "grace-of-lumiere") {
+    const target = Array.isArray(targets) && targets.length > 0 ? targets[0] : actor ?? null;
+    const choice = typeof castOptions?.grant?.choice === "string" ? castOptions.grant.choice : "";
+    if (!choice) return `${spellLabel} cannot be cast: choose one of the graces to bestow.`;
+    const open = target ? sw25GraceOptionsForTarget(target) : [];
+    if (!open.some(option => sw25NormalizeGrantName(option) === sw25NormalizeGrantName(choice))) {
+      return unresolvableGrantReason(spellLabel, choice);
+    }
+    return null;
+  }
+  const grantIds = Array.isArray(binding.grantIds) ? binding.grantIds : [];
+  if (grantIds.length === 0) return null; // representation-only ability (Lock On)
+  const declaredId = typeof castOptions?.grant?.grantId === "string" ? castOptions.grant.grantId : "";
+  if (!declaredId) return `${spellLabel} cannot be cast: choose one of the listed feats to grant.`;
+  if (!grantIds.includes(declaredId)) {
+    return `${spellLabel} cannot be cast: the declared grant is not one of the spell's feats.`;
+  }
+  const declaration = sw25ValidateGrantDeclaration({ grantId: declaredId, choice: castOptions.grant.choice });
+  if (!declaration.ok) {
+    return `${spellLabel} cannot be cast: the declared grant is not a valid choice (${declaration.code}).`;
+  }
+  return null;
+}
 
 function notEnoughReason(cost, has, mako) {
   return `does not have enough MP (needs ${cost}, has ${has}; mako stone covers ${mako})`;
@@ -291,6 +457,10 @@ export function sw25NormalizeCastOptions(spell, castOptions) {
  */
 export function sw25ValidateCastCost({ actor, spell, castingClass, targets = [], castOptions } = {}) {
   const opts = sw25NormalizeCastOptions(spell, castOptions);
+  // Phase 11a (M26, Task 8): the grant contract blocks BEFORE any cost —
+  // 0 MP, stone untouched, no card.
+  const grantBlock = sw25M26GrantBlockReason({ spell, actor, targets, castOptions: opts });
+  if (grantBlock) return block(grantBlock);
   const family = sw25SummonFairyFamilyForSpell(spell);
   if (family) {
     const stone = findStoneById(actor, opts.stoneId);
@@ -393,4 +563,105 @@ export async function sw25SettleCastCost({ actor, spell, castOptions, settlement
     await deductCastMP(actor, casterMp, spell);
   }
   return { total, mako, casterMp, stoneName };
+}
+
+// ── M26 application context + card line (Phase 11a, Task 8) ────────────────
+
+/**
+ * The extra `applySw25Effect` payload fields an M26 binding contributes for
+ ONE affected target of this cast (the grant rides the persistent effect):
+   - grant-list bindings (Weapon Mastery CR I p. 223, Magician CR II p. 131):
+     `temporaryGrants` with the declared `{ grantId, choice }`,
+   - Sharp Attacker (ML p. 21): the Pack Leader ability flag PLUS the
+     `aimed-attack-i` grant in the same payload (effect removal removes both),
+   - Grace of Lumiere (CR II p. 144): the effect is named after the chosen
+     grace and carries the grantedAbility flag (no Items, no linked.items),
+   - Lock On (MA p. 96): the informational flag only.
+ * @param {{spell: object, castOptions: object, target: object}} args
+ * @returns {object} Extra payload fields ({}, or flags/identityOverride/temporaryGrants).
+ */
+export function sw25M26ApplicationContext({ spell, castOptions, target } = {}) {
+  const binding = sw25SpellGrantBinding(spell);
+  if (!binding) return {};
+  const spellName = String(spell?.name ?? "").trim();
+  const grant = castOptions?.grant ?? null;
+  if (binding.ability === "grace-of-lumiere") {
+    if (!grant?.choice) return {};
+    return {
+      identityOverride: { family: grant.choice, rank: 0 },
+      flags: {
+        "sw25-taka": {
+          grantedAbility: {
+            kind: "grace-of-lumiere",
+            choice: grant.choice,
+            spellName,
+            citation: "CR II p. 144",
+            durationSeconds: 3600,
+            levelNote: "equivalent to 1st level regardless of target level"
+          }
+        }
+      }
+    };
+  }
+  if (binding.ability === "pack-leader-aimed-attack") {
+    return {
+      flags: {
+        "sw25-taka": {
+          grantedAbility: { kind: "pack-leader-aimed-attack", spellName, citation: "ML p. 21" }
+        }
+      },
+      temporaryGrants: [{
+        grantId: "aimed-attack-i",
+        ...(grant?.choice ? { choice: grant.choice } : {}),
+        targetActorUuid: target?.uuid ?? null
+      }]
+    };
+  }
+  if (binding.ability === "lock-on-targeting") {
+    return {
+      flags: {
+        "sw25-taka": {
+          grantedAbility: { kind: "lock-on-targeting", spellName, citation: "MA p. 96" }
+        }
+      }
+    };
+  }
+  const grantIds = Array.isArray(binding.grantIds) ? binding.grantIds : [];
+  if (grantIds.length === 0 || typeof grant?.grantId !== "string" || !grantIds.includes(grant.grantId)) return {};
+  return {
+    temporaryGrants: [{
+      grantId: grant.grantId,
+      ...(grant.choice ? { choice: grant.choice } : {}),
+      targetActorUuid: target?.uuid ?? null
+    }]
+  };
+}
+
+/**
+ * The cast card's grant line for ONE affected target of an M26 spell (the
+ * plan's "grants <printedGrantName> for the effect's duration", or the
+ * ability's info line). Null for non-M26 spells and undeclared grants.
+ * @param {{spell: object, castOptions: object, target: object}} args
+ * @returns {string|null}
+ */
+export function sw25M26CardLine({ spell, castOptions, target } = {}) {
+  const binding = sw25SpellGrantBinding(spell);
+  if (!binding) return null;
+  const targetName = String(target?.name ?? "The target");
+  const grant = castOptions?.grant ?? null;
+  if (binding.ability === "grace-of-lumiere") {
+    if (!grant?.choice) return null;
+    return `${targetName} receives the ${grant.choice} grace for 1 hour (equivalent to 1st level regardless of target level).`;
+  }
+  if (binding.ability === "pack-leader-aimed-attack") {
+    return `${targetName} is granted Aimed Attack I for the effect's duration; the Pack Leader [Aimed Attack] ability rides the same effect.`;
+  }
+  if (binding.ability === "lock-on-targeting") {
+    return `${targetName} is marked: while aiming at the target, attacks cause no stray shot — similar to having mastered [Targeting] (stray-shot mechanics stay manual).`;
+  }
+  const grantIds = Array.isArray(binding.grantIds) ? binding.grantIds : [];
+  if (grantIds.length === 0 || typeof grant?.grantId !== "string") return null;
+  const row = sw25TemporaryGrantById(grant.grantId);
+  if (!row) return null;
+  return `${targetName} is granted ${sw25GrantInstanceName(row, grant.choice)} for the effect's duration.`;
 }

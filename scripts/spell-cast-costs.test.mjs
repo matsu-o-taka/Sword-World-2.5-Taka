@@ -55,16 +55,71 @@ MockRoll.messages = rollMessages;
 
 let nextMockId = 1;
 
+// Embedded Item registry: `foundry.utils.fromUuidSync`/`fromUuid` resolve
+// created grant Items through it (the Task 7 lifecycle reads them on removal).
+const linkedDocuments = new Map();
+
+// Fake feat-pack document registry: `sw25ResolveLocalDocument` falls back to
+// `foundry.utils.fromUuid` when the apply runs without an env (local GM), so
+// the pack's documents must resolve through the same seam (the pack INDEX
+// search only finds candidates; the document fetch is a separate step).
+const featDocDocuments = new Map();
+
+function applyFlattened(target, changes) {
+  for (const [path, value] of Object.entries(changes)) {
+    const parts = path.split(".");
+    let cursor = target;
+    for (let i = 0; i < parts.length - 1; i++) {
+      cursor[parts[i]] ??= {};
+      cursor = cursor[parts[i]];
+    }
+    cursor[parts[parts.length - 1]] = value;
+  }
+}
+
 class MockEffect {
   constructor(data) {
     Object.assign(this, data);
     this.id = data.id ?? `ef-${nextMockId++}`;
     this.system = data.system ?? {};
+    this.flags = structuredClone(data.flags ?? {});
+    this.owner = data.owner ?? null;
+    this.uuid = `${this.owner?.uuid ?? "Actor.mock"}.ActiveEffect.${this.id}`;
+    this.updates = [];
+    this.deleted = false;
+  }
+  async update(changes) {
+    this.updates.push(structuredClone(changes));
+    applyFlattened(this, changes);
+    return this;
   }
   async delete() {
-    const owner = actorsCollection.find(actor => actor.effects.includes(this));
-    if (owner) owner.effects = owner.effects.filter(effect => effect !== this);
+    this.deleted = true;
+    if (this.owner) this.owner.effects = this.owner.effects.filter(effect => effect !== this);
     return this;
+  }
+}
+
+class MockItem {
+  constructor(data, owner) {
+    this.id = data._id ?? `it-${nextMockId++}`;
+    this.owner = owner ?? null;
+    this.uuid = `${this.owner?.uuid ?? "Actor.mock"}.Item.${this.id}`;
+    this.name = data.name ?? "";
+    this.type = data.type ?? null;
+    this.img = data.img ?? null;
+    this.system = structuredClone(data.system ?? {});
+    this.flags = structuredClone(data.flags ?? {});
+    this.deleted = false;
+  }
+  async delete() {
+    this.deleted = true;
+    linkedDocuments.delete(this.uuid);
+    if (this.owner) this.owner.items = this.owner.items.filter(item => item !== this);
+    return this;
+  }
+  toObject() {
+    return structuredClone({ _id: this.id, name: this.name, type: this.type, img: this.img, system: this.system, flags: this.flags });
   }
 }
 
@@ -90,13 +145,29 @@ class MockActor {
   async createEmbeddedDocuments(type, dataArray) {
     const created = [];
     for (const data of dataArray) {
-      const effect = new MockEffect({ ...data, id: `ef-${nextMockId++}` });
+      if (type === "Item") {
+        const item = new MockItem({ ...data }, this);
+        this.items.push(item);
+        linkedDocuments.set(item.uuid, item);
+        created.push(item);
+        continue;
+      }
+      const effect = new MockEffect({ ...data, id: `ef-${nextMockId++}`, owner: this });
       this.effects.push(effect);
       created.push(effect);
     }
     return created;
   }
   async deleteEmbeddedDocuments(type, ids) {
+    if (type === "Item") {
+      const removed = this.items.filter(item => ids.includes(item.id));
+      for (const item of removed) {
+        item.deleted = true;
+        linkedDocuments.delete(item.uuid);
+      }
+      this.items = this.items.filter(item => !ids.includes(item.id));
+      return removed;
+    }
     const removed = [];
     for (const id of ids) {
       const index = this.effects.findIndex(effect => effect.id === id);
@@ -150,12 +221,38 @@ globalThis.ui = {
     error() {}
   }
 };
+// DialogV2.wait per the official v14 docs: it resolves to the button
+// callback's return value, to the button's action id when the button has no
+// callback, or to null when the dialog is dismissed. The mock records every
+// configuration and plays a scripted queue (a function receives the
+// configuration and returns the resolved value).
+class MockDialogV2 {
+  static waits = [];
+  static scripted = [];
+  static reset() {
+    this.waits.length = 0;
+    this.scripted.length = 0;
+  }
+  static async wait(config) {
+    this.waits.push(config);
+    const next = this.scripted.shift();
+    if (next === undefined) return "confirm";
+    return typeof next === "function" ? next(config) : next;
+  }
+}
+
 globalThis.foundry = {
-  applications: { api: { DialogV2: class MockDialogV2 { static async wait() { return "confirm"; } } } },
+  applications: {
+    api: {
+      DialogV2: MockDialogV2
+    }
+  },
   data: { ActiveEffectTypeDataModel: class ActiveEffectTypeDataModelStub {} },
   utils: {
     escapeHTML: value => String(value ?? ""),
-    randomID() { return `r${Math.random().toString(36).slice(2, 12)}`; }
+    randomID() { return `r${Math.random().toString(36).slice(2, 12)}`; },
+    fromUuidSync: uuid => linkedDocuments.get(uuid) ?? featDocDocuments.get(uuid) ?? null,
+    fromUuid: async uuid => linkedDocuments.get(uuid) ?? featDocDocuments.get(uuid) ?? null
   }
 };
 globalThis.game = {
@@ -164,6 +261,9 @@ globalThis.game = {
   },
   actors: actorsCollection,
   items: { get: uuid => spellCollection.get(uuid) ?? null },
+  // Fake compendium packs (Phase 11a M26: the feat pack under test). Replaced
+  // per scenario; empty means "no accessible source".
+  packs: [],
   get targets() { return gameTargets; },
   users: { get activeGM() { return { id: "gm-user" }; } },
   socket: {
@@ -297,13 +397,120 @@ const fairyPack = {
   getUuid: id => `Compendium.arbitrary.fairies.${id}`
 };
 
+// ── Phase 11a (M26) fixtures ───────────────────────────────────────────────
+
+// Fake feat pack (same shape as scripts/effects-linked-items.test.mjs): the
+// slug in `system.sourceUrl` is what the grant resolver matches first.
+function makeFeatPack(entries, { label = "Fake Feats" } = {}) {
+  const docs = new Map();
+  const pack = {
+    collection: "arbitrary.feats",
+    documentName: "Item",
+    metadata: { id: "arbitrary.feats", packageName: "arbitrary", label },
+    visible: true,
+    testUserPermission: () => true,
+    async getIndex() { return entries; },
+    async getDocuments() { return entries; },
+    getUuid(id) { return `Compendium.arbitrary.feats.Item.${id}`; }
+  };
+  for (const entry of entries) {
+    docs.set(pack.getUuid(entry._id), {
+      documentName: "Item",
+      type: entry.type,
+      name: entry.name,
+      system: structuredClone(entry.system ?? {}),
+      toObject() {
+        return structuredClone({ _id: entry._id, name: entry.name, type: entry.type, system: entry.system ?? {} });
+      }
+    });
+    featDocDocuments.set(pack.getUuid(entry._id), docs.get(pack.getUuid(entry._id)));
+  }
+  return { pack, docs };
+}
+
+const featPack = makeFeatPack([
+  { _id: "f-dodge", name: "Dodge", type: "feat", system: { sourceUrl: "https://example.test/feat:dodge" } },
+  { _id: "f-wpa", name: "Weapon Proficiency A/**", type: "feat", system: { sourceUrl: "https://example.test/feat:weapon-proficiency-a" } },
+  { _id: "f-aimed", name: "Aimed Attack I", type: "feat", system: { sourceUrl: "https://example.test/feat:aimed-attack-i" } },
+  { _id: "f-power", name: "Power Strike I", type: "feat", system: { sourceUrl: "https://example.test/feat:power-strike-i" } },
+  { _id: "f-lethal", name: "Lethal Strike I", type: "feat", system: { sourceUrl: "https://example.test/feat:lethal-strike-i" } },
+  { _id: "f-targeting", name: "Targeting", type: "feat", system: { sourceUrl: "https://example.test/feat:targeting" } },
+  { _id: "f-mpsave", name: "MP Save/**", type: "feat", system: { sourceUrl: "https://example.test/feat:mp-save" } }
+]);
+
+// The five M26 spells (bindings: CR I p. 223 / CR II p. 131 / ML p. 21 /
+// CR II p. 144 / MA p. 96). The ⏩ markers are part of the authored names the
+// binding keys are built from.
+const weaponMastery = SPELL("weapon-mastery", "Weapon Mastery", {
+  mpCost: 5,
+  metadata: "Target: 1 character\nDuration: 3 minutes (18 rounds)\nResistance: Optional",
+  target: "character",
+  duration: "3 minutes (18 rounds)",
+  resistance: "optional"
+});
+const magicianSpell = SPELL("magician-spell", "Magician", {
+  mpCost: 6,
+  metadata: "Target: 1 character\nDuration: 3 minutes (18 rounds)\nResistance: Optional",
+  target: "character",
+  duration: "3 minutes (18 rounds)",
+  resistance: "optional"
+});
+const sharpAttacker = SPELL("sharp-attacker", "⏩Sharp Attacker", {
+  mpCost: 2,
+  metadata: "Target: 1 character\nDuration: 10 seconds (1 round)\nResistance: Can't",
+  target: "character",
+  duration: "10 seconds (1 round)",
+  resistance: "cant"
+});
+const graceOfLumiere = SPELL("grace-of-lumiere", "Grace of Lumiere", {
+  mpCost: 10,
+  metadata: "Target: 1 Entire Character\nDuration: 1 Hour\nResistance: Neg",
+  target: "entire-character",
+  duration: "1 Hour",
+  resistance: "neg"
+});
+const lockOn = SPELL("lock-on", "⏩Lock On", {
+  mpCost: 3,
+  metadata: "Target: 1 Entire Character\nDuration: 3 minutes (18 rounds)\nResistance: Can't",
+  target: "entire-character",
+  duration: "3 minutes (18 rounds)",
+  resistance: "cant"
+});
+
+// Form double for the default option dialog: DialogV2.wait resolves to the
+// confirm button callback's return value (the form element, v14 contract);
+// the dialog reads the checked radio through form.querySelector(name).value.
+function grantForm(optionIndex, { prerequisite = true } = {}) {
+  return {
+    querySelector(selector) {
+      // The dialog queries with attribute-selector syntax; accept both.
+      const name = String(selector ?? "").match(/\[name="([^"]+)"\]/)?.[1] ?? selector;
+      if (name === "sw25-cost-grant") return optionIndex >= 0 ? { value: String(optionIndex) } : null;
+      if (name === "sw25-prerequisite-ok") return { checked: prerequisite };
+      return null;
+    }
+  };
+}
+
+// Index of the grant radio whose visible label matches (the options are
+// rendered as `<input ... value="N"> Label`).
+function grantOptionIndex(content, label) {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = String(content ?? "").match(new RegExp(`name="sw25-cost-grant" value="(\\d+)"[^>]*>\\s*${escaped}`));
+  return match ? Number(match[1]) : -1;
+}
+
 // ── Module imports (after the environment mock) ────────────────────────────
 
 const service = await import("../module/effects/effect-service.mjs");
 const spellCastModule = await import("../module/rules/spell-cast.mjs");
+const costOptionsModule = await import("../module/rules/spell-cost-options.mjs");
+const temporaryGrantsModule = await import("../module/rules/temporary-grants.mjs");
 
-const { registerSw25StackingResolver, initializeEffectService } = service;
+const { registerSw25StackingResolver, initializeEffectService, removeSw25Effect } = service;
 const { castSpellAsMajor, prepareSpellCast } = spellCastModule;
+const { sw25BuildCastOptionDialog, sw25SpellHasCostOptions } = costOptionsModule;
+const { sw25GraceOptionsForTarget } = temporaryGrantsModule;
 
 registerSw25StackingResolver(() => ({ outcome: "accumulate" }));
 initializeEffectService();
@@ -517,6 +724,245 @@ console.log("=== 8. Summon Fairy family: mako step for both; fairy declaration o
   assert.equal(resultExact.mpSpent, 6, "the exact family cost equals the spell's mpCost");
   assert.equal(askedSpells.includes("Summon Fairy"), true, "the mako option step ran for Summon Fairy");
   assert.equal(applySummonCalls.length, 1, "the fairy declaration dispatched exactly once");
+}
+
+console.log("=== 9. Weapon Mastery: grant choice dialog + compendium-backed grant ===");
+{
+  MockDialogV2.reset();
+  game.packs = [featPack.pack];
+  const caster = makeCaster("c9", 20);
+  const target = monsterOf("m9", "Mastery Target", "1 (10)");
+  // A permanent Dodge feat (slug match): the dialog must exclude it.
+  target.items.push({ type: "feat", id: "f-dodge-perm", name: "Dodge", system: { sourceUrl: "https://example.test/feat:dodge" } });
+  gameTargets = [{ actor: target, name: target.name }];
+  const askOptional = async () => false;
+
+  // (a) The default dialog offers only the resolvable, unpossessed options.
+  MockDialogV2.scripted.push(config => grantForm(grantOptionIndex(config.content, "Weapon Proficiency A/Swords")));
+  const dialogResult = await sw25BuildCastOptionDialog({ actor: caster, spell: weaponMastery, castingClass: null, targets: [target], dialogs: {} });
+  const masteryDialog = MockDialogV2.waits.at(-1);
+  assert.ok(masteryDialog, "the default dialog opened for the M26 grant spell");
+  assert.match(masteryDialog.content, /Weapon Proficiency A\/Swords/, "the wildcard expands per choice");
+  assert.match(masteryDialog.content, /Aimed Attack I/);
+  assert.doesNotMatch(masteryDialog.content, />Dodge</, "the possessed Dodge is excluded");
+  assert.doesNotMatch(masteryDialog.content, /Dual Wielding/, "the unresolvable Dual Wielding is excluded");
+  assert.deepEqual(dialogResult.castOptions.grant, { grantId: "weapon-proficiency-a", choice: "Swords" },
+    "the wildcard selection yields { grantId, choice }");
+
+  // (b) The full cast creates the renamed Item and links it on the effect.
+  rollQueue.push([2, 3]);
+  MockDialogV2.scripted.push(config => grantForm(grantOptionIndex(config.content, "Weapon Proficiency A/Swords")));
+  const result = await castSpellAsMajor({ actor: caster, spell: weaponMastery, dialogs: { askOptional } });
+  assert.equal(result.cast, true, "the cast completes");
+  assert.equal(result.mpSpent, 5, "the printed cost is paid");
+  const item = target.items.find(entry => entry.type === "feat" && entry.name === "Weapon Proficiency A/Swords");
+  assert.ok(item, "the granted Item carries the renamed instance name");
+  assert.equal(item.flags["sw25-taka"].temporaryGrant.grantId, "weapon-proficiency-a");
+  assert.equal(item.flags["sw25-taka"].temporaryGrant.choice, "Swords");
+  assert.equal(item.flags["sw25-taka"].temporaryGrant.spellName, "Weapon Mastery");
+  const effect = target.effects.find(entry => entry.system?.family === "Weapon Mastery");
+  assert.ok(effect, "the Weapon Mastery effect was created on the target");
+  assert.deepEqual(effect.system.linked.items, [item.uuid], "the effect's linked.items carries the grant");
+  assert.equal(effect.flags["sw25-taka"]?.grantedAbility, undefined, "a grant-list spell carries no ability flag");
+  assert.match(lastCard(), /is granted Weapon Proficiency A\/Swords for the effect's duration/);
+  gameTargets = [];
+  game.packs = [];
+}
+
+console.log("=== 10. Magician: the prerequisite confirmation gates the grant ===");
+{
+  MockDialogV2.reset();
+  game.packs = [featPack.pack];
+  const caster = makeCaster("c10", 20);
+  const target = monsterOf("m10", "Magician Target", "1 (10)");
+  gameTargets = [{ actor: target, name: target.name }];
+  const askOptional = async () => false;
+
+  // (a) The default dialog carries the printed prerequisite confirmation.
+  MockDialogV2.scripted.push(config => grantForm(grantOptionIndex(config.content, "Targeting")));
+  const dialogResult = await sw25BuildCastOptionDialog({ actor: caster, spell: magicianSpell, castingClass: null, targets: [target], dialogs: {} });
+  const magicianDialog = MockDialogV2.waits.at(-1);
+  assert.ok(magicianDialog, "the default dialog opened for Magician");
+  assert.match(magicianDialog.content, /satisfy the prerequisites for learning the feat/, "the printed prerequisite appears verbatim");
+  assert.match(magicianDialog.content, /name="sw25-prerequisite-ok"/, "the confirmation is a checkbox step");
+  assert.deepEqual(dialogResult.castOptions.grant, { grantId: "targeting" });
+  assert.equal(dialogResult.castOptions.grantPrerequisiteConfirmed, true, "the confirmation travels in the cast options");
+
+  // (b) Declining (no confirmation) blocks the cast with 0 MP.
+  const cardsBefore = cardCount();
+  const declined = await castSpellAsMajor({
+    actor: caster,
+    spell: magicianSpell,
+    dialogs: {
+      askOptional,
+      declareCastOptions: async () => ({ castOptions: { grant: { grantId: "targeting" } } })
+    }
+  });
+  assert.equal(declined.cast, false, "the unconfirmed cast is blocked");
+  assert.equal(declined.mpSpent, 0, "no MP were paid");
+  assert.equal(caster.system.mp.value, 20, "the caster MP are untouched");
+  assert.equal(cardCount(), cardsBefore, "no card was posted");
+  assert.ok(
+    uiMessages.some(message => /prerequisite/i.test(message.message)),
+    "the block names the unconfirmed prerequisite"
+  );
+
+  // (c) The confirmed cast grants the feat.
+  rollQueue.push([2, 3]);
+  const confirmed = await castSpellAsMajor({
+    actor: caster,
+    spell: magicianSpell,
+    dialogs: {
+      askOptional,
+      declareCastOptions: async () => ({ castOptions: { grant: { grantId: "targeting" }, grantPrerequisiteConfirmed: true } })
+    }
+  });
+  assert.equal(confirmed.cast, true, "the confirmed cast completes");
+  assert.equal(confirmed.mpSpent, 6, "the printed cost is paid");
+  const item = target.items.find(entry => entry.type === "feat" && entry.name === "Targeting");
+  assert.ok(item, "the granted Targeting Item exists");
+  assert.equal(item.flags["sw25-taka"].temporaryGrant.spellName, "Magician");
+  assert.match(lastCard(), /is granted Targeting for the effect's duration/);
+  gameTargets = [];
+  game.packs = [];
+}
+
+console.log("=== 11. Unresolvable grant: pre-cost block naming the feat, nothing created ===");
+{
+  MockDialogV2.reset();
+  game.packs = [];
+  const cardsBefore = cardCount();
+  const caster = makeCaster("c11", 20);
+  const target = monsterOf("m11", "Blocked Target", "1 (10)");
+  gameTargets = [{ actor: target, name: target.name }];
+  const result = await castSpellAsMajor({ actor: caster, spell: weaponMastery, dialogs: { askOptional: async () => false } });
+  assert.equal(result.cast, false, "the cast is blocked before any cost");
+  assert.equal(result.mpSpent, 0, "nothing was spent");
+  assert.equal(caster.system.mp.value, 20, "the caster MP are untouched");
+  assert.equal(cardCount(), cardsBefore, "no card was posted");
+  assert.equal(target.effects.length, 0, "no effect was created");
+  assert.equal(target.items.filter(item => item.type === "feat").length, 0, "no Item was created");
+  assert.equal(rollQueue.length, 0, "no roll consumed the queue");
+  assert.ok(
+    uiMessages.some(message =>
+      /Weapon Mastery cannot be cast: Dodge could not be resolved from any accessible source \(or is already possessed\)\./.test(message.message)),
+    "the block names the first feat of the binding"
+  );
+  gameTargets = [];
+}
+
+console.log("=== 12. Grace of Lumiere: grace choice dialog + ability effect, no Items ===");
+{
+  MockDialogV2.reset();
+  game.packs = [featPack.pack];
+  const caster = makeCaster("c12", 20);
+  const target = monsterOf("m12", "Grace Target", "1 (10)");
+  target.items.push({ type: "race", id: "race-dwarf", name: "Dwarf", system: {} });
+  gameTargets = [{ actor: target, name: target.name }];
+
+  // (a) The race exclusion leaves three graces.
+  const open = sw25GraceOptionsForTarget(target);
+  assert.equal(open.length, 3, "the Dwarf starts with three open graces");
+  assert.ok(!open.includes("Body Of Flame"), "the Dwarf's Flame Body spelling is excluded");
+
+  // (b) The default dialog offers exactly the open graces.
+  MockDialogV2.scripted.push(config => grantForm(grantOptionIndex(config.content, "Wings Of The Wind")));
+  const dialogResult = await sw25BuildCastOptionDialog({ actor: caster, spell: graceOfLumiere, castingClass: null, targets: [target], dialogs: {} });
+  const graceDialog = MockDialogV2.waits.at(-1);
+  assert.ok(graceDialog, "the default dialog opened for Grace of Lumiere");
+  assert.match(graceDialog.content, /Wings Of The Wind/);
+  assert.doesNotMatch(graceDialog.content, /Body Of Flame/, "the race-owned grace is not offered");
+  assert.deepEqual(dialogResult.castOptions.grant, { grantId: "grace-of-lumiere", choice: "Wings Of The Wind" });
+
+  // (c) The cast applies ONE grace effect; no Item anywhere.
+  const featItemsBefore = target.items.filter(item => item.type === "feat").length;
+  rollQueue.push([2, 3]);
+  MockDialogV2.scripted.push(config => grantForm(grantOptionIndex(config.content, "Wings Of The Wind")));
+  const result = await castSpellAsMajor({ actor: caster, spell: graceOfLumiere });
+  assert.equal(result.cast, true, "the cast completes");
+  assert.equal(result.mpSpent, 10, "the printed cost is paid");
+  const effect = target.effects.find(entry => entry.system?.family === "Wings Of The Wind");
+  assert.ok(effect, "the effect is named after the chosen grace");
+  assert.equal(effect.system.durationScale, "hours", "the printed 1 Hour duration rides the effect");
+  assert.deepEqual(effect.flags["sw25-taka"].grantedAbility, {
+    kind: "grace-of-lumiere",
+    choice: "Wings Of The Wind",
+    spellName: "Grace of Lumiere",
+    citation: "CR II p. 144",
+    durationSeconds: 3600,
+    levelNote: "equivalent to 1st level regardless of target level"
+  }, "the grantedAbility flag carries the grace metadata");
+  assert.equal(effect.system.linked ?? null, null, "no linked.items for a grace effect");
+  assert.equal(target.items.filter(item => item.type === "feat").length, featItemsBefore, "no feat Item was created");
+  assert.match(lastCard(), /Wings Of The Wind grace for 1 hour/);
+
+  // (d) The carried grace joins the exclusions for the next cast.
+  const afterCast = sw25GraceOptionsForTarget(target);
+  assert.equal(afterCast.length, 2, "the carried grace is excluded next time");
+  gameTargets = [];
+  game.packs = [];
+}
+
+console.log("=== 13. Sharp Attacker: one effect carries the grant AND the Pack Leader ability ===");
+{
+  MockDialogV2.reset();
+  game.packs = [featPack.pack];
+  const caster = makeCaster("c13", 20);
+  const target = monsterOf("m13", "Sharp Target", "1 (10)");
+  gameTargets = [{ actor: target, name: target.name }];
+  rollQueue.push([2, 3]);
+  const result = await castSpellAsMajor({
+    actor: caster,
+    spell: sharpAttacker,
+    dialogs: { declareCastOptions: async () => ({ castOptions: { grant: { grantId: "aimed-attack-i" } } }) }
+  });
+  assert.equal(result.cast, true, "the cast completes");
+  assert.equal(result.mpSpent, 2, "the printed cost is paid");
+  const effect = target.effects.find(entry => entry.system?.family === "Sharp Attacker");
+  assert.ok(effect, "the Sharp Attacker effect was created");
+  assert.deepEqual(effect.flags["sw25-taka"].grantedAbility, {
+    kind: "pack-leader-aimed-attack",
+    spellName: "⏩Sharp Attacker",
+    citation: "ML p. 21"
+  }, "the Pack Leader ability rides the effect flags");
+  const item = target.items.find(entry => entry.type === "feat" && entry.name === "Aimed Attack I");
+  assert.ok(item, "the Aimed Attack I feat Item was created by the SAME application");
+  assert.equal(item.flags["sw25-taka"].temporaryGrant.effectId, effect.id, "the Item is owned by the effect");
+  assert.deepEqual(effect.system.linked.items, [item.uuid], "the effect links its grant");
+  assert.match(lastCard(), /is granted Aimed Attack I for the effect's duration/);
+  assert.match(lastCard(), /Pack Leader \[Aimed Attack\]/);
+  // Task 7 lifecycle: removing the effect removes the granted Item.
+  await removeSw25Effect(target, effect.id);
+  assert.equal(target.effects.includes(effect), false, "the effect is gone");
+  assert.equal(target.items.includes(item), false, "the granted Item died with the effect");
+  gameTargets = [];
+  game.packs = [];
+}
+
+console.log("=== 14. Lock On: informational effect only — no grant, no Item, no dialog ===");
+{
+  MockDialogV2.reset();
+  game.packs = [];
+  const caster = makeCaster("c14", 20);
+  const target = monsterOf("m14", "Lock Target", "1 (10)");
+  gameTargets = [{ actor: target, name: target.name }];
+  assert.equal(sw25SpellHasCostOptions(lockOn, caster), false, "Lock On opens no grant dialog");
+  rollQueue.push([2, 3]);
+  const result = await castSpellAsMajor({ actor: caster, spell: lockOn });
+  assert.equal(result.cast, true, "the cast completes without an option dialog");
+  assert.equal(result.mpSpent, 3, "the printed cost is paid");
+  const effect = target.effects.find(entry => entry.system?.family === "Lock On");
+  assert.ok(effect, "the persistent informational effect was created");
+  assert.deepEqual(effect.flags["sw25-taka"].grantedAbility, {
+    kind: "lock-on-targeting",
+    spellName: "⏩Lock On",
+    citation: "MA p. 96"
+  }, "the targeting information rides the effect flags");
+  assert.equal(effect.system.linked ?? null, null, "no linked.items");
+  assert.equal(target.items.filter(item => item.type === "feat").length, 0, "no feat Item was created");
+  assert.equal(effect.system.durationScale, "minutes", "the printed 3-minute duration rides the manual fallback");
+  assert.match(lastCard(), /no stray shot/);
+  gameTargets = [];
 }
 
 console.log("spell-cast-costs.test.mjs: OK - cast flow wiring assertions passed");
