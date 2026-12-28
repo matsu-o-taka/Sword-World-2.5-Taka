@@ -1618,4 +1618,61 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
   console.log("  PASS: Phase 11a linked.items additive schema field + repair pass-through");
 }
 
+// ── Phase 11a Task 12: temporary-grant inspection presentation ──────────────
+
+{
+  const resolvedItem = {
+    uuid: "Actor.target.Item.granted",
+    name: "Weapon Proficiency A/Swords",
+    type: "feat",
+    flags: {
+      "sw25-taka": {
+        temporaryGrant: { spellName: "Weapon Mastery" }
+      }
+    }
+  };
+  const linked = typedEffectStub("sw25Effect", {
+    ...structuredClone(VALID),
+    linked: { items: [resolvedItem.uuid, "Actor.target.Item.missing"] }
+  }, { id: "grant-inspector" });
+  linked.flags = {
+    "sw25-taka": {
+      grantedAbility: {
+        kind: "action-economy",
+        spellName: "Haste",
+        citation: "CR III p. 139"
+      }
+    }
+  };
+  const inspected = effectsTab.describeSw25Effect(
+    linked,
+    uuid => uuid === resolvedItem.uuid ? resolvedItem : null
+  );
+  assert.deepEqual(inspected.temporaryItems, [
+    {
+      uuid: resolvedItem.uuid,
+      name: resolvedItem.name,
+      type: "feat",
+      spellName: "Weapon Mastery"
+    },
+    { uuid: "Actor.target.Item.missing", missing: true }
+  ], "linked grant Items resolve to read-only names and missing UUIDs stay visible");
+  assert.deepEqual(inspected.grantedAbility, {
+    kind: "action-economy",
+    spellName: "Haste",
+    citation: "CR III p. 139"
+  }, "granted ability provenance is surfaced without rewriting it");
+
+  const absent = typedEffectStub("sw25Effect", structuredClone(VALID), { id: "no-grant-inspector" });
+  const absentDescription = effectsTab.describeSw25Effect(absent, null);
+  assert.deepEqual(absentDescription.temporaryItems, [], "absent linked.items presents as an empty list");
+  assert.equal(absentDescription.grantedAbility, null, "absent grantedAbility presents as null");
+
+  const { readFileSync } = await import("node:fs");
+  const inspectorTemplate = readFileSync(new URL("../templates/apps/effect-inspector.hbs", import.meta.url), "utf8");
+  assert.ok(inspectorTemplate.includes("effect.temporaryItems"), "the inspector renders temporary Items");
+  assert.ok(inspectorTemplate.includes("effect.grantedAbility"), "the inspector renders granted ability provenance");
+  assert.ok(inspectorTemplate.includes("Temporary item missing"), "the inspector labels missing linked Items");
+}
+
 console.log("effects-schema.test.mjs: all repair/normalization/identity/tab assertions passed.");

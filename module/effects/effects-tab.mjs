@@ -105,6 +105,41 @@ function readSw25TableBranchFlag(effect) {
   return { roll, min, max, text, note };
 }
 
+function readSw25GrantPresentation(effect, system, resolve) {
+  const rawItems = system?.linked?.items;
+  const temporaryItems = Array.isArray(rawItems)
+    ? rawItems.filter(uuid => typeof uuid === "string" && uuid.trim() !== "").map(uuid => {
+        let item = null;
+        try { item = typeof resolve === "function" ? resolve(uuid) : null; } catch { item = null; }
+        if (!item) return { uuid, missing: true };
+        const temporaryGrant = item.flags?.["sw25-taka"]?.temporaryGrant;
+        return {
+          uuid,
+          name: typeof item.name === "string" ? item.name : "(unnamed item)",
+          type: typeof item.type === "string" ? item.type : null,
+          spellName: typeof temporaryGrant?.spellName === "string" ? temporaryGrant.spellName : null
+        };
+      })
+    : [];
+  let flags = effect?.flags;
+  if (!flags && typeof effect?.toObject === "function") {
+    try { flags = effect.toObject()?.flags; } catch { flags = null; }
+  }
+  const rawAbility = flags?.["sw25-taka"]?.grantedAbility;
+  const grantedAbility = rawAbility
+    && typeof rawAbility === "object"
+    && !Array.isArray(rawAbility)
+    && typeof rawAbility.kind === "string"
+    && typeof rawAbility.spellName === "string"
+    ? {
+        kind: rawAbility.kind,
+        spellName: rawAbility.spellName,
+        citation: typeof rawAbility.citation === "string" ? rawAbility.citation : null
+      }
+    : null;
+  return { temporaryItems, grantedAbility };
+}
+
 /**
  * Build the editable unified time-counter context for one effect (Phase 3
  * U6): the amount in the scale's unit, the selectable units and whether this
@@ -543,6 +578,7 @@ export function describeSw25Mechanics({ changes = [], condition = null, rules = 
 export function describeSw25Effect(effect, resolve = null, options = {}) {
   const source = readEffectSource(effect);
   const system = source.system;
+  const grantPresentation = readSw25GrantPresentation(effect, system, resolve);
 
   // T1.3 pure normalizer run as a READ-ONLY audit: identical logic the GM
   // repair applies, used here only to flag "needs review" rows. It performs
@@ -676,6 +712,8 @@ export function describeSw25Effect(effect, resolve = null, options = {}) {
     // Rolled 2d-table branch (Phase 10, M21): the branch flags stamped by the
     // cast flow ({roll, min, max, text, note}), or null when absent/invalid.
     tableBranch: readSw25TableBranchFlag(effect),
+    temporaryItems: grantPresentation.temporaryItems,
+    grantedAbility: grantPresentation.grantedAbility,
     // Mechanical changes.
     changes,
     // Applied condition (Phase 1, M05), as stored: primary + co-applied ids

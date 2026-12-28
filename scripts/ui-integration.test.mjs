@@ -23,6 +23,7 @@ const monsterSheet = await read("templates/actor/monster-sheet.hbs");
 const actorSheet = await read("module/actor/actor-sheet.mjs");
 const monsterModule = await read("module/actor/monster-sheet.mjs");
 const template = await read("template.json");
+const effectsTemplate = await read("templates/apps/effects.hbs");
 
 function indexOfBetween(text, needle, label) {
   const index = text.indexOf(needle);
@@ -86,6 +87,16 @@ assert.ok(
   !actorSheet.includes("async _onRollWeaponDamage"),
   "_onRollWeaponDamage method removed from actor-sheet"
 );
+
+console.log("=== Temporary grant presentation is read-only and spell-labelled ===");
+assert.match(actorSheet, /temporaryGrantSpell\s*=/,
+  "actor sheet derives a temporary-grant spell label from feat flags");
+assert.match(characterSheet, /Temporary\s*·\s*\{\{item\.temporaryGrantSpell\}\}/,
+  "character feat rows display the Temporary · <SpellName> badge");
+assert.ok(effectsTemplate.includes("Temporary Grants"),
+  "the Generic Effect creator exposes its authored Temporary Grants section");
+assert.ok(effectsTemplate.includes("genericTemporaryGrantIds"),
+  "the creator uses explicit multi-selectable grant controls");
 
 console.log("=== Monster sheet accuracy and damage controls ===");
 

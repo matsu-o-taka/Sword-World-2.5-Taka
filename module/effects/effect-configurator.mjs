@@ -367,6 +367,9 @@ export function buildSw25GenericEffectConfiguration(input) {
     // Phase 12 catch-up (M04): the authored numeric modifiers; undefined
     // (absent) when the form has no rows.
     changes: genericModifierRowsInput(values),
+    // Phase 12 (M26): registry-validated temporary grants authored once on a
+    // Generic Effect descriptor; omitted when the editor has no selections.
+    temporaryGrants: values.temporaryGrants,
     rules: []
   });
 }

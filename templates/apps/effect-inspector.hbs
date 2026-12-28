@@ -11,6 +11,29 @@
     {{#if effect.consequence}}<p class="sw25-effect-inspector-consequence">{{effect.consequence}}</p>{{/if}}
   </section>
 
+  {{#if effect.temporaryItems.length}}
+  <section class="sw25-effect-inspector-section">
+    <h3>Temporary Grants</h3>
+    <ul class="sw25-effect-inspector-temporary-items">
+      {{#each effect.temporaryItems as |item|}}
+      <li>
+        {{#if item.missing}}
+        <span class="sw25-effect-inspector-missing">Temporary item missing: {{item.uuid}}</span>
+        {{else}}
+        <strong>{{item.name}}</strong>{{#if item.spellName}} <span>Temporary · {{item.spellName}}</span>{{/if}}
+        {{/if}}
+      </li>
+      {{/each}}
+    </ul>
+  </section>
+  {{/if}}
+  {{#if effect.grantedAbility}}
+  <section class="sw25-effect-inspector-section">
+    <h3>Granted Ability</h3>
+    <p>{{effect.grantedAbility.spellName}} — {{effect.grantedAbility.kind}}{{#if effect.grantedAbility.citation}} ({{effect.grantedAbility.citation}}){{/if}}</p>
+  </section>
+  {{/if}}
+
   {{#if effect.condition}}
   <section class="sw25-effect-inspector-section">
     <h3>Condition</h3>

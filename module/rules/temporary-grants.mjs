@@ -41,6 +41,17 @@ export function sw25TemporaryGrantRegistry() {
   return GRANT_REGISTRY;
 }
 
+/** Read-only registry choices for the Generic Effect configurator. */
+export function sw25TemporaryGrantOptions() {
+  return (Array.isArray(GRANT_REGISTRY?.grants) ? GRANT_REGISTRY.grants : [])
+    .map(grant => ({
+      grantId: grant.grantId,
+      label: grant.printedName,
+      wildcard: hasWildcard(grant),
+      choices: Array.isArray(grant.choices) ? [...grant.choices] : []
+    }));
+}
+
 /**
  * Registry row for a grant id. Provenance rows (Targeting, Aimed Attack I)
  * share their id across lists: the first row is returned.

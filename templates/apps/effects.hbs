@@ -157,6 +157,30 @@
             <p class="hint">The blocked-perception flags carried on the effect's <code>system.concealment</code> (Phase 9 M16): exactly the canonical states the reviewed spells define — Conceal Self, Prism Effect, Sneak, Invisibility, Masking. No free-form composition is offered; the state's blocked perception types are read from the closed catalog at collection.</p>
           </div>
 
+          <fieldset class="form-group sw25-effects-wide" data-sw25-temporary-grants>
+            <legend>Temporary Grants</legend>
+            <p class="hint">Optional temporary feat Items. Wildcard grants require a registry choice; invalid or missing choices block the configuration.</p>
+            {{#each temporaryGrantOptions as |grant|}}
+            <div class="sw25-effects-temporary-grant-row">
+              <label>
+                <input type="checkbox" name="genericTemporaryGrantIds" value="{{grant.grantId}}" {{#if grant.selected}}checked{{/if}}>
+                {{grant.label}}
+              </label>
+              {{#if grant.wildcard}}
+              <label>
+                Choice
+                <select name="genericGrantChoice_{{grant.grantId}}">
+                  <option value="">Choose…</option>
+                  {{#each grant.choices as |choice|}}
+                  <option value="{{choice.id}}" {{#if choice.selected}}selected{{/if}}>{{choice.id}}</option>
+                  {{/each}}
+                </select>
+              </label>
+              {{/if}}
+            </div>
+            {{/each}}
+          </fieldset>
+
           <div class="form-group sw25-effects-wide">
             <p class="hint">Persistent (X) effects only. Rounds use the existing round-end expiration workflow; all other scales are GM-managed and have no numeric countdown. Instant and Instant/X immediate resolution is action-specific and is not offered here.</p>
           </div>

@@ -42,6 +42,7 @@ import {
 import { sw25DamageElementLabel } from "../rules/damage-elements.mjs";
 import { sw25ActorFromToken } from "../rules/actor-identity.mjs";
 import { resolveSw25EffectTargetKey } from "./targets.mjs";
+import { sw25ValidateGrantDeclaration } from "../rules/temporary-grants.mjs";
 
 /**
  * Discriminator of the configured-effect drag payload.
@@ -361,6 +362,46 @@ export function buildSw25ConfiguredEffect(input) {
   if (!changes.ok) return changes;
   const concealment = configuredConcealment(input.concealment);
   if (!concealment.ok) return concealment;
+  const rawTemporaryGrants = input.temporaryGrants;
+  let temporaryGrants = [];
+  if (rawTemporaryGrants !== undefined && rawTemporaryGrants !== null) {
+    if (!Array.isArray(rawTemporaryGrants)) {
+      return {
+        ok: false,
+        code: "invalid-configured-effect",
+        error: "temporaryGrants, when present, must be an array of { grantId, choice? } entries."
+      };
+    }
+    for (const entry of rawTemporaryGrants) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+        return {
+          ok: false,
+          code: "invalid-configured-effect",
+          error: "temporaryGrants entries must be objects { grantId, choice? }."
+        };
+      }
+      const unknownKeys = Object.keys(entry).filter(key => key !== "grantId" && key !== "choice");
+      if (unknownKeys.length) {
+        return {
+          ok: false,
+          code: "invalid-configured-effect",
+          error: `temporaryGrants entries carry unsupported field(s): ${unknownKeys.join(", ")}.`
+        };
+      }
+      const validated = sw25ValidateGrantDeclaration(entry);
+      if (!validated.ok) {
+        return {
+          ok: false,
+          code: "invalid-configured-effect",
+          error: validated.error
+        };
+      }
+      temporaryGrants.push({
+        grantId: validated.grant.grantId,
+        ...(validated.choice ? { choice: validated.choice } : {})
+      });
+    }
+  }
   return {
     ok: true,
     configured: {
@@ -390,6 +431,7 @@ export function buildSw25ConfiguredEffect(input) {
       // Phase 9 (Task 8): the authored canonical concealment state. Absent
       // when none was selected — the historical shape.
       ...(concealment.concealment ? { concealment: concealment.concealment } : {}),
+      ...(temporaryGrants.length ? { temporaryGrants } : {}),
       rules: rules.rules
     }
   };
@@ -446,6 +488,9 @@ export function configuredEffectApplication(configured) {
     // closed vocabulary at the write path.
     ...(configured.concealment
       ? { concealment: { blocks: [...configured.concealment.blocks] } }
+      : {}),
+    ...(Array.isArray(configured.temporaryGrants) && configured.temporaryGrants.length
+      ? { temporaryGrants: structuredClone(configured.temporaryGrants) }
       : {}),
     flags: {
       [FLAG_SCOPE]: {

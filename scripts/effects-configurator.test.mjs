@@ -165,6 +165,55 @@ const configured = buildSw25DamageVulnerabilityConfiguration(values({
   assert.equal(payload.flags["sw25-taka"].configuredEffectDescription, configured.description);
 }
 
+console.log("=== Generic Effect: temporary-grant validation and payload round-trip ===");
+{
+  const grant = { grantId: "weapon-proficiency-a", choice: "Swords" };
+  const built = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    name: "Configured grant",
+    temporaryGrants: [grant]
+  });
+  assert.equal(built.ok, true, JSON.stringify(built));
+  assert.deepEqual(built.configured.temporaryGrants, [grant],
+    "valid wildcard grants survive the Generic Effect form adapter");
+  assert.deepEqual(
+    configuredEffectApplication(built.configured).temporaryGrants,
+    [grant],
+    "the application payload carries authored temporary grants"
+  );
+  assert.deepEqual(
+    (await import("../module/effects/configured-effect.mjs")).normalizeSw25ConfiguredEffect(
+      structuredClone(built.configured)
+    ).temporaryGrants,
+    [grant],
+    "configured effect normalization round-trips the grant declaration"
+  );
+
+  const plain = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    name: "No grants"
+  });
+  assert.equal(plain.ok, true);
+  assert.equal("temporaryGrants" in plain.configured, false,
+    "the no-grant payload keeps its legacy shape");
+  assert.equal("temporaryGrants" in configuredEffectApplication(plain.configured), false);
+
+  for (const [temporaryGrants, message] of [
+    [[{ grantId: "not-in-registry" }], /unknown temporary grant/i],
+    [[{ grantId: "weapon-proficiency-a" }], /requires a specialization choice/i],
+    [[{ grantId: "weapon-proficiency-a", choice: "Not a weapon" }], /not a valid choice/i]
+  ]) {
+    const rejected = buildSw25GenericEffectConfiguration({
+      ...SW25_GENERIC_EFFECT_DEFAULTS,
+      name: "Invalid grant",
+      temporaryGrants
+    });
+    assert.equal(rejected.ok, false, JSON.stringify(temporaryGrants));
+    assert.equal(rejected.code, "invalid-configured-effect");
+    assert.match(rejected.error, message);
+  }
+}
+
 console.log("=== Effects configurator: applied condition editor (Phase 1) ===");
 
 {

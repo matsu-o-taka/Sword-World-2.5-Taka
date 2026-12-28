@@ -135,7 +135,14 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     // Contextual feat actions (T6.3): the registry resolves a stable source
     // identifier to an implemented mechanical action. Unknown feats keep a
     // null id and render only their existing chat-publication control.
-    for (const feat of context.feats) feat.executableActionId = featActionId(feat);
+    for (const feat of context.feats) {
+      feat.executableActionId = featActionId(feat);
+      const temporaryGrant = feat.flags?.["sw25-taka"]?.temporaryGrant;
+      feat.temporaryGrantSpell = typeof temporaryGrant?.spellName === "string"
+        && temporaryGrant.spellName.trim() !== ""
+        ? temporaryGrant.spellName
+        : null;
+    }
     context.racialAbilities = byType("ability").filter(item => item.system.source === "racial");
     context.classAbilities = byType("ability").filter(item => item.system.source === "class");
     context.weapons = byType("weapon");

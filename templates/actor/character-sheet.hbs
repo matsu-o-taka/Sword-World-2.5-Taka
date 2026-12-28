@@ -224,6 +224,7 @@
               <div class="feat-entry" data-item-id="{{item.id}}">
                 <div class="feat-row">
                   <button type="button" class="paper-link feat-name" data-action="toggle-feat">{{item.name}}</button>
+                  {{#if item.temporaryGrantSpell}}<span class="feat-temporary-grant-badge">Temporary · {{item.temporaryGrantSpell}}</span>{{/if}}
                   <span class="feat-prerequisite">{{item.system.prerequisite}}</span>
                   <span class="feat-description">{{item.system.summary}}</span>
                   <span class="feat-use">{{item.system.use}}</span>

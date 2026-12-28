@@ -31,6 +31,7 @@ import {
   listSw25DamageElementOptions
 } from "../rules/damage-elements.mjs";
 import { listSw25ConditionOptions } from "../effects/conditions.mjs";
+import { sw25TemporaryGrantOptions } from "../rules/temporary-grants.mjs";
 
 const HandlebarsApplicationV2 =
   foundry.applications.api.HandlebarsApplicationMixin(foundry.applications.api.ApplicationV2);
@@ -153,7 +154,19 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       ].map(option => ({
         ...option,
         selected: this._genericState.concealmentStateId === option.id
-      }))
+      })),
+      temporaryGrantOptions: sw25TemporaryGrantOptions().map(grant => {
+        const selected = this._genericState.temporaryGrants?.find(entry => entry.grantId === grant.grantId);
+        return {
+          ...grant,
+          selected: Boolean(selected),
+          selectedChoice: selected?.choice ?? "",
+          choices: grant.choices.map(choice => ({
+            id: choice,
+            selected: selected?.choice === choice
+          }))
+        };
+      })
     };
   }
 
@@ -276,6 +289,15 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       // the blocks are resolved from the catalog at collection, never trusted
       // from the form).
       concealmentStateId: String(data.get("genericConcealmentState") ?? ""),
+      temporaryGrants: data.getAll("genericTemporaryGrantIds").map(value => {
+        const grantId = String(value);
+        const grant = sw25TemporaryGrantOptions().find(option => option.grantId === grantId);
+        const entry = { grantId };
+        if (grant?.wildcard) {
+          entry.choice = String(data.get(`genericGrantChoice_${grantId}`) ?? "");
+        }
+        return entry;
+      }),
       // Phase 12 catch-up (M04): the uncontrolled rows are read from the form
       // (parallel getAll arrays) and collected through the shared helper.
       modifierRows: sw25CollectModifierRows(
