@@ -4,7 +4,7 @@
 
 This fork adds Sword World 2.5 rules, character-sheet improvements, combat tools and quality-of-life features to Foundry VTT.
 
-![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.29.0%2B-blue)
+![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.30.0%2B-blue)
 
 ## Features
 
@@ -35,6 +35,13 @@ https://raw.githubusercontent.com/matsu-o-taka/Sword-World-2.5-Taka/main/system.
 The system requires Foundry VTT v14 or newer.
 
 ## Recent releases
+
+### v0.30.0 - Spell costs, temporary grants and action reminders
+
+- Added pre-cast options for variable MP costs, including Fist of God modes and Transfer Mana amounts.
+- Added mako stone payments for eligible spells and stone sacrifice for Summon Fairy. Automated tests cover the payment rules; live validation was blocked because the test runtime did not register the `makoStone` item type.
+- Added temporary feat and ability grants, linked feat cleanup, and grant details in the effect inspector and character sheet.
+- Added action-economy reminders to cast cards and persistent effects for selected spells.
 
 ### v0.29.0 - Generic 2d table effects
 
