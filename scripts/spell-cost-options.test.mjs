@@ -173,6 +173,49 @@ assert.equal(engine.sw25SpellHasCostOptions(slashSpell, makeActor("C", 0)), fals
 // ...but the mako selector still applies when a usable stone exists.
 assert.equal(engine.sw25SpellHasCostOptions(slashSpell, makeActor("C", 0, [makeStone("s1", "Stone", 2)])), true,
   "a fixed-kind spell with a usable stone offers the mako selector");
+let fixedBindingDialog = null;
+const fixedStone = makeStone("fixed-stone", "Fixed Spell Stone", 9);
+const fixedCaster = makeActor("Fixed Caster", 0, [fixedStone]);
+const fixedDeclaration = await engine.sw25BuildCastOptionDialog({
+  actor: fixedCaster,
+  spell: slashSpell,
+  targets: [],
+  env: {
+    DialogV2: {
+      async wait(options) {
+        fixedBindingDialog = options;
+        return {
+          form: {
+            querySelector(name) {
+              if (!fixedBindingDialog.content.includes(name.slice(1, -1))) return null;
+              const values = {
+                '[name="sw25-general-stone"]': { value: "fixed-stone" },
+                '[name="sw25-general-amount"]': { value: "9" }
+              };
+              return values[name] ?? null;
+            }
+          }
+        };
+      }
+    }
+  }
+});
+assert.ok(fixedBindingDialog?.content.includes('name="sw25-general-stone"'),
+  "a fixed-binding spell with a usable stone renders the general mako selector");
+assert.deepEqual(fixedDeclaration.castOptions.mako, { stoneId: "fixed-stone", amount: 9 },
+  "the fixed-binding declaration transports its chosen mako draw");
+const fixedSettlement = engine.sw25ValidateCastCost({
+  actor: fixedCaster,
+  spell: slashSpell,
+  targets: [],
+  castOptions: fixedDeclaration.castOptions
+});
+assert.equal(fixedSettlement.ok, true,
+  "a fixed-cost spell with insufficient caster MP can pay from the general mako selector");
+assert.deepEqual(
+  { cost: fixedSettlement.cost, mako: fixedSettlement.mako, casterMp: fixedSettlement.casterMp },
+  { cost: 9, mako: 9, casterMp: 0 }
+);
 
 // Promise Circle exclusion (CR III p. 149: mako stones cannot pay it).
 const promiseCircle = spell("Promise Circle", 5);

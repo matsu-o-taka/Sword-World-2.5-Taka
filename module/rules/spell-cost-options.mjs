@@ -224,7 +224,7 @@ function familyPiece(actor, spell, family) {
 }
 
 function generalPiece(actor, spell, opts) {
-  if (baseMpCost(spell) <= 0 || opts?.kind === "fixed") return "";
+  if (baseMpCost(spell) <= 0) return "";
   const candidates = sw25MakoStonesOf(actor).filter(stone => storedMp(stone) > 0);
   if (candidates.length === 0) return "";
   const options = candidates.map(stone =>
