@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "note": "Temporary-grant registry (Phase 11a, M26). Identifiers only: wiki slug + printed names, never pack/package identifiers or UUIDs. Provenance rows: Weapon Mastery's ten Combat Feats (CR I p. 223) and Magician's six magic combat feats (CR II p. 131) share Targeting; Sharp Attacker grants Aimed Attack I (ML p. 21), also one of the Weapon Mastery options. Printed names verified against the feats compendium (temp/p11a-grant-dump.json); Wizard-type classes from the live classes compendium (temp/p11a-grant-choices.json).",
+  "grants": [
+    {
+      "grantId": "dodge",
+      "itemType": "feat",
+      "printedName": "Dodge",
+      "printedGrantName": "Dodge",
+      "sourceSlug": "dodge",
+      "specialization": "none",
+      "citation": "CR I p. 223 (Weapon Mastery); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "targeting",
+      "itemType": "feat",
+      "printedName": "Targeting",
+      "printedGrantName": "Targeting",
+      "sourceSlug": "targeting",
+      "specialization": "none",
+      "citation": "CR I p. 223 (Weapon Mastery); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "weapon-proficiency-a",
+      "itemType": "feat",
+      "printedName": "Weapon Proficiency A",
+      "printedGrantName": "Weapon Proficiency A/<weapon category>",
+      "sourceSlug": "weapon-proficiency-a",
+      "specialization": "weaponCategory",
+      "choices": [
+        "Axes",
+        "Bows",
+        "Crossbows",
+        "Flails",
+        "Guns",
+        "Maces",
+        "Spears",
+        "Staves",
+        "Swords",
+        "Thrown",
+        "Warhammers",
+        "Wrestling"
+      ],
+      "citation": "CR I p. 223 (Weapon Mastery); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "dual-wielding",
+      "itemType": "feat",
+      "printedName": "Dual Wielding",
+      "printedGrantName": "Dual Wielding",
+      "sourceSlug": "dual-wielding",
+      "specialization": "none",
+      "citation": "CR I p. 223 (Weapon Mastery); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "repeated-strike-i",
+      "itemType": "feat",
+      "printedName": "Repeated Strike I",
+      "printedGrantName": "Repeated Strike I",
+      "sourceSlug": "repeated-strike-i",
+      "specialization": "none",
+      "citation": "CR I p. 223 (Weapon Mastery); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "aimed-attack-i",
+      "itemType": "feat",
+      "printedName": "Aimed Attack I",
+      "printedGrantName": "Aimed Attack I",
+      "sourceSlug": "aimed-attack-i",
+      "specialization": "none",
+      "citation": "CR I p. 223 (Weapon Mastery); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "power-strike-i",
+      "itemType": "feat",
+      "printedName": "Power Strike I",
+      "printedGrantName": "Power Strike I",
+      "sourceSlug": "power-strike-i",
+      "specialization": "none",
+      "citation": "CR I p. 223 (Weapon Mastery); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "taunting-strike-i",
+      "itemType": "feat",
+      "printedName": "Taunting Strike I",
+      "printedGrantName": "Taunting Strike I",
+      "sourceSlug": "taunting-strike-i",
+      "specialization": "none",
+      "citation": "CR I p. 223 (Weapon Mastery); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "lethal-strike-i",
+      "itemType": "feat",
+      "printedName": "Lethal Strike I",
+      "printedGrantName": "Lethal Strike I",
+      "sourceSlug": "lethal-strike-i",
+      "specialization": "none",
+      "citation": "CR I p. 223 (Weapon Mastery); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "armor-piercer-i",
+      "itemType": "feat",
+      "printedName": "Armor Piercer I",
+      "printedGrantName": "Armor Piercer I",
+      "sourceSlug": "armor-piercer-i",
+      "specialization": "none",
+      "citation": "CR I p. 223 (Weapon Mastery); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "targeting",
+      "itemType": "feat",
+      "printedName": "Targeting",
+      "printedGrantName": "Targeting",
+      "sourceSlug": "targeting",
+      "specialization": "none",
+      "citation": "CR II p. 131 (Magician); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "magic-convergence",
+      "itemType": "feat",
+      "printedName": "Magic Convergence",
+      "printedGrantName": "Magic Convergence",
+      "sourceSlug": "magic-convergence",
+      "specialization": "none",
+      "citation": "CR II p. 131 (Magician); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "magic-control",
+      "itemType": "feat",
+      "printedName": "Magic Control",
+      "printedGrantName": "Magic Control",
+      "sourceSlug": "magic-control",
+      "specialization": "none",
+      "citation": "CR II p. 131 (Magician); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "hawk-eye",
+      "itemType": "feat",
+      "printedName": "Hawk Eye",
+      "printedGrantName": "Hawk Eye",
+      "sourceSlug": "hawk-eye",
+      "specialization": "none",
+      "citation": "CR II p. 131 (Magician); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "violentcast-i",
+      "itemType": "feat",
+      "printedName": "Violentcast I",
+      "printedGrantName": "Violentcast I",
+      "sourceSlug": "violentcast-i",
+      "specialization": "none",
+      "citation": "CR II p. 131 (Magician); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "mp-save",
+      "itemType": "feat",
+      "printedName": "MP Save",
+      "printedGrantName": "MP Save/<wizard class>",
+      "sourceSlug": "mp-save",
+      "specialization": "wizardClass",
+      "choices": [
+        "Abyss Gazer",
+        "Artificer",
+        "Bibliomancer",
+        "Conjurer",
+        "Daemonologist",
+        "Druid",
+        "Fairy Tamer",
+        "Priest",
+        "Sorcerer"
+      ],
+      "citation": "CR II p. 131 (Magician); CR I p. 180 (feat acquisition)"
+    },
+    {
+      "grantId": "aimed-attack-i",
+      "itemType": "feat",
+      "printedName": "Aimed Attack I",
+      "printedGrantName": "Aimed Attack I",
+      "sourceSlug": "aimed-attack-i",
+      "specialization": "none",
+      "citation": "ML p. 21 (Sharp Attacker); CR I p. 180 (feat acquisition)"
+    }
+  ]
+}
