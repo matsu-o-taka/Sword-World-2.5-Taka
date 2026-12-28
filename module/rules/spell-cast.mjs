@@ -2480,6 +2480,15 @@ export async function postCastCard({ actor, spell, castingClass, cost, modality,
   const healingBehavior = sw25SpellHealingBehavior(spell?.name);
   const healingTargets = (targetResults ?? []).filter(result => result.target && !result.resisted && !result.excluded);
   const damageTargets = (targetResults ?? []).filter(result => result.target && !result.excluded);
+  const declaredModeId = typeof castOptions?.mode === "string"
+    ? castOptions.mode
+    : castOptions?.mode?.id;
+  const fistOfGodMode = canonicalSpellName(spell?.name).name.trim().toLocaleLowerCase() === "fist of god"
+    ? (sw25SpellCostBinding(spell)?.modes ?? []).find(mode => mode.id === declaredModeId)
+    : null;
+  const hasModePowerTable = fistOfGodMode
+    && Number.isFinite(Number(fistOfGodMode.power))
+    && Number.isFinite(Number(fistOfGodMode.critical));
   let actionBlock = "";
   if (healingComponents.length) {
     actionBlock = `<p class="sw25-spell-healing-action">${healingComponents.map(component => `${escape(component.targetName)}: ${rollHealingButton(actor, spell, castingClass, successValue, component.targetUuid)}`).join("<br>")}</p><p class="sw25-spell-healing-note"><em>The +4 to Fortitude, Willpower, and Death Checks for 1 round is tracked manually.</em></p>`;
@@ -2487,7 +2496,7 @@ export async function postCastCard({ actor, spell, castingClass, cost, modality,
     actionBlock = healingTargets.length
       ? `<p class="sw25-spell-healing-action">${healingTargets.map(result => `${escape(result.target.name)}: ${rollHealingButton(actor, spell, castingClass, successValue, result.target.uuid ?? result.target.id ?? "")}`).join("<br>")}</p>`
       : "";
-  } else if (spell.system.hasPowerTable && !isNaturalPower(spell)) {
+  } else if ((spell.system.hasPowerTable || hasModePowerTable) && !isNaturalPower(spell)) {
     // Legacy convention: a targeted spell's card always offers damage
     // initiation (no targets → empty target-id → selection dialog). The I-2
     // gate only removes the button when EVERY resolved target was excluded.

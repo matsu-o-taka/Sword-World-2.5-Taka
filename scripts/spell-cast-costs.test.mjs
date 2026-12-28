@@ -344,7 +344,7 @@ const plainSpell = SPELL("plain-spell", "Phase Veil", {
 // the card offers the damage button).
 const fistOfGod = SPELL("fist-of-god", "Fist of God", {
   mpCost: 8,
-  hasPowerTable: true,
+  hasPowerTable: false,
   metadata: "Target: 1 enemy\nDuration: Instant\nResistance: Half",
   target: "character",
   duration: "Instant",
