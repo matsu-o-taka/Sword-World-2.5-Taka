@@ -157,6 +157,47 @@
             <p class="hint">The blocked-perception flags carried on the effect's <code>system.concealment</code> (Phase 9 M16): exactly the canonical states the reviewed spells define — Conceal Self, Prism Effect, Sneak, Invisibility, Masking. No free-form composition is offered; the state's blocked perception types are read from the closed catalog at collection.</p>
           </div>
 
+          <fieldset class="form-group sw25-effects-wide" data-sw25-enchantment-block>
+            <legend>Equipment Enchantment <span>(optional)</span></legend>
+            <p class="hint">The weapon treatment carried on the effect's <code>system.equipmentEnchantment</code> (M20): magical weapon treatment with a physical damage bonus, optionally narrowing the covered attacks or the target's critical threshold. Blank fields keep the effect without an enchantment.</p>
+            <div class="form-group">
+              <label for="sw25-generic-enchantment-scope">Covered attacks</label>
+              <select id="sw25-generic-enchantment-scope" name="genericEnchantmentScope">
+                {{#each genericEnchantmentScopeOptions as |option|}}
+                <option value="{{option.id}}" {{#if option.selected}}selected{{/if}}>{{option.label}}</option>
+                {{/each}}
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="sw25-generic-enchantment-element">Damage element</label>
+              <select id="sw25-generic-enchantment-element" name="genericEnchantmentElement">
+                {{#each genericEnchantmentElementOptions as |option|}}
+                <option value="{{option.id}}" {{#if option.selected}}selected{{/if}}>{{option.label}}</option>
+                {{/each}}
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="sw25-generic-enchantment-bonus">Physical damage bonus</label>
+              <input id="sw25-generic-enchantment-bonus" type="text" name="genericEnchantmentBonus" value="{{genericValues.enchantmentBonus}}" placeholder="e.g. 2">
+            </div>
+            <div class="form-group">
+              <label for="sw25-generic-enchantment-special">Enable critical threshold / fixed-value damage</label>
+              <input id="sw25-generic-enchantment-special" type="checkbox" name="genericEnchantmentSpecial" data-sw25-enchantment-special-toggle {{#if genericValues.enchantmentSpecial}}checked{{/if}}>
+              <p class="hint">Sonic Weapon (CR III p. 140) shape: a reduced critical threshold (minimum 8) together with a fixed-value physical damage alternative. Both fields are stored together only after this is enabled.</p>
+            </div>
+            <div data-sw25-enchantment-special {{#unless genericValues.enchantmentSpecial}}hidden{{/unless}}>
+              <div class="form-group">
+                <label for="sw25-generic-enchantment-critical">Critical threshold reduction</label>
+                <input id="sw25-generic-enchantment-critical" type="text" name="genericEnchantmentCritical" value="{{genericValues.enchantmentCritical}}" placeholder="e.g. 1">
+              </div>
+              <div class="form-group">
+                <label for="sw25-generic-enchantment-fixed">Fixed-value physical bonus</label>
+                <input id="sw25-generic-enchantment-fixed" type="text" name="genericEnchantmentFixed" value="{{genericValues.enchantmentFixed}}" placeholder="e.g. 4">
+                <p class="hint">The reduced critical threshold (minimum 8) and the fixed-value alternative are stored ONLY as the pair the M20 vocabulary defines; the physical damage bonus stays mandatory.</p>
+              </div>
+            </div>
+          </fieldset>
+
           <fieldset class="form-group sw25-effects-wide" data-sw25-temporary-grants>
             <legend>Temporary Grants</legend>
             <p class="hint">Optional temporary feat Items. Wildcard grants require a registry choice; invalid or missing choices block the configuration.</p>

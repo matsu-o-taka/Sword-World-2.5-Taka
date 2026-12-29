@@ -45,6 +45,7 @@ import { performSw25EffectRepairWrite } from "./effect-service.mjs";
 import { repairSw25RuleElements } from "./rule-elements.mjs";
 import { normalizeSw25ConditionValue } from "./conditions.mjs";
 import { normalizeSw25ConcealmentValue } from "./concealment.mjs";
+import { normalizeSw25EquipmentEnchantment } from "./equipment-enchantment-payload.mjs";
 
 /** Current schema version of the effect `system.*` payload (DEC-41). */
 export const EFFECT_SCHEMA_VERSION = SW25_EFFECT_SCHEMA_VERSION;
@@ -82,6 +83,7 @@ const SCHEMA_V1_KEYS = new Set([
   "rules",
   "condition",
   "concealment",
+  "equipmentEnchantment",
   "restriction",
   "linked"
 ]);
@@ -768,6 +770,16 @@ export function normalizeSw25EffectSystem(raw) {
             "system.concealment was canonicalized losslessly (deduplicated and ordered in the closed vocabulary order).");
         }
       }
+    }
+  }
+
+  if (data.equipmentEnchantment != null) {
+    const enchantment = normalizeSw25EquipmentEnchantment(data.equipmentEnchantment);
+    if (!enchantment) {
+      pushIssue(issues, "equipment-enchantment-invalid", SEVERITY_REVIEW,
+        "system.equipmentEnchantment is unsupported; the stored value was preserved for GM review.");
+    } else {
+      data.equipmentEnchantment = enchantment;
     }
   }
 

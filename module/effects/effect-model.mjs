@@ -516,6 +516,8 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
         required: false, nullable: true, blank: false, initial: null
       }),
 
+      equipmentEnchantment: new fields.ObjectField({ required: false, nullable: true, initial: null }),
+
       // ── Blocked perception types (Phase 9, M16 concealment) ──────────────
       // Additive optional nullable object { blocks: string[] } carrying the
       // closed blocked-perception vocabulary (fiveSenses | magical |

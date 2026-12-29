@@ -19,6 +19,8 @@
 // UI behavior belongs to this suite.
 
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 // ── Global mock (before any import of the effect module graph) ──────────────
 
@@ -1271,6 +1273,40 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
   assert.equal(resolved.casterName, "Caster Actor");
 }
 
+// ── M20: inspection exposes the persisted equipment enchantment ─────────────
+
+{
+  globalThis.game = { user: { isGM: true } };
+  const effect = typedEffectStub("sw25Effect", {
+    ...structuredClone(VALID),
+    family: "Fire Weapon",
+    equipmentEnchantment: { scope: "weapon", magicalWeapon: true, element: "fire", physicalDamageBonus: 2 }
+  }, { id: "e-m20", name: "Fire Weapon" });
+  const inspection = effectsTab.buildSw25EffectInspection(effect, null);
+  assert.match(inspection.enchantmentLabel, /All weapon attacks/, "the scope is exposed");
+  assert.match(inspection.enchantmentLabel, /Fire/, "the element is exposed");
+  assert.match(inspection.enchantmentLabel, /magical weapon treatment/, "the treatment is exposed");
+  assert.match(inspection.enchantmentLabel, /\+2/, "the bonus is exposed");
+  // The critical/fixed pair renders when the payload carries it.
+  const sonic = typedEffectStub("sw25Effect", {
+    ...structuredClone(VALID),
+    family: "Sonic Weapon",
+    equipmentEnchantment: { scope: "melee", magicalWeapon: true, physicalDamageBonus: 2,
+      criticalReduction: 1, fixedPhysicalDamageBonus: 4 }
+  }, { id: "e-m20-sonic", name: "Sonic Weapon" });
+  const sonicInspection = effectsTab.buildSw25EffectInspection(sonic, null);
+  assert.match(sonicInspection.enchantmentLabel, /Melee attacks/);
+  assert.match(sonicInspection.enchantmentLabel, /Critical Threshold −1/);
+  // No payload: no label, no section.
+  const plain = typedEffectStub("sw25Effect", structuredClone(VALID), { id: "e-m20-plain", name: "Plain" });
+  const plainInspection = effectsTab.buildSw25EffectInspection(plain, null);
+  assert.equal(plainInspection.enchantmentLabel ?? null, null, "no enchantment presentation without a payload");
+  // Template contract: the inspector renders the section from the label.
+  const inspectorTemplate = await readFile(fileURLToPath(new URL("../templates/apps/effect-inspector.hbs", import.meta.url)), "utf8");
+  assert.ok(inspectorTemplate.includes("effect.enchantmentLabel"), "the inspector renders the enchantment section");
+  console.log("  PASS: M20 equipment-enchantment inspection field + template");
+}
+
 // ── Phase 1 (M05): inspection presents the stored applied condition ─────────
 
 {
@@ -1616,6 +1652,21 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
   const reloaded = normalizeSw25EffectSystem(JSON.parse(JSON.stringify(result.data)));
   assert.equal(reloaded.changed, false, "normalization stays idempotent");
   console.log("  PASS: Phase 11a linked.items additive schema field + repair pass-through");
+}
+
+{
+  const field = SW25EffectModel.defineSchema().equipmentEnchantment;
+  assert.equal(field?.options.required, false, "M20 is additive and optional");
+  assert.equal(field.options.initial, null);
+  const base = { schemaVersion: 1, family: "Fire Weapon", isMagical: true };
+  assert.equal(normalizeSw25EffectSystem(base).data.equipmentEnchantment, undefined);
+  const equipmentEnchantment = { scope: "weapon", magicalWeapon: true, element: "fire", physicalDamageBonus: 2 };
+  const result = normalizeSw25EffectSystem({ ...base, equipmentEnchantment });
+  assert.deepEqual(result.data.equipmentEnchantment, equipmentEnchantment);
+  assert.ok(!result.issues.some(issue => issue.code === "unknown-fields"));
+  const invalid = normalizeSw25EffectSystem({ ...base, equipmentEnchantment: { ...equipmentEnchantment, scope: "armour" } });
+  assert.ok(invalid.issues.some(issue => issue.code === "equipment-enchantment-invalid"),
+    "existing invalid data is reported for review");
 }
 
 // ── Phase 11a Task 12: temporary-grant inspection presentation ──────────────

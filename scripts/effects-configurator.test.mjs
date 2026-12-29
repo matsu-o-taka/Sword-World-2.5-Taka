@@ -898,4 +898,128 @@ for (const [label, payload] of [
   console.log("  UI contract: closed select + catalog-resolved collection OK");
 }
 
+// ── M20 (2026-12-28): equipment-enchantment fields ──────────────────────────
+
+console.log("=== Effects configurator: equipment enchantment (M20) ===");
+
+{
+  // Build + transport: a Fire Weapon-equivalent payload from valid form data.
+  const built = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m20-session",
+    name: "Authored Fire Weapon",
+    enchantmentScope: "weapon",
+    enchantmentElement: "fire",
+    enchantmentBonus: "2"
+  });
+  assert.equal(built.ok, true, JSON.stringify(built));
+  assert.deepEqual(built.configured.equipmentEnchantment,
+    { scope: "weapon", magicalWeapon: true, element: "fire", physicalDamageBonus: 2 },
+    "the descriptor carries the normalized structured payload");
+  const application = configuredEffectApplication(built.configured);
+  assert.deepEqual(application.equipmentEnchantment, built.configured.equipmentEnchantment,
+    "the application transports the exact EffectService shape");
+
+  // Round-trip: the drag payload re-normalizes with the enchantment intact.
+  const read = readSw25ConfiguredEffectDragData({
+    dataTransfer: { getData: () => JSON.stringify(built.configured) }
+  });
+  assert.ok(read, "the drag payload normalizes");
+  assert.deepEqual(read.equipmentEnchantment, built.configured.equipmentEnchantment,
+    "the enchantment survives the descriptor round-trip");
+  console.log("  enchantment build + application transport + drag round-trip OK");
+}
+
+{
+  // The Sonic shape: the critical/fixed pair rides the payload only together
+  // and only when the GM enables the special-damage gate.
+  const sonic = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m20-sonic",
+    name: "Authored Sonic Weapon",
+    enchantmentScope: "weapon",
+    enchantmentElement: "wind",
+    enchantmentBonus: "2",
+    enchantmentSpecial: true,
+    enchantmentCritical: "1",
+    enchantmentFixed: "4"
+  });
+  assert.equal(sonic.ok, true, JSON.stringify(sonic));
+  assert.deepEqual(sonic.configured.equipmentEnchantment,
+    { scope: "weapon", magicalWeapon: true, element: "wind", physicalDamageBonus: 2,
+      criticalReduction: 1, fixedPhysicalDamageBonus: 4 });
+  console.log("  critical/fixed pair round-trips");
+}
+
+{
+  // The gate is off (or absent): pair text left in the hidden inputs never
+  // leaks into the payload — the supported base shape simply omits the pair.
+  const gatedOff = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m20-gate-off",
+    name: "Authored Fire Weapon (pair text left behind)",
+    enchantmentScope: "weapon",
+    enchantmentElement: "fire",
+    enchantmentBonus: "2",
+    enchantmentCritical: "1",
+    enchantmentFixed: "4"
+  });
+  assert.equal(gatedOff.ok, true, JSON.stringify(gatedOff));
+  assert.deepEqual(gatedOff.configured.equipmentEnchantment,
+    { scope: "weapon", magicalWeapon: true, element: "fire", physicalDamageBonus: 2 },
+    "pair text without the enabled gate is ignored, never stored");
+  console.log("  disabled special-damage gate omits stray pair text");
+}
+
+{
+  // Empty form: the historical shape — no `equipmentEnchantment` anywhere.
+  const plain = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m20-plain",
+    name: "Plain Generic"
+  });
+  assert.equal(plain.ok, true, JSON.stringify(plain));
+  assert.equal("equipmentEnchantment" in plain.configured, false, "no enchantment field without a selection");
+  assert.equal("equipmentEnchantment" in configuredEffectApplication(plain.configured), false,
+    "the application carries no enchantment field without a selection");
+  console.log("  empty-form shape preserved (no equipmentEnchantment key anywhere)");
+}
+
+for (const [label, values] of [
+  ["forged scope", { enchantmentScope: "area", enchantmentElement: "fire", enchantmentBonus: "2" }],
+  ["forged element", { enchantmentScope: "weapon", enchantmentElement: "banana", enchantmentBonus: "2" }],
+  ["any sentinel element", { enchantmentScope: "weapon", enchantmentElement: "any", enchantmentBonus: "2" }],
+  ["non-integer bonus", { enchantmentScope: "weapon", enchantmentElement: "fire", enchantmentBonus: "two" }],
+  ["critical without fixed", { enchantmentScope: "weapon", enchantmentElement: "fire", enchantmentBonus: "2", enchantmentSpecial: true, enchantmentCritical: "1" }],
+  ["fixed without critical", { enchantmentScope: "weapon", enchantmentElement: "fire", enchantmentBonus: "2", enchantmentSpecial: true, enchantmentFixed: "4" }]
+]) {
+  const rejected = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: `m20-forged-${label.replace(/[^a-z]+/g, "-")}`,
+    name: "Forged Enchantment",
+    ...values
+  });
+  assert.equal(rejected.ok, false, `${label}: the descriptor must reject it`);
+  assert.equal(rejected.code, "invalid-equipment-enchantment", `${label}: the rejection code`);
+}
+console.log("  forged scope/element/keys and half-pairs rejected loudly at the descriptor");
+
+{
+  // UI contract: the template carries the supported selects; the application
+  // reads every field and renders the closed options.
+  const template = await readFile(fileURLToPath(new URL("../templates/apps/effects.hbs", import.meta.url)), "utf8");
+  const application = await readFile(fileURLToPath(new URL("../module/ui/effects.mjs", import.meta.url)), "utf8");
+  assert.ok(template.includes("genericEnchantmentScope"), "the template carries the scope select");
+  assert.match(template, /genericEnchantmentScopeOptions/, "the template renders the scope options");
+  assert.ok(application.includes("genericEnchantmentScopeOptions"), "the application supplies the scope options");
+  assert.match(application, /genericEnchantmentScope/, "the application reads the scope field");
+  assert.match(application, /genericEnchantmentElement/, "the application reads the element field");
+  assert.match(application, /genericEnchantmentBonus/, "the application reads the bonus field");
+  assert.match(application, /genericEnchantmentSpecial/, "the application reads the enabling checkbox");
+  assert.match(template, /genericEnchantmentSpecial/, "the template carries the enabling checkbox");
+  assert.match(application, /genericEnchantmentCritical/, "the application reads the critical field");
+  assert.match(application, /genericEnchantmentFixed/, "the application reads the fixed field");
+  console.log("  UI contract: scope/element/bonus/special-gate/critical/fixed fields OK");
+}
+
 console.log("effects-configurator: all checks passed");

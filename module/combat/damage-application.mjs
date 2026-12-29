@@ -68,7 +68,8 @@ export function damageApplicationButton(total, damageType = "physical", includeH
     : "";
   const sourceUrlAttr = damageContext.sourceUrl
     ? ` data-damage-source-url="${escape(damageContext.sourceUrl)}"` : "";
-  const contextAttrs = `${elementAttr}${sourceUuidAttr}${sourceUrlAttr}${bonusAttrs}`;
+  const magicalWeaponAttr = damageContext.magicalWeapon === true ? ' data-magical-weapon="true"' : "";
+  const contextAttrs = `${elementAttr}${magicalWeaponAttr}${sourceUuidAttr}${sourceUrlAttr}${bonusAttrs}`;
   // The casting Success Value does NOT travel on damage buttons: the
   // persistent Instant/X components are created at cast time with the
   // authentic cast SV, so the apply-damage transport has no casting context
@@ -100,7 +101,7 @@ function monsterSectionLabel(style, index = 0) {
   return style?.sectionLabel || style?.style || `Section ${index + 1}`;
 }
 
-export async function applyDamage({ actor: rawActor, total, damageType, factor = 1, combatStyleId = null, element = null, sourceUuid = null, sourceUrl = null, typeBonus = null, fromTrigger = false }) {
+export async function applyDamage({ actor: rawActor, total, damageType, factor = 1, combatStyleId = null, element = null, sourceUuid = null, sourceUrl = null, typeBonus = null, fromTrigger = false, magicalWeapon = false }) {
   // Damage resolution reads the effect ledger (vulnerability) from the
   // persistent base Actor, even when the damage came from an unlinked token.
   const actor = resolveSw25BaseActor(rawActor);
@@ -119,7 +120,7 @@ export async function applyDamage({ actor: rawActor, total, damageType, factor =
   // The damage context is built once and shared with the trigger consumer
   // (Phase 4, T2): the same category/element/source view drives both rule
   // layers (vulnerability bonuses and trigger responses).
-  const damageContext = buildSw25DamageContext({ damageType, element, sourceUuid, sourceUrl });
+  const damageContext = buildSw25DamageContext({ damageType, element, sourceUuid, sourceUrl, magicalWeapon });
   const vulnerability = evaluateSw25IncomingDamage(actor.effects ?? [], damageContext);
   // Phase 3 (M01 bonusVsType): the SPELL's own type bonus rides the damage
   // instance and is added at the SAME stage as the vulnerability bonus —
@@ -438,6 +439,7 @@ function damageContextFromButton(button) {
     : null;
   return {
     element: button.dataset.damageElement ?? null,
+    ...(button.dataset.magicalWeapon === "true" ? { magicalWeapon: true } : {}),
     sourceUuid: button.dataset.damageSourceUuid ?? null,
     sourceUrl: button.dataset.damageSourceUrl ?? null,
     typeBonus
@@ -556,7 +558,7 @@ async function applyDamageToSelectedActor(actor, payload) {
       // Immediate damage only: the persistent Instant/X components were
       // already created at CAST time (rules/spell-cast.mjs); applying damage
       // never re-processes the cast nor duplicates anything.
-      await applyDamage({ actor, total:payload.total, damageType:payload.damageType, factor:payload.factor, combatStyleId: payload.combatStyleId, element: payload.element ?? null, sourceUuid: payload.sourceUuid ?? null, sourceUrl: payload.sourceUrl ?? null, typeBonus: payload.typeBonus ?? null });
+      await applyDamage({ actor, total:payload.total, damageType:payload.damageType, factor:payload.factor, combatStyleId: payload.combatStyleId, element: payload.element ?? null, sourceUuid: payload.sourceUuid ?? null, sourceUrl: payload.sourceUrl ?? null, typeBonus: payload.typeBonus ?? null, magicalWeapon: payload.magicalWeapon === true });
     }
     catch (error) { return ui.notifications.error(error.message || "Could not apply damage."); }
     return;
@@ -580,7 +582,7 @@ export function initializeDamageApplication() {
     const actor = await fromUuid(payload.actorUuid);
     if (!actor) return ui.notifications.warn("The damage target could not be found.");
     try {
-      await applyDamage({ actor, total:payload.total, damageType:payload.damageType, factor:payload.factor, combatStyleId: payload.combatStyleId, element: payload.element ?? null, sourceUuid: payload.sourceUuid ?? null, sourceUrl: payload.sourceUrl ?? null, typeBonus: payload.typeBonus ?? null });
+      await applyDamage({ actor, total:payload.total, damageType:payload.damageType, factor:payload.factor, combatStyleId: payload.combatStyleId, element: payload.element ?? null, sourceUuid: payload.sourceUuid ?? null, sourceUrl: payload.sourceUrl ?? null, typeBonus: payload.typeBonus ?? null, magicalWeapon: payload.magicalWeapon === true });
     }
     catch (error) { ui.notifications.error(error.message || "Could not apply damage."); }
   });

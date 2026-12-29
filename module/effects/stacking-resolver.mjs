@@ -236,6 +236,7 @@ function describeEffect(effect) {
     successValue: successValueOf(effect),
     remainingDuration: remainingDurationOf(effect),
     familyPolicy: typeof system.familyPolicy === "string" && system.familyPolicy.trim() !== "" ? system.familyPolicy.trim() : null,
+    equipmentEnchantment: normalizeSw25EquipmentEnchantment(system.equipmentEnchantment),
     damageType: system.damageType && typeof system.damageType === "object"
       ? { nature: system.damageType.nature ?? null, attribute: system.damageType.attribute ?? null }
       : null
@@ -251,6 +252,7 @@ function describeApplication(application) {
     successValue: successValueOf(application),
     remainingDuration: remainingDurationOf({ remainingDuration: application?.initialDuration }),
     familyPolicy: typeof application?.familyPolicy === "string" && application.familyPolicy.trim() !== "" ? application.familyPolicy.trim() : null,
+    equipmentEnchantment: normalizeSw25EquipmentEnchantment(application?.equipmentEnchantment),
     damageType: application?.damageType && typeof application.damageType === "object"
       ? { nature: application.damageType.nature ?? null, attribute: application.damageType.attribute ?? null }
       : null
@@ -564,7 +566,9 @@ function aspectPolicy({ application, existing }) {
  */
 function weaponEnchantPolicy({ application, existing }) {
   const key = applicationFamilyKey(application);
-  const enchants = existing.filter(effect => effectivePolicyOf(effect) === "weaponEnchant");
+  const incoming = normalizeSw25EquipmentEnchantment(application.equipmentEnchantment);
+  const enchants = existing.filter(effect => effectivePolicyOf(effect) === "weaponEnchant"
+    && (!incoming || normalizeSw25EquipmentEnchantment(effect.system?.equipmentEnchantment)));
   const sameFamily = enchants.filter(effect => effectFamilyKey(effect) === key);
   if (sameFamily.length > 0) {
     // DEC-20 row 1: same family does not accumulate; it substitutes. The
@@ -581,21 +585,28 @@ function weaponEnchantPolicy({ application, existing }) {
       durations
     };
   }
-  const incomingAttribute = elementalAttributeOf(application);
+  const incomingAttribute = incoming ? (incoming.element ?? null) : elementalAttributeOf(application);
   if (incomingAttribute === null) {
     // DEC-20 rows 2/3: a non-elemental enchantment accumulates (with other
     // non-elemental ones and with elemental ones alike).
     return { outcome: "accumulate", code: "non-elemental-accumulate" };
   }
-  const elementalExisting = enchants.filter(effect => elementalAttributeOf(effect) !== null);
+  const attributeOf = effect => incoming
+    ? normalizeSw25EquipmentEnchantment(effect.system?.equipmentEnchantment)?.element ?? null
+    : elementalAttributeOf(effect);
+  const elementalExisting = enchants.filter(effect => (!incoming || effect.disabled !== true) && attributeOf(effect) !== null);
   if (elementalExisting.length === 0) {
     // The incoming enchantment brings the weapon's first element.
     return { outcome: "accumulate", code: "non-elemental-accumulate" };
   }
-  const conflicting = elementalExisting.filter(effect => elementalAttributeOf(effect) !== incomingAttribute);
+  const conflicting = elementalExisting.filter(effect => attributeOf(effect) !== incomingAttribute);
   if (conflicting.length === 0) {
     // DEC-20 row 4: different families, same element → accumulate.
     return { outcome: "accumulate", code: "same-element-accumulate" };
+  }
+  if (incoming && conflicting.some(effect =>
+    normalizeSw25EquipmentEnchantment(effect.system?.equipmentEnchantment).scope !== incoming.scope)) {
+    return unresolved("enchantment-scope-review", "These enchantments cover different attack scopes. Resolve the overlap before applying the new effect.");
   }
   // DEC-20 row 5 / DEC-21: incompatible elements. A permanent elemental
   // property prevails over a temporary incompatible enchantment: it fails
@@ -700,3 +711,4 @@ export function resolveSw25Stacking({ actor, application, existing } = {}) {
   }
   return { policy: requested, ...decision };
 }
+import { normalizeSw25EquipmentEnchantment } from "./equipment-enchantment-payload.mjs";

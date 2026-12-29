@@ -93,6 +93,7 @@ import { SW25_EFFECT_SCOPES } from "../effects/effect-model.mjs";
 import { resolveSw25EffectTargetKey } from "../effects/targets.mjs";
 import { sw25ConditionApplicationsForSpell } from "./condition-applications.mjs";
 import { sw25SpellRestrictionFor } from "./restriction-applications.mjs";
+import { sw25SpellEquipmentEnchantment } from "./equipment-enchantments.mjs";
 import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger, sw25SpellConcealment, sw25SpellActivationCheck, normalizeSw25RequiredCheck, sw25SpellMindMarker } from "./spell-riders.mjs";
 import { buildSw25RevealLines, sw25SpellReveal } from "./spell-reveal.mjs";
 import { describeSw25Concealment } from "../effects/concealment.mjs";
@@ -1221,6 +1222,10 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
   // Phase 9 (M16): the spell's reviewed concealment payload, read ONCE per
   // application (null when the spell drives no concealment).
   const spellConcealment = sw25SpellConcealment(spell?.name);
+  // M20 (2026-12-28): the spell's rule-validated equipment-enchantment payload,
+  // read ONCE per application (null when the spell carries no promoted M20
+  // binding — an "auto"/"reviewed" binding never activates behavior).
+  const spellEnchantment = sw25SpellEquipmentEnchantment(spell);
   // Phase 11a (M26): a grace choice (Grace of Lumiere, CR II p. 144) renames
   // THIS application's identity — the effect is created under the chosen
   // grace's family, not the spell's name. Cast-time data the spell document
@@ -1365,6 +1370,13 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
     // binding's canonical `{ blocks }` echo over the closed vocabulary; the
     // EffectService re-validates it at the write.
     ...(spellConcealment ? { concealment: { blocks: [...spellConcealment.blocks] } } : {}),
+    // M20 (2026-12-28): the spell's rule-validated equipment enchantment rides
+    // the SAME persistent effect — same castId, same duration — so Dispel/
+    // Wordbreak remove the weapon treatment together with the spell. The
+    // payload is the binding's normalized echo (the citation stays curated
+    // provenance, never payload data); the EffectService re-validates it at
+    // the write, and the damage resolution (Task 4) reads the stored payload.
+    ...(spellEnchantment ? { equipmentEnchantment: spellEnchantment } : {}),
     // Phase 11a (M26, Task 8): the granted feat Items travel with THIS
     // application payload — Task 7's EffectService grant machinery resolves
     // them from the local compendia, renames, links them on the effect and
@@ -1772,6 +1784,12 @@ export function hasCastPersistentComponent(spell) {
   // persistent component(s) too - the branch payload rides the standard
   // sw25Effect application (per target, resolved at roll time).
   if (sw25SpellHasRiderTable(spell)) return true;
+  // M20 (2026-12-28): a rule-validated equipment-enchantment binding owns a
+  // persistent component too — the weapon treatment rides the cast's sw25Effect
+  // for the printed duration (CR I pp. 172-173: the enchantment ends with the
+  // spell's duration and is removed by Dispel/Wordbreak together with it).
+  // An "auto"/"reviewed" binding never opens the gate.
+  if (sw25SpellEquipmentEnchantment(spell)) return true;
   // An explicit registry entry gates the route, including the empty-array
   // reminder form (spellEffectChangesFor alone cannot tell them apart).
   const entry = SPELL_EFFECT_CHANGES.get(canonicalSpellKey(spell?.name));

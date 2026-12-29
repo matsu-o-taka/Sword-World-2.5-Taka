@@ -839,6 +839,39 @@ async function freshActorWith(...effects) {
 }
 
 {
+  setGm();
+  const actor = await freshActorWith();
+  const enchant = (family, element, scope = "weapon", remainingDuration = 3) => applyPayload({
+    family, initialDuration: remainingDuration, remainingDuration,
+    equipmentEnchantment: { scope, magicalWeapon: true, ...(element ? { element } : {}), physicalDamageBonus: 2 }
+  });
+  const apply = (family, element, options) => applySw25Effect(actor, enchant(family, element), options);
+  assert.equal((await apply("Fire Weapon", "fire")).ok, true);
+  assert.equal((await apply("Second Fire", "fire")).ok, true);
+  assert.equal((await apply("Enchant Weapon", null)).ok, true);
+  assert.equal((await applySw25Effect(actor, enchant("Fire Weapon", "fire", "weapon", 6))).ok, true);
+  assert.deepEqual(actor.effects.map(effect => effect.system.remainingDuration).sort(), [3, 3, 6]);
+  const before = actor.effects.map(effect => effect.id);
+  assert.equal((await apply("Icicle Weapon", "water-ice")).code, "choice-required");
+  assert.equal((await apply("Icicle Weapon", "water-ice", { decide: async () => false })).ok, false);
+  assert.equal((await apply("Icicle Weapon", "water-ice", { decide: async () => null })).ok, false);
+  assert.deepEqual(actor.effects.map(effect => effect.id), before);
+  const overlap = await applySw25Effect(actor, enchant("Ice Melee", "water-ice", "melee"));
+  assert.equal(overlap.code, "enchantment-scope-review");
+  const stale = await apply("Icicle Weapon", "water-ice", { decide: async () => {
+    assert.equal((await apply("Another Fire", "fire")).ok, true);
+    return true;
+  } });
+  assert.equal(stale.code, "enchantment-choice-stale");
+  const beforeRollback = actor.effects.map(effect => effect.id);
+  actor.failDeleteCalls = 1;
+  assert.equal((await apply("Icicle Weapon", "water-ice", { decide: async () => true })).ok, false);
+  assert.deepEqual(actor.effects.map(effect => effect.id), beforeRollback);
+  assert.equal((await apply("Icicle Weapon", "water-ice", { decide: async () => true })).ok, true);
+  assert.deepEqual(actor.effects.map(effect => effect.system.family).sort(), ["Enchant Weapon", "Icicle Weapon"]);
+}
+
+{
   // 4.0 Validation of the new flow fields.
   setGm();
   const actor = await freshActorWith();

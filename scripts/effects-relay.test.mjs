@@ -1321,4 +1321,27 @@ initializeEffectRelay();
   console.log("  temporaryGrants payload survives the relay whitelist (Phase 11a M26)");
 }
 
+{
+  resetWorld();
+  setPlayer();
+  const actor = new MockActor("actor-enchantment-relay", "Enchantment Relay Probe");
+  actorsCollection.push(actor);
+  const payload = { scope: "weapon", magicalWeapon: true, element: "fire", physicalDamageBonus: 2 };
+  const apply = equipmentEnchantment => requestSw25EffectOperation("apply", {
+    actorUuid: actor.uuid, family: "Fire Weapon", rank: 0, cast: { successValue: 1 }, equipmentEnchantment
+  });
+  for (const invalid of [
+    { forged: true }, { scope: "armour" }, { element: "any" },
+    { physicalDamageBonus: 1.5 }, { criticalReduction: 1 }, { criticalReduction: -1, fixedPhysicalDamageBonus: 4 }
+  ]) {
+    const result = await apply({ ...payload, ...invalid });
+    assert.equal(result.code, "invalid-equipment-enchantment", `invalid M20 payload: ${JSON.stringify(invalid)}`);
+    assert.equal(actor.effects.length, 0);
+  }
+  const result = await apply(payload);
+  assert.equal(result.ok, true);
+  assert.deepEqual(actor.effects[0].system.equipmentEnchantment, payload);
+  resetWorld();
+}
+
 console.log("effects-relay.test.mjs: all relay/service assertions passed.");

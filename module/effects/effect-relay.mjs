@@ -259,7 +259,7 @@ const OPERATION_FIELDS = new Map([
     // system fields; EffectService validates the vocabulary at the source.
     // Without it the transport would silently downgrade every concealment
     // spell (Invisibility, Sneak, Masking...) to an effect that blocks nothing.
-    "concealment",
+    "concealment", "equipmentEnchantment",
     // Phase 9 Task 6 (M16 quick-assign): the native document-level statuses
     // set rides the relayed state application — without it the transport
     // would silently strip the HUD palette's active-state integration from
@@ -412,7 +412,15 @@ async function executeEffectOperationLocally(operation, request, { notify: notif
     if (result.ok) return { status: result.code, ...result };
     return result;
   }
-  if (operation === "apply") result = await applySw25Effect(actor, payload, { notify: notifyEnabled });
+  if (operation === "apply") {
+    const decide = payload.equipmentEnchantment && isGmClient()
+      ? async choice => {
+        const { decideSw25StackingChoice } = await import("./stacking-choice-dialog.mjs");
+        return decideSw25StackingChoice({ ...choice, targetName: actor.name });
+      }
+      : undefined;
+    result = await applySw25Effect(actor, payload, { notify: notifyEnabled, decide });
+  }
   else if (operation === "remove") result = await removeSw25Effect(actor, payload.effectId, { notify: notifyEnabled });
   else if (operation === "toggle") result = await toggleSw25Effect(actor, payload.effectId, { active: payload.active ?? null, notify: notifyEnabled });
   else if (operation === "refresh") result = await refreshSw25Effect(actor, payload.effectId, { cast: payload.cast, successValue: payload.successValue, remainingDuration: payload.remainingDuration }, { notify: notifyEnabled });

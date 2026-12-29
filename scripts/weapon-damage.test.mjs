@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { abilityBonus, isGunWeapon, isWarriorClass, weaponDamageParts } from "../module/rules/weapon-damage.mjs";
+import { rollWeaponDamage } from "../module/rules/weapon-roll.mjs";
 
 const classItem = (name, classType, level = 1) => ({ type: "class", name, system: { classType, level } });
 assert.equal(isWarriorClass(classItem("Fighter", "Warrior")), true);
@@ -42,5 +43,46 @@ assert.equal(
   0,
   "a missing local table row retains the zero fallback"
 );
+
+{
+  const messages = [];
+  globalThis.foundry = { utils: { escapeHTML: String, randomID: () => "m20" } };
+  globalThis.ChatMessage = { getSpeaker: () => ({}) };
+  let rolls = [];
+  globalThis.Roll = class {
+    async evaluate() {
+      this.total = rolls.shift();
+      this.dice = [{ results: [{ result: 3 }, { result: this.total - 3 }] }];
+      return this;
+    }
+    async toMessage(message) { messages.push(message.flavor); }
+  };
+  const actor = { system: actorSystem, effects: [] };
+  const weapon = { ...sword, type: "weapon", system: { ...sword.system, critical: 8, powerTable: { "7": 5, "8": 6 } } };
+  const cast = (family, scope, element, physicalDamageBonus, extra = {}) => ({
+    type: "sw25Effect", name: family,
+    system: { equipmentEnchantment: { scope, magicalWeapon: true, element, physicalDamageBonus, ...extra } }
+  });
+  const roll = async (attackKind = "melee", item = weapon, dice = [7]) => {
+    rolls = [...dice];
+    return rollWeaponDamage({ actor, weapon: item, attackingClass: classItem("Fighter", "Warrior", 2), attackKind });
+  };
+  actor.effects = [cast("Fire Weapon", "weapon", "fire", 2)];
+  assert.equal((await roll()).total, 13);
+  assert.match(messages.at(-1), /data-damage-type="physical"[^>]+data-damage-element="fire"[^>]+data-magical-weapon="true"/);
+  assert.match(messages.at(-1), /Fire Weapon/);
+  actor.effects = [cast("Heat Weapon", "melee", "fire", 2)];
+  assert.equal((await roll("ranged")).total, 11);
+  assert.equal((await roll("melee")).total, 13);
+  actor.effects = [cast("Icicle Weapon", "weapon", "water-ice", 3)];
+  const fireWeapon = { ...weapon, system: { ...weapon.system, damageType: { attribute: "Fire" } } };
+  const before = structuredClone(fireWeapon);
+  assert.equal((await roll("melee", fireWeapon)).total, 11);
+  assert.deepEqual(fireWeapon, before);
+  assert.equal((await roll()).total, 14);
+  actor.effects = [cast("Sonic Weapon", "weapon", "wind", 2, { criticalReduction: 1, fixedPhysicalDamageBonus: 4 })];
+  assert.equal((await roll()).critical, false, "threshold 8 cannot be reduced to 7");
+  assert.equal((await roll("melee", weapon, [8, 7])).total, 19, "bonus applies once across the critical chain");
+}
 
 console.log("Weapon damage rules passed.");

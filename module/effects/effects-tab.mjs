@@ -29,6 +29,8 @@ import { SW25_CONDITION_LABELS, SW25_CONDITION_RESTRICTIONS } from "./conditions
 import { EFFECT_TARGETS } from "./targets.mjs";
 import { SW25_RULE_ELEMENTS } from "./rule-elements.mjs";
 import { normalizeSw25ConcealmentValue, describeSw25Concealment } from "./concealment.mjs";
+import { normalizeSw25EquipmentEnchantment } from "./equipment-enchantment-payload.mjs";
+import { sw25DamageElementLabel } from "../rules/damage-elements.mjs";
 import { normalizeSw25EffectSystem, SEVERITY_REVIEW, repairSw25Effect } from "./effect-repair.mjs";
 import {
   SW25_EFFECT_SUBTYPE, SW25_DURATION_SCALES, SW25_COMBAT_DURATION_SCALES,
@@ -480,6 +482,24 @@ function describeAnchorLabel(anchor) {
 }
 
 /**
+ * Read-only presentation phrase of one persisted equipment enchantment (M20).
+ * The scope, the magical-weapon treatment, the element and the bonus are all
+ * exposed; the critical/fixed pair renders only when the payload carries it.
+ * @param {object} enchantment - A VALID normalized payload (scope,
+ *   magicalWeapon, element?, physicalDamageBonus, criticalReduction?…).
+ * @returns {string}
+ */
+function describeSw25EquipmentEnchantment(enchantment) {
+  const scope = enchantment.scope === "melee" ? "Melee attacks" : "All weapon attacks";
+  const element = enchantment.element ? ` (${sw25DamageElementLabel(enchantment.element)})` : "";
+  const signed = value => `${value >= 0 ? "+" : ""}${value}`;
+  const critical = enchantment.criticalReduction
+    ? ` · Critical Threshold −${enchantment.criticalReduction} (minimum 8), fixed ${signed(enchantment.fixedPhysicalDamageBonus)} physical alternative`
+    : "";
+  return `${scope}${element}: magical weapon treatment, physical damage ${signed(enchantment.physicalDamageBonus)}${critical}`;
+}
+
+/**
  * Build the human-readable mechanical summary of one effect from its real
  * persisted data (`system.changes`, `system.condition`, `system.rules`).
  *
@@ -488,10 +508,10 @@ function describeAnchorLabel(anchor) {
  * arithmetic value, and a condition contributes its label plus (when the
  * closed vocabulary declares one) its action consequence.
  *
- * @param {{changes?: Array<object>, condition?: string|null, rules?: Array<object>, concealment?: object|null}} [effect]
- * @returns {{parts: Array<object>, summary: string, consequence: string|null, concealmentLabel: string|null}}
+ * @param {{changes?: Array<object>, condition?: string|null, rules?: Array<object>, concealment?: object|null, equipmentEnchantment?: object|null}} [effect]
+ * @returns {{parts: Array<object>, summary: string, consequence: string|null, concealmentLabel: string|null, enchantmentLabel: string|null}}
  */
-export function describeSw25Mechanics({ changes = [], condition = null, rules = [], concealment = null } = {}) {
+export function describeSw25Mechanics({ changes = [], condition = null, rules = [], concealment = null, equipmentEnchantment = null } = {}) {
   const parts = [];
   const summaryParts = [];
 
@@ -545,6 +565,18 @@ export function describeSw25Mechanics({ changes = [], condition = null, rules = 
     summaryParts.push(`Concealment: ${concealmentLabel}`);
   }
 
+  // Equipment enchantment (M20): read-only presentation of the persisted
+  // weapon treatment. Only a fully valid payload yields a phrase; a forged
+  // value is surfaced by the repair audit (needsReview) and never produces a
+  // misleading summary.
+  let enchantmentLabel = null;
+  const enchantmentValue = normalizeSw25EquipmentEnchantment(equipmentEnchantment);
+  if (enchantmentValue) {
+    enchantmentLabel = describeSw25EquipmentEnchantment(enchantmentValue);
+    parts.push({ key: "equipmentEnchantment", label: "Equipment Enchantment", signedValue: null, kind: "enchantment", reserved: false });
+    summaryParts.push(`Enchantment: ${enchantmentLabel}`);
+  }
+
   const restriction = condition ? SW25_CONDITION_RESTRICTIONS[condition] : null;
   const consequence = restriction?.cannotAct && restriction?.immobile
     ? "Cannot act and move"
@@ -558,7 +590,8 @@ export function describeSw25Mechanics({ changes = [], condition = null, rules = 
     parts,
     summary: summaryParts.length > 0 ? summaryParts.join(" · ") : "No mechanical changes",
     consequence,
-    concealmentLabel
+    concealmentLabel,
+    enchantmentLabel
   };
 }
 
@@ -619,9 +652,10 @@ export function describeSw25Effect(effect, resolve = null, options = {}) {
     changes: system.changes,
     condition: system.condition,
     rules: system.rules,
-    concealment: system.concealment ?? null
+    concealment: system.concealment ?? null,
+    equipmentEnchantment: system.equipmentEnchantment ?? null
   });
-  const changeParts = mechanics.parts.filter(part => part.kind !== "condition" && part.kind !== "rule" && part.kind !== "concealment");
+  const changeParts = mechanics.parts.filter(part => part.kind !== "condition" && part.kind !== "rule" && part.kind !== "concealment" && part.kind !== "enchantment");
   const changes = Array.isArray(system.changes)
     ? system.changes.map((change, index) => ({
       key: typeof change?.key === "string" ? change.key : null,
@@ -709,6 +743,9 @@ export function describeSw25Effect(effect, resolve = null, options = {}) {
     consequence: mechanics.consequence,
     // Concealment phrase (Phase 9, M16): "blocks ... perception" or null.
     concealmentLabel: mechanics.concealmentLabel,
+    // Equipment-enchantment phrase (M20): the persisted weapon treatment in
+    // read-only form, or null when the effect carries no valid payload.
+    enchantmentLabel: mechanics.enchantmentLabel,
     // Rolled 2d-table branch (Phase 10, M21): the branch flags stamped by the
     // cast flow ({roll, min, max, text, note}), or null when absent/invalid.
     tableBranch: readSw25TableBranchFlag(effect),

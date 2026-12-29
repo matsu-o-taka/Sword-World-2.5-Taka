@@ -5,6 +5,8 @@ import { resolveClassAssignment } from "./skill-resolution.mjs";
 import { signedValue, sw25EffectSourcesSuffix } from "./roll-modifiers.mjs";
 import { sw25ActiveEffectSources, sw25EffectModifier } from "../effects/effective-values.mjs";
 import { resolveCriticalDamageChain } from "./critical-damage.mjs";
+import { declareSw25EnchantedAttackKind, resolveSw25EquipmentEnchantment } from "./equipment-enchantments.mjs";
+import { monsterDamageFormula } from "../importer/monster-parser.mjs";
 
 const esc = value => foundry.utils.escapeHTML(String(value ?? ""));
 
@@ -28,14 +30,48 @@ export function resolveAttackingClass(actor, weapon, requestedClassId = "") {
   return assignment.classId ? actor.items.get(assignment.classId) : null;
 }
 
-export async function rollWeaponDamage({ actor, weapon, attackingClass, combatStyleId = null, targetActorUuid = null }) {
+function enchantmentDamageNote(enchantment) {
+  if (!enchantment.sources.length) return "";
+  const details = [enchantment.element, "magical weapon", `${signedValue(enchantment.physicalDamageBonus)} physical damage`];
+  if (enchantment.criticalReduction) details.push(`Critical Threshold −${enchantment.criticalReduction} (minimum 8)`);
+  return `<p class="sw25-weapon-enchantment"><strong>${enchantment.sources.map(esc).join(", ")}:</strong> ${details.filter(Boolean).map(esc).join(" · ")}</p>`;
+}
+
+function enchantedDamageContext(base, enchantment) {
+  return enchantment.magicalWeapon ? { ...base, element: enchantment.element, magicalWeapon: true } : base;
+}
+
+export async function rollMonsterWeaponDamage({ actor, style, attackKind }) {
+  const kind = attackKind === undefined ? await declareSw25EnchantedAttackKind(actor, style.attackKind) : attackKind;
+  const base = incomingDamageContext({ system: style });
+  const enchantment = resolveSw25EquipmentEnchantment({ actor, attackKind: kind, permanentElement: base.element, fixedValue: true });
+  const roll = await new Roll(monsterDamageFormula(style.damage)).evaluate();
+  const total = roll.total + enchantment.physicalDamageBonus;
+  const context = enchantedDamageContext(base, enchantment);
+  await roll.toMessage({
+    speaker: ChatMessage.getSpeaker({ actor }),
+    flavor: `<div>${esc(actor.name)} — ${esc(style.style || "Attack")} Damage${enchantmentDamageNote(enchantment)}${damageApplicationButton(total, "physical", true, null, null, context)}</div>`
+  });
+  return total;
+}
+
+export async function rollWeaponDamage({ actor, weapon, attackingClass, combatStyleId = null, targetActorUuid = null, attackKind }) {
+  const base = incomingDamageContext(weapon);
+  const kind = attackKind === undefined
+    ? await declareSw25EnchantedAttackKind(actor, weapon.system?.attackKind)
+    : attackKind;
+  const enchantment = resolveSw25EquipmentEnchantment({ actor, attackKind: kind, permanentElement: base.element });
+  const threshold = Number(weapon.system.critical);
+  const criticalThreshold = enchantment.criticalReduction && threshold >= 8 && threshold <= 12
+    ? Math.max(8, threshold - enchantment.criticalReduction)
+    : threshold;
   const chain = await resolveCriticalDamageChain({
     rollDamage: () => new Roll("2d6").evaluate(),
     resolveRoll: roll => {
       const diceTotal = naturalDiceTotal(roll);
       if (isCriticalFailure(roll)) return { automaticFailure:true, diceTotal };
       const damage = weaponDamageParts({ weapon, actorSystem:actor.system, attackingClass, diceTotal });
-      return { diceTotal, damage, tableValue:damage.tableValue, critical:isPowerTableCritical(roll, weapon.system.critical) };
+      return { diceTotal, damage, tableValue:damage.tableValue, critical:isPowerTableCritical(roll, criticalThreshold) };
     }
   });
   if (chain.automaticFailure) {
@@ -57,7 +93,7 @@ export async function rollWeaponDamage({ actor, weapon, attackingClass, combatSt
   const effectSituationalDamage = sw25EffectModifier(actor, "combat.additionalDamage");
   const situationalDamageSources = sw25ActiveEffectSources(actor, ["combat.additionalDamage"]);
   const situationalDamage = baseSituationalDamage + effectSituationalDamage;
-  const total = powerTotal + damage.classLevel + damage.bonus + damage.additionalDamage + situationalDamage;
+  const total = powerTotal + damage.classLevel + damage.bonus + damage.additionalDamage + situationalDamage + enchantment.physicalDamageBonus;
   // Power Table critical threshold (damage-roll rule): the weapon's own
   // critical value compared against the natural 2d6 roll. Shared with the
   // spell Power Table roll (isPowerTableCritical); never applied to the
@@ -83,7 +119,8 @@ export async function rollWeaponDamage({ actor, weapon, attackingClass, combatSt
           <div class="sw25-damage-stat-summary sw25-damage-result-summary" role="button" tabindex="0"><span class="sw25-damage-result-label">Damage</span><span class="sw25-damage-result-value">${total}</span><span class="sw25-damage-result-hint">breakdown</span></div>
           <div class="sw25-damage-stat-detail" id="${totalId}" style="display:none;"><ul class="sw25-roll-breakdown">${chainRows}<li><strong>Accumulated table damage:</strong> ${powerTotal}</li><li><strong>${foundry.utils.escapeHTML(attackingClass?.name ?? "Class")} level:</strong> ${damage.classLevel}</li><li><strong>${damage.gun ? "Intelligence" : "Strength"} bonus:</strong> ${signedValue(damage.bonus)}</li><li><strong>Weapon additional damage:</strong> ${signedValue(damage.additionalDamage)}</li><li><strong>Additional damage:</strong> ${signedValue(baseSituationalDamage)}</li>${(effectSituationalDamage !== 0 || situationalDamageSources.length) ? `<li><strong>Effects:</strong> ${signedValue(effectSituationalDamage)}${sw25EffectSourcesSuffix(situationalDamageSources, esc)}</li>` : ""}<li><strong>Extra Damage:</strong> ${signedValue(damage.classLevel + damage.bonus + damage.additionalDamage + situationalDamage)}</li><li class="sw25-damage-breakdown-final"><strong>Final damage:</strong> ${total}</li></ul></div>
         </div>
-        ${damageApplicationButton(total, "physical", false, combatStyleId, targetActorUuid, incomingDamageContext(weapon))}
+        ${enchantmentDamageNote(enchantment)}
+        ${damageApplicationButton(total, "physical", false, combatStyleId, targetActorUuid, enchantedDamageContext(base, enchantment))}
       </div>`
   });
   return { criticalFailure:false, total, critical, chain:chain.rolls };

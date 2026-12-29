@@ -56,6 +56,7 @@
 // relay owns the transport contract; this service owns the document writes.
 
 import { normalizeSw25EffectSystem } from "./effect-repair.mjs";
+import { normalizeSw25EquipmentEnchantment } from "./equipment-enchantment-payload.mjs";
 import { buildSw25CanonicalName } from "./effect-identity.mjs";
 import { normalizeSw25ConditionList, normalizeSw25ConditionValue } from "./conditions.mjs";
 import {
@@ -1253,6 +1254,10 @@ export async function applySw25Effect(actor, application, { notify = false, deci
   // Temporary grants (Phase 11a, M26): the optional grant payload is validated
   // at the source (registry rows + wildcard choices) BEFORE any write; the
   // compendium resolution + Item writes execute after the effect is created.
+  const equipmentEnchantment = normalizeSw25EquipmentEnchantment(payload.equipmentEnchantment);
+  if (equipmentEnchantment === undefined) {
+    return { ok: false, code: "invalid-equipment-enchantment", error: "Unsupported equipment enchantment." };
+  }
   const temporaryGrantsValidation = validateTemporaryGrantsPayload(payload.temporaryGrants);
   if (!temporaryGrantsValidation.ok) {
     return { ok: false, code: temporaryGrantsValidation.code, error: temporaryGrantsValidation.error };
@@ -1264,12 +1269,16 @@ export async function applySw25Effect(actor, application, { notify = false, deci
   // view (the derived Success Value added so SV policies can compare without
   // duplicating the casting contract). Nothing is written until a COMPLETE
   // plan exists.
-  const existing = [...actor.effects].filter(effect => effect.type === SW25_EFFECT_SUBTYPE);
-  const stacking = consultStacking({
+  const stackingApplication = {
+    ...payload, successValue: cast.successValue,
+    ...(equipmentEnchantment ? { familyPolicy: "weaponEnchant", equipmentEnchantment } : {})
+  };
+  const resolveStacking = () => consultStacking({
     actor,
-    application: { ...payload, successValue: cast.successValue },
-    existing
+    application: stackingApplication,
+    existing: [...actor.effects].filter(effect => effect.type === SW25_EFFECT_SUBTYPE)
   });
+  let stacking = resolveStacking();
 
   let replaceIds = [];
   let durations = null; // null → the application's own duration bookkeeping
@@ -1287,6 +1296,15 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     // pending with its choice data — no write, no implicit acceptance.
     const decision = await resolveStackingChoiceDecision(stacking, payload, decide);
     if (decision.abort) return decision.result;
+    if (equipmentEnchantment) {
+      const current = resolveStacking();
+      const expectedIds = stacking.replaceIds ?? [];
+      if (current.outcome !== "choice-required" || current.replaceIds?.length !== expectedIds.length
+        || !expectedIds.every(id => current.replaceIds.includes(id))) {
+        return { ok: false, code: "enchantment-choice-stale", error: "The active enchantments changed; review the replacement again." };
+      }
+      stacking = current;
+    }
     replaceIds = [...(stacking.replaceIds ?? [])];
     durations = stacking.durations ?? null;
   } else {
@@ -1345,7 +1363,8 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     // `resistance` is source provenance only, NOT an eligibility condition.
     isMagical: typeof payload.isMagical === "boolean" ? payload.isMagical : false,
     resistance: typeof payload.resistance === "string" && payload.resistance.trim() !== "" ? payload.resistance.trim() : null,
-    familyPolicy: typeof payload.familyPolicy === "string" && payload.familyPolicy.trim() !== "" ? payload.familyPolicy.trim() : null,
+    familyPolicy: typeof stackingApplication.familyPolicy === "string" && stackingApplication.familyPolicy.trim() !== ""
+      ? stackingApplication.familyPolicy.trim() : null,
     damageType: normalizeDamageType(payload.damageType),
     // Bloque 5 (T5.2): the scale is never inferred from the durations; the
     // anchor is stamped only when the validation above accepted it.
@@ -1366,6 +1385,7 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     // Concealment payload (Phase 9, M16): the validated echo { blocks } or
     // null (an absent concealment is never invented).
     concealment,
+    ...(equipmentEnchantment ? { equipmentEnchantment } : {}),
     // Presentation visibility (gmOnly): an effect the system's own interfaces
     // show only to GM users. Nothing mechanical derives from it (the duration
     // engine and effective values read documents directly); see the schema

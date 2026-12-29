@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { applyDamage } from "../module/combat/damage-application.mjs";
+import { rollMonsterWeaponDamage } from "../module/rules/weapon-roll.mjs";
 
 globalThis.foundry = {
   utils: {
@@ -11,6 +12,24 @@ globalThis.foundry = {
 };
 const messages = [];
 globalThis.ChatMessage = { create: async message => messages.push(message) };
+
+{
+  const cards = [];
+  globalThis.ChatMessage.getSpeaker = () => ({});
+  globalThis.Roll = class {
+    async evaluate() { this.total = 8; return this; }
+    async toMessage(message) { cards.push(message.flavor); }
+  };
+  const actor = monster();
+  actor.effects = [{ type: "sw25Effect", name: "Sonic Weapon", system: { equipmentEnchantment: {
+    scope: "weapon", magicalWeapon: true, element: "wind", physicalDamageBonus: 2,
+    criticalReduction: 1, fixedPhysicalDamageBonus: 4
+  } } }];
+  const roll = attackKind => rollMonsterWeaponDamage({ actor, style: { style: "Bite", damage: "2d" }, attackKind });
+  assert.equal(await roll("melee"), 12);
+  assert.match(cards.at(-1), /data-damage-type="physical"[^>]+data-damage-element="wind"/);
+  assert.equal(await roll(null), 8, "an unclassified section does not borrow the previous classification");
+}
 
 function monster({ defense = 2, hp = 10, sectionLabel = "Body" } = {}) {
   const actor = {

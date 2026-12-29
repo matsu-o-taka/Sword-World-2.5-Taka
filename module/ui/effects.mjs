@@ -155,6 +155,25 @@ export class EffectsApp extends HandlebarsApplicationV2 {
         ...option,
         selected: this._genericState.concealmentStateId === option.id
       })),
+      // M20 (2026-12-28): the supported equipment-enchantment selects. The
+      // scope select offers only the two supported attack scopes; the element
+      // select offers the closed selectable damage elements WITHOUT the
+      // "any" sentinel (an enchantment is always a concrete element or none).
+      genericEnchantmentScopeOptions: [
+        { id: "", label: "None" },
+        { id: "weapon", label: "All weapon attacks" },
+        { id: "melee", label: "Melee attacks only" }
+      ].map(option => ({
+        ...option,
+        selected: this._genericState.enchantmentScope === option.id
+      })),
+      genericEnchantmentElementOptions: [
+        { id: "", label: "None" },
+        ...listSw25DamageElementOptions({ includeAny: false })
+      ].map(option => ({
+        ...option,
+        selected: this._genericState.enchantmentElement === option.id
+      })),
       temporaryGrantOptions: sw25TemporaryGrantOptions().map(grant => {
         const selected = this._genericState.temporaryGrants?.find(entry => entry.grantId === grant.grantId);
         return {
@@ -210,6 +229,12 @@ export class EffectsApp extends HandlebarsApplicationV2 {
         remove.closest("[data-sw25-modifier-row]")?.remove();
         refresh();
       });
+    });
+    // M20: the optional critical/fixed pair is revealed only while the gate
+    // checkbox is enabled (uncontrolled DOM toggle, same pattern as above).
+    root.querySelector("[data-sw25-enchantment-special-toggle]")?.addEventListener("change", event => {
+      const block = root.querySelector("[data-sw25-enchantment-special]");
+      if (block) block.hidden = !event.target.checked;
     });
   }
 
@@ -289,6 +314,14 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       // the blocks are resolved from the catalog at collection, never trusted
       // from the form).
       concealmentStateId: String(data.get("genericConcealmentState") ?? ""),
+      // M20 (2026-12-28): the equipment-enchantment fields (blank = none; the
+      // supported vocabulary is enforced again at the descriptor validation).
+      enchantmentScope: String(data.get("genericEnchantmentScope") ?? ""),
+      enchantmentElement: String(data.get("genericEnchantmentElement") ?? ""),
+      enchantmentBonus: String(data.get("genericEnchantmentBonus") ?? ""),
+      enchantmentSpecial: data.get("genericEnchantmentSpecial") !== null,
+      enchantmentCritical: String(data.get("genericEnchantmentCritical") ?? ""),
+      enchantmentFixed: String(data.get("genericEnchantmentFixed") ?? ""),
       temporaryGrants: data.getAll("genericTemporaryGrantIds").map(value => {
         const grantId = String(value);
         const grant = sw25TemporaryGrantOptions().find(option => option.grantId === grantId);

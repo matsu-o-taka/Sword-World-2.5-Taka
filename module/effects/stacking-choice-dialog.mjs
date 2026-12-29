@@ -38,7 +38,10 @@ function buildChoiceRow(entry) {
     ? `${escape(String(entry.remainingDuration))} rounds`
     : "GM-managed";
   const policy = escape(entry?.familyPolicy ?? "spell");
-  const damage = entry?.damageType
+  const enchantment = entry?.equipmentEnchantment;
+  const damage = enchantment
+    ? escape(["Physical", enchantment.element, "magical weapon"].filter(Boolean).join(" / "))
+    : entry?.damageType
     ? escape([entry.damageType.nature, entry.damageType.attribute].filter(Boolean).join(" / "))
     : "—";
   return `<tr><td>${name}</td><td>${sv}</td><td>${rank}</td><td>${duration}</td><td>${policy}</td><td>${damage}</td>`;
@@ -69,7 +72,7 @@ export async function decideSw25StackingChoice(choice) {
   const rows = choice.existing.map(buildChoiceRow).join("");
   const incoming = buildChoiceRow(choice.incoming ?? {});
   const content = `
-<p class="sw25-stacking-choice-intro">The stacking rules require a decision: only one of these applications can remain. Compare them and choose which to keep.</p>
+<p class="sw25-stacking-choice-intro">${choice.targetName ? `Target: ${escape(choice.targetName)}. ` : ""}Choose whether to keep the previous effects or accept the incoming effect.</p>
 <table class="sw25-stacking-choice-table">
   <thead><tr><th>Effect</th><th>SV</th><th>Rank</th><th>Duration</th><th>Policy</th><th>Damage</th></tr></thead>
   <tbody>

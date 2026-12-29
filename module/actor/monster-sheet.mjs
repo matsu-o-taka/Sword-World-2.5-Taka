@@ -1,5 +1,5 @@
-import { lootMatches, monsterDamageFormula } from "../importer/monster-parser.mjs";
-import { damageApplicationButton } from "../combat/damage-application.mjs";
+import { lootMatches } from "../importer/monster-parser.mjs";
+import { rollMonsterWeaponDamage } from "../rules/weapon-roll.mjs";
 import { staticAccuracy } from "../combat/evasion-challenge.mjs";
 import { monsterWeaponAttackFlow, getMonsterActiveCombatRolls, describeTargetFailure } from "../combat/attack-resolution.mjs";
 import { openRollModifiersDialog } from "../rules/roll-modifiers.mjs";
@@ -495,8 +495,7 @@ export class SW25MonsterSheet extends foundry.appv1.sheets.ActorSheet {
       const style = readMonsterActorCombatStyles(this.actor)[index];
       if (!style) return;
       try {
-        const roll = await new Roll(monsterDamageFormula(style.damage)).evaluate();
-        await roll.toMessage({ speaker: ChatMessage.getSpeaker({ actor: this.actor }), flavor: `<div>${foundry.utils.escapeHTML(this.actor.name)} — ${foundry.utils.escapeHTML(style.style || "Attack")} Damage${damageApplicationButton(roll.total, "physical")}</div>` });
+        await rollMonsterWeaponDamage({ actor: this.actor, style });
       } catch (error) { ui.notifications.error(`Invalid monster damage formula: ${style.damage}`); }
     });
 

@@ -47,6 +47,33 @@ import {
 // Same canonicalization as spell-cast.mjs's canonicalSpellKey.
 const canonicalKey = name => canonicalSpellName(name ?? "").name.trim().toLocaleLowerCase();
 
+// M20 first group: only the verified equipment-treatment rows carry a payload.
+const equipmentEnchantments = [
+  ["Enchant Weapon", "weapon", undefined, 1, "CR I p. 225"],
+  ["Fire Weapon", "weapon", "fire", 2, "CR I p. 227"],
+  ["Icicle Weapon", "weapon", "water-ice", 3, "CR II p. 136"],
+  ["Heat Weapon", "melee", "fire", 2, "CR II p. 151"]
+];
+const sonic = bindingsForSpell("Sonic Weapon")?.mechanics.find(row => row.id === "M20");
+assert.deepEqual(sonic?.params, {
+  scope: "weapon", magicalWeapon: true, element: "wind", physicalDamageBonus: 2,
+  criticalReduction: 1, fixedPhysicalDamageBonus: 4
+});
+assert.equal(sonic.reviewState, "rule-validated");
+for (const [name, scope, element, physicalDamageBonus, citation] of equipmentEnchantments) {
+  const enchantment = bindingsForSpell(name)?.mechanics.find(row => row.id === "M20");
+  assert.deepEqual(enchantment?.params, {
+    scope, magicalWeapon: true, ...(element ? { element } : {}), physicalDamageBonus
+  }, `${name} has a structured M20 treatment`);
+  assert.equal(enchantment.reviewState, "rule-validated");
+  assert.equal(enchantment.provisional, false);
+  assert.ok(enchantment.ruleCitation.startsWith(citation));
+}
+for (const name of ["Create Golem", "†Sacred Weapon", "Effect Weapon"]) {
+  assert.deepEqual(bindingsForSpell(name)?.mechanics.find(row => row.id === "M20")?.params, {},
+    `${name} has no automatic equipment treatment`);
+}
+
 // ── 0. Schema/provenance hygiene (no external package/UUID coupling) ────────
 assert.equal(SPELL_MECHANICS_CATALOG_VERSION, 2, "catalogue schema version is 2 (neutral identity/provenance)");
 assert.equal(catalogJson.version, 2, "catalog JSON version is 2");

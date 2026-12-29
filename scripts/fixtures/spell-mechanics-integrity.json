@@ -372,7 +372,14 @@
      "treatment",
      "duration"
     ],
-    "paramKeys": [],
+    "paramKeys": [
+     "criticalReduction",
+     "element",
+     "fixedPhysicalDamageBonus",
+     "magicalWeapon",
+     "physicalDamageBonus",
+     "scope"
+    ],
     "ruleRefs": [
      "CR I pp. 134-138"
     ],
@@ -1782,11 +1789,18 @@
     },
     {
      "id": "M20",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "scope": "weapon",
+      "magicalWeapon": true,
+      "element": "wind",
+      "physicalDamageBonus": 2,
+      "criticalReduction": 1,
+      "fixedPhysicalDamageBonus": 4
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR III p. 140; CR I pp. 172-173 (weapon enchantments)",
+     "note": "M20 promotion: verified printed target and duration (one character; 18 rounds); wind treatment, physical +2 and the critical threshold -1 (minimum 8) with the fixed +4 attack alternative. Activated after Task 4 proved both the Power-Table and the fixed-value combat paths."
     },
     {
      "id": "M04",
@@ -2674,11 +2688,16 @@
     },
     {
      "id": "M20",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "scope": "melee",
+      "magicalWeapon": true,
+      "element": "fire",
+      "physicalDamageBonus": 2
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 151; CR I pp. 172-173 (weapon enchantments)",
+     "note": "M20 first group: verified printed target, duration and attack treatment."
     }
    ]
   },
@@ -10786,11 +10805,16 @@
     },
     {
      "id": "M20",
-     "params": {},
+     "params": {
+      "scope": "weapon",
+      "magicalWeapon": true,
+      "element": "water-ice",
+      "physicalDamageBonus": 3
+     },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "CR II p. 136 (spell entry); CR I pp. 134-138",
-     "note": "spot-check 2026-11-29: printed entry verified at CR II p. 136; mechanic M20 probe matched (enchant)."
+     "ruleCitation": "CR II p. 136; CR I pp. 172-173 (weapon enchantments)",
+     "note": "M20 first group: verified printed target, duration and attack treatment."
     }
    ]
   },
@@ -13637,11 +13661,16 @@
     },
     {
      "id": "M20",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "scope": "weapon",
+      "magicalWeapon": true,
+      "element": "fire",
+      "physicalDamageBonus": 2
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 227; CR I pp. 172-173 (weapon enchantments)",
+     "note": "M20 first group: verified printed target, duration and attack treatment."
     }
    ]
   },
@@ -14813,11 +14842,15 @@
     },
     {
      "id": "M20",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "scope": "weapon",
+      "magicalWeapon": true,
+      "physicalDamageBonus": 1
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 225; CR I pp. 172-173 (weapon enchantments)",
+     "note": "M20 first group: verified printed target, duration and attack treatment."
     }
    ]
   },

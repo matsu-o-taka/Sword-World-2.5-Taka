@@ -64,7 +64,15 @@ export const SW25_GENERIC_EFFECT_DEFAULTS = Object.freeze({
   triggerSkipIfNoActions: false,
   // Phase 9 (Task 8): the optional canonical concealment state (closed
   // catalog select; blank = no concealment).
-  concealmentStateId: ""
+  concealmentStateId: "",
+  // M20 (2026-12-28): the optional equipment enchantment fields (blank =
+  // no enchantment; the enabled gate reveals the optional special pair).
+  enchantmentScope: "",
+  enchantmentElement: "",
+  enchantmentBonus: "",
+  enchantmentSpecial: false,
+  enchantmentCritical: "",
+  enchantmentFixed: ""
 });
 
 /** Magical-classification choices (maps to the boolean `isMagical` field). */
@@ -297,6 +305,48 @@ function genericConcealmentInput(values) {
 }
 
 /**
+ * Adapt the raw equipment-enchantment fields (M20) to the candidate payload
+ * the configured-effect builder validates. The form supplies only the
+ * SUPPORTED vocabulary (scope select, element select, integer text fields);
+ * every value passes through unchanged so validation rejects a forged input
+ * loudly — never silently corrected (the standing no-coercion rule). All
+ * fields blank means "no enchantment" (undefined — the historical shape).
+ * The magical-weapon treatment is always true: it is the only supported M20
+ * treatment this editor authors.
+ * @param {object} values - Raw Generic Effect configurator values.
+ * @returns {object|undefined} Candidate `equipmentEnchantment` payload.
+ */
+function genericEquipmentEnchantmentInput(values) {
+  const scope = typeof values.enchantmentScope === "string" ? values.enchantmentScope.trim() : values.enchantmentScope;
+  const element = typeof values.enchantmentElement === "string" ? values.enchantmentElement.trim() : values.enchantmentElement;
+  const bonusText = typeof values.enchantmentBonus === "string" ? values.enchantmentBonus.trim() : values.enchantmentBonus;
+  const criticalText = typeof values.enchantmentCritical === "string" ? values.enchantmentCritical.trim() : values.enchantmentCritical;
+  const fixedText = typeof values.enchantmentFixed === "string" ? values.enchantmentFixed.trim() : values.enchantmentFixed;
+  const blank = value => value === undefined || value === null || value === "";
+  if (blank(scope) && blank(element) && blank(bonusText) && blank(criticalText) && blank(fixedText)) {
+    return undefined;
+  }
+  // Only strict (signed) integer text converts to a number; everything else
+  // passes through so validation rejects it without guessing.
+  const integerOrRaw = text => (/^[+-]?\d+$/.test(text) ? Number(text) : text);
+  // The optional critical/fixed pair enters the payload ONLY when the GM
+  // enabled the gate (the checkbox): stray text left in the hidden inputs
+  // never leaks into the stored payload.
+  const specialEnabled = values.enchantmentSpecial === true || values.enchantmentSpecial === "on";
+  const specialDamage = specialEnabled && (!blank(criticalText) || !blank(fixedText));
+  return {
+    scope: blank(scope) ? undefined : scope,
+    magicalWeapon: true,
+    ...(blank(element) ? {} : { element }),
+    physicalDamageBonus: blank(bonusText) ? undefined : integerOrRaw(bonusText),
+    ...(specialDamage ? {
+      criticalReduction: blank(criticalText) ? undefined : integerOrRaw(criticalText),
+      fixedPhysicalDamageBonus: blank(fixedText) ? undefined : integerOrRaw(fixedText)
+    } : {})
+  };
+}
+
+/**
  * Adapt raw Generic Effect configurator values to a validated configured
  * effect with NO mechanical rules.
  *
@@ -364,6 +414,9 @@ export function buildSw25GenericEffectConfiguration(input) {
     // Phase 9 (Task 8): the optional canonical concealment state; undefined
     // (absent) when the select is blank — the historical shape.
     concealment: genericConcealmentInput(values),
+    // M20 (2026-12-28): the optional equipment enchantment; undefined (absent)
+    // when every field is blank — the historical shape.
+    equipmentEnchantment: genericEquipmentEnchantmentInput(values),
     // Phase 12 catch-up (M04): the authored numeric modifiers; undefined
     // (absent) when the form has no rows.
     changes: genericModifierRowsInput(values),

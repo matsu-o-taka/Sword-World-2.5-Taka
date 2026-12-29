@@ -390,7 +390,14 @@
     "treatment",
     "duration"
    ],
-   "paramKeys": [],
+   "paramKeys": [
+    "criticalReduction",
+    "element",
+    "fixedPhysicalDamageBonus",
+    "magicalWeapon",
+    "physicalDamageBonus",
+    "scope"
+   ],
    "ruleRefs": [
     "CR I pp. 134-138"
    ],

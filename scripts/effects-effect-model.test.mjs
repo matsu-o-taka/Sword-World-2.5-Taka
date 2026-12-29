@@ -344,7 +344,7 @@ function cleanField(field, value) {
   // linked (linked scene documents, Phase 6 zones/barriers, additive optional
   // field, schema stays v1) + concealment (blocked perception types, Phase 9/
   // M16, additive optional field, schema stays v1).
-  assert.equal(Object.keys(schema).length, 27, "v1 defines exactly the twenty-seven approved field groups");
+  assert.equal(Object.keys(schema).length, 28, "v1 defines the approved field groups including M20");
   assert.equal(typeof SW25EffectModel.migrateSource, "undefined");
 }
 

@@ -24,6 +24,8 @@
 //     no auto experience).
 
 import assert from "node:assert/strict";
+import { sw25SpellEquipmentEnchantment } from "../module/rules/equipment-enchantments.mjs";
+import { resolveSw25Stacking } from "../module/effects/stacking-resolver.mjs";
 
 // ── Global Foundry environment mock (before any module import) ─────────────
 
@@ -669,6 +671,65 @@ record("casting class resolved from the spell assignment");
   assert.equal(result.mpSpent, 6);
   record("case 1: ordinary Major cast — SV 15 = natural 8 + Magic Power 7, MP spent before the roll");
 }
+
+{
+  resetDialogs();
+  setCombat();
+  // The file default stubs the stacking resolver (all other cases predate the
+  // engine); the M20 recast contract needs the REAL weaponEnchant policy.
+  registerSw25StackingResolver(resolveSw25Stacking);
+  caster.system.mp.value = 20;
+  const fireWeapon = SPELL("m20-fire", "Fire Weapon", {
+    mpCost: 4, target: "character", resistance: "optional", duration: "3 minutes (18 rounds)"
+  });
+  const target = monsterOf("m20-target", "Enchanted Target", "2 (9)");
+  gameTargets = [{ actor: target }];
+  rollQueue = [[4, 4]];
+  assert.equal((await castSpellAsMajor({ actor: caster, spell: fireWeapon, dialogs })).cast, true);
+  assert.deepEqual(target.effects[0]?.system.equipmentEnchantment,
+    { scope: "weapon", magicalWeapon: true, element: "fire", physicalDamageBonus: 2 },
+    "the reviewed binding rides the persistent effect as a structured payload");
+  assert.equal(target.effects[0].system.durationScale, "rounds", "the printed duration keeps its canonical parse");
+  assert.deepEqual(target.effects[0].system.changes, [], "the scoped bonus is not also written to the numeric ledger");
+  const original = target.effects[0].id;
+  const freshDuration = target.effects[0].system.remainingDuration;
+  rollQueue = [[4, 4]];
+  await castSpellAsMajor({ actor: caster, spell: fireWeapon, dialogs });
+  assert.equal(target.effects.length, 1, "the same-family recast substitutes instead of stacking");
+  assert.notEqual(target.effects[0].id, original);
+  assert.equal(target.effects[0].system.remainingDuration, freshDuration, "the recast restores the printed duration");
+  const refusing = monsterOf("m20-refuser", "Refusing Target", "2 (9)");
+  dialogs.optionalAnswer = true;
+  gameTargets = [{ actor: refusing }];
+  rollQueue = [[4, 4]];
+  await castSpellAsMajor({ actor: caster, spell: fireWeapon, dialogs });
+  assert.equal(refusing.effects.length, 0, "an optional rejection never carries the payload");
+  resetDialogs();
+  gameTargets = [];
+  rollQueue = [[4, 4]];
+  const targetless = await castSpellAsMajor({ actor: caster, spell: fireWeapon, dialogs });
+  assert.equal(targetless.cast, true);
+  assert.equal(targetless.mpSpent, 4);
+  assert.match(lastCastCard(), /Fire Weapon/);
+  assert.equal(target.effects.length, 1, "a targetless cast creates no effect");
+  const heatWeapon = SPELL("m20-heat", "Heat Weapon", {
+    mpCost: 1, target: "caster", resistance: "cant", duration: "18 rounds"
+  });
+  rollQueue = [[4, 4]];
+  await castSpellAsMajor({ actor: caster, spell: heatWeapon, dialogs });
+  const heatEffect = caster.effects.find(effect => effect.system.family === "Heat Weapon");
+  assert.deepEqual(heatEffect?.system.equipmentEnchantment,
+    { scope: "melee", magicalWeapon: true, element: "fire", physicalDamageBonus: 2 },
+    "the melee-scoped enchantment resolves onto the caster only");
+  assert.deepEqual(target.effects.map(effect => effect.system.family), ["Fire Weapon"]);
+  record("case 1b: M20 — structured payload, recast substitution, optional reject, targetless payment, caster-only scope");
+  caster.effects = caster.effects.filter(effect => effect !== heatEffect);
+  caster.system.mp.value = 14;
+  registerSw25StackingResolver(() => ({ outcome: "accumulate" }));
+}
+
+assert.equal(sw25SpellEquipmentEnchantment("Magic Bolt"), null, "unrelated spells carry no enchantment payload");
+assert.equal(sw25SpellEquipmentEnchantment("Effect Weapon"), null, "an unreviewed M20 binding never activates");
 
 // ── 2. Natural double 1: automatic failure, MP spent, nothing else ─────────
 

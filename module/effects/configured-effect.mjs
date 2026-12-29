@@ -30,6 +30,7 @@ import { requestSw25EffectOperation } from "./effect-relay.mjs";
 import { normalizeSw25RuleElements, getSw25RuleElementDefinition } from "./rule-elements.mjs";
 import { normalizeSw25ConditionValue, SW25_CONDITION_LABELS } from "./conditions.mjs";
 import { SW25_CONCEALMENT_STATES } from "./concealment.mjs";
+import { normalizeSw25EquipmentEnchantment } from "./equipment-enchantment-payload.mjs";
 import {
   normalizeSw25TriggerEvent,
   normalizeSw25TriggerKind,
@@ -362,6 +363,19 @@ export function buildSw25ConfiguredEffect(input) {
   if (!changes.ok) return changes;
   const concealment = configuredConcealment(input.concealment);
   if (!concealment.ok) return concealment;
+  // M20 (2026-12-28): the authored equipment-enchantment payload. The same
+  // Task 2 validator the EffectService applies at the write is the descriptor's
+  // last gate: a supported payload is stored as its normalized echo, anything
+  // forged (scope, element, keys, half critical/fixed pairs) is rejected loudly
+  // — never silently dropped. Absent keeps the historical shape.
+  const equipmentEnchantment = normalizeSw25EquipmentEnchantment(input.equipmentEnchantment);
+  if (equipmentEnchantment === undefined) {
+    return {
+      ok: false,
+      code: "invalid-equipment-enchantment",
+      error: "equipmentEnchantment, when present, must be a { scope, magicalWeapon, element?, physicalDamageBonus, criticalReduction?, fixedPhysicalDamageBonus? } payload over the supported M20 vocabulary."
+    };
+  }
   const rawTemporaryGrants = input.temporaryGrants;
   let temporaryGrants = [];
   if (rawTemporaryGrants !== undefined && rawTemporaryGrants !== null) {
@@ -431,6 +445,9 @@ export function buildSw25ConfiguredEffect(input) {
       // Phase 9 (Task 8): the authored canonical concealment state. Absent
       // when none was selected — the historical shape.
       ...(concealment.concealment ? { concealment: concealment.concealment } : {}),
+      // M20 (2026-12-28): the authored equipment enchantment. Absent when the
+      // form is blank — the historical shape.
+      ...(equipmentEnchantment ? { equipmentEnchantment } : {}),
       ...(temporaryGrants.length ? { temporaryGrants } : {}),
       rules: rules.rules
     }
@@ -489,6 +506,9 @@ export function configuredEffectApplication(configured) {
     ...(configured.concealment
       ? { concealment: { blocks: [...configured.concealment.blocks] } }
       : {}),
+    // M20 (2026-12-28): the authored equipment enchantment rides the SAME
+    // application; the service re-validates the payload at the write path.
+    ...(configured.equipmentEnchantment ? { equipmentEnchantment: configured.equipmentEnchantment } : {}),
     ...(Array.isArray(configured.temporaryGrants) && configured.temporaryGrants.length
       ? { temporaryGrants: structuredClone(configured.temporaryGrants) }
       : {}),
