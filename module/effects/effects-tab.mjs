@@ -483,8 +483,8 @@ function describeAnchorLabel(anchor) {
 
 /**
  * Read-only presentation phrase of one persisted equipment enchantment (M20).
- * The scope, the magical-weapon treatment, the element and the bonus are all
- * exposed; the critical/fixed pair renders only when the payload carries it.
+ * Scope, treatment, element, physical adjustment, Defense, and optional
+ * section scoping are exposed; the critical/fixed pair renders only when set.
  * @param {object} enchantment - A VALID normalized payload (scope,
  *   magicalWeapon, element?, physicalDamageBonus, criticalReduction?…).
  * @returns {string}
@@ -496,7 +496,10 @@ function describeSw25EquipmentEnchantment(enchantment) {
   const critical = enchantment.criticalReduction
     ? ` · Critical Threshold −${enchantment.criticalReduction} (minimum 8), fixed ${signed(enchantment.fixedPhysicalDamageBonus)} physical alternative`
     : "";
-  return `${scope}${element}: magical weapon treatment, physical damage ${signed(enchantment.physicalDamageBonus)}${critical}`;
+  const treatment = enchantment.magicalWeapon ? "magical weapon treatment" : "non-magical weapon treatment";
+  const defense = enchantment.defenseBonus ? ` · Defense ${signed(enchantment.defenseBonus)}` : "";
+  const section = enchantment.combatStyleId ? ` · Section ${enchantment.combatStyleId}` : "";
+  return `${scope}${element}: ${treatment}, physical damage ${signed(enchantment.physicalDamageBonus)}${critical}${defense}${section}`;
 }
 
 /**

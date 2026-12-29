@@ -93,7 +93,11 @@ import { SW25_EFFECT_SCOPES } from "../effects/effect-model.mjs";
 import { resolveSw25EffectTargetKey } from "../effects/targets.mjs";
 import { sw25ConditionApplicationsForSpell } from "./condition-applications.mjs";
 import { sw25SpellRestrictionFor } from "./restriction-applications.mjs";
-import { sw25SpellEquipmentEnchantment } from "./equipment-enchantments.mjs";
+import {
+  sw25EquipmentEnchantmentSections,
+  sw25SpellEquipmentEnchantment,
+  sw25SpellEquipmentEnchantmentChoices
+} from "./equipment-enchantments.mjs";
 import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger, sw25SpellConcealment, sw25SpellActivationCheck, normalizeSw25RequiredCheck, sw25SpellMindMarker } from "./spell-riders.mjs";
 import { buildSw25RevealLines, sw25SpellReveal } from "./spell-reveal.mjs";
 import { describeSw25Concealment } from "../effects/concealment.mjs";
@@ -534,8 +538,67 @@ const DEFAULT_DIALOGS = {
   rollActivationCheck: defaultRollActivationCheck,
   // Phase 11a (M25): the pre-cost option dialog (mako stones, mode tables,
   // extras, variants, MP Save adjustments) through the shared seam.
-  declareCastOptions: sw25BuildCastOptionDialog
+  declareCastOptions: sw25BuildCastOptionDialog,
+  declareEquipmentEnchantment: defaultDeclareEquipmentEnchantment
 };
+
+async function defaultDeclareEquipmentEnchantment({ spell, elementOptions, sections }) {
+  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  if (typeof DialogV2?.wait !== "function") return null;
+  const needsElement = Array.isArray(elementOptions) && elementOptions.length > 0;
+  const needsSection = Array.isArray(sections) && sections.length > 1;
+  const elementField = needsElement
+    ? `<div class="form-group"><label>Element</label><select name="element">${elementOptions
+      .map(value => `<option value="${escape(value)}">${escape(value)}</option>`).join("")}</select></div>`
+    : "";
+  const sectionField = needsSection
+    ? `<div class="form-group"><label>Section</label><select name="combatStyleId">${sections
+      .map(section => `<option value="${escape(section.id)}">${escape(section.name)}</option>`).join("")}</select></div>`
+    : "";
+  const answer = await DialogV2.wait({
+    window: { title: `${spell.name} — Declare enchantment` },
+    modal: true,
+    rejectClose: false,
+    content: `<p>Declare the required weapon treatment before paying MP.</p><form>${elementField}${sectionField}</form>`,
+    buttons: [{
+      action: "declare",
+      label: "Cast",
+      default: true,
+      callback: (_event, button) => {
+        const form = button.closest("dialog")?.querySelector("form");
+        if (!form) return null;
+        return {
+          ...(needsElement ? { element: form.elements.element?.value } : {}),
+          ...(needsSection ? { combatStyleId: form.elements.combatStyleId?.value } : {})
+        };
+      }
+    }, { action: "cancel", label: "Cancel" }]
+  });
+  return answer && typeof answer === "object" ? answer : null;
+}
+
+async function declareEquipmentEnchantmentStep({ actor, spell, dialogs = {} }) {
+  const base = sw25SpellEquipmentEnchantment(spell);
+  if (!base) return { payload: null };
+  const elementOptions = sw25SpellEquipmentEnchantmentChoices(spell);
+  const sections = base.defenseBonus ? sw25EquipmentEnchantmentSections(actor) : [];
+  const needsElement = Boolean(elementOptions?.length);
+  const needsSection = sections.length > 1;
+  if (!needsElement && !needsSection) return { payload: base };
+  const declare = dialogs?.declareEquipmentEnchantment || DEFAULT_DIALOGS.declareEquipmentEnchantment;
+  const selected = await declare({ actor, spell, elementOptions, sections });
+  if (!selected || typeof selected !== "object" || Array.isArray(selected)) return { cancelled: true };
+  const element = needsElement ? selected.element : base.element;
+  if (needsElement && !elementOptions.includes(element)) return { cancelled: true };
+  const combatStyleId = needsSection ? selected.combatStyleId : undefined;
+  if (needsSection && !sections.some(section => section.id === combatStyleId)) return { cancelled: true };
+  const payload = {
+    ...base,
+    ...(element ? { element } : {}),
+    ...(combatStyleId ? { combatStyleId } : {})
+  };
+  return { payload };
+}
 
 // The plain skill roll: the modifier is composed ONCE by
 // rollSw25SpellSkillCheck (ability bonus + class level + the effect ledger)
@@ -1225,7 +1288,9 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
   // M20 (2026-12-28): the spell's rule-validated equipment-enchantment payload,
   // read ONCE per application (null when the spell carries no promoted M20
   // binding — an "auto"/"reviewed" binding never activates behavior).
-  const spellEnchantment = sw25SpellEquipmentEnchantment(spell);
+  const spellEnchantment = context.equipmentEnchantment !== undefined
+    ? context.equipmentEnchantment
+    : sw25SpellEquipmentEnchantment(spell);
   // Phase 11a (M26): a grace choice (Grace of Lumiere, CR II p. 144) renames
   // THIS application's identity — the effect is created under the chosen
   // grace's family, not the spell's name. Cast-time data the spell document
@@ -1849,7 +1914,7 @@ export async function resolveCastImmediateComponents({ spell, targetResults }) {
  *   descriptors for the cast card (Instant/X only); undefined for
  *   non-Instant/X spells or an invalid SV.
  */
-export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {}, castingClass = null, entityEnv = {}, summonDeclaration = null, castOptions = null }) {
+export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {}, castingClass = null, entityEnv = {}, summonDeclaration = null, castOptions = null, equipmentEnchantment = undefined }) {
   // The caster's active token (TokenDocument form), resolved ONCE for both
   // consumers (Task 12G hoist — no duplicated drift): the barrier dispatch's
   // zone suggestion below, and the zone cast notice's caster position in the
@@ -2054,6 +2119,7 @@ export async function createCastEffects({ spell, caster, targetResults, successV
         ? { flags: { "sw25-taka": combinedTakaFlags } }
         : {}),
       ...(m26Context.identityOverride ? { identityOverride: m26Context.identityOverride } : {}),
+      ...(equipmentEnchantment !== undefined ? { equipmentEnchantment } : {}),
       ...(m26Context.temporaryGrants ? { temporaryGrants: m26Context.temporaryGrants } : {})
     });
   }
@@ -2724,6 +2790,8 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
   // the M26 grant dialog sees the real target (its possession/grace
   // exclusions are per-target) and the validator re-checks the SAME list.
   const castTargets = castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
+  const enchantmentDeclaration = await declareEquipmentEnchantmentStep({ actor, spell, dialogs });
+  if (enchantmentDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
   const castOptions = await declareCastOptionsStep({ actor, spell, castingClass: prepared.castingClass, targets: castTargets, dialogs });
   if (!castOptions) return { cast: false, cancelled: true, mpSpent: 0 };
   const settlement = sw25ValidateCastCost({
@@ -2814,7 +2882,8 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
     dialogs,
     entityEnv: dialogs?.entityEnv ?? {},
     summonDeclaration,
-    castOptions
+    castOptions,
+    equipmentEnchantment: enchantmentDeclaration.payload
   });
 
   // (8) The cast card (with the check, the resistance results and the damage
@@ -2928,6 +2997,8 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
   // with the resolved target list hoisted for the M26 grant dialog and the
   // validator (same list, both consumers).
   const castTargets = castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
+  const enchantmentDeclaration = await declareEquipmentEnchantmentStep({ actor, spell, dialogs });
+  if (enchantmentDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
   const castOptions = await declareCastOptionsStep({ actor, spell, castingClass: prepared.castingClass, targets: castTargets, dialogs });
   if (!castOptions) return { cast: false, cancelled: true, mpSpent: 0 };
   const settlement = sw25ValidateCastCost({
@@ -2976,7 +3047,8 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
     dialogs,
     entityEnv: dialogs?.entityEnv ?? {},
     summonDeclaration,
-    castOptions
+    castOptions,
+    equipmentEnchantment: enchantmentDeclaration.payload
   });
   await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: costBreakdown.total, modality, check: null, targetResults, immediateComponents, costBreakdown, castOptions });
   await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults, castOptions });

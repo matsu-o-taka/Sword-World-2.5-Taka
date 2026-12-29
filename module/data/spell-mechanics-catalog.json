@@ -391,8 +391,12 @@
     "duration"
    ],
    "paramKeys": [
+    "conditionalBonus",
+    "conditionalMagicalWeaponTypes",
     "criticalReduction",
+    "defenseBonus",
     "element",
+    "elementOptions",
     "fixedPhysicalDamageBonus",
     "magicalWeapon",
     "physicalDamageBonus",
@@ -401,7 +405,7 @@
    "ruleRefs": [
     "CR I pp. 134-138"
    ],
-   "spellCount": 16
+   "spellCount": 17
   },
   {
    "id": "M21",

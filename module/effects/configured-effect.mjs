@@ -373,7 +373,7 @@ export function buildSw25ConfiguredEffect(input) {
     return {
       ok: false,
       code: "invalid-equipment-enchantment",
-      error: "equipmentEnchantment, when present, must be a { scope, magicalWeapon, element?, physicalDamageBonus, criticalReduction?, fixedPhysicalDamageBonus? } payload over the supported M20 vocabulary."
+      error: "equipmentEnchantment, when present, must be a supported M20 payload with a scope, boolean magicalWeapon treatment, integer physicalDamageBonus, and optional element, critical/fixed pair, Defense bonus, or monster combatStyleId."
     };
   }
   const rawTemporaryGrants = input.temporaryGrants;

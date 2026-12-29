@@ -79,6 +79,7 @@ globalThis.foundry = {
 
 const repair = await import("../module/effects/effect-repair.mjs");
 const identity = await import("../module/effects/effect-identity.mjs");
+const { normalizeSw25EquipmentEnchantment } = await import("../module/effects/equipment-enchantment-payload.mjs");
 const { SW25_EFFECT_SCHEMA_VERSION, SW25EffectModel } = await import("../module/effects/effect-model.mjs");
 const {
   normalizeSw25FamilyKey,
@@ -1287,6 +1288,25 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
   assert.match(inspection.enchantmentLabel, /Fire/, "the element is exposed");
   assert.match(inspection.enchantmentLabel, /magical weapon treatment/, "the treatment is exposed");
   assert.match(inspection.enchantmentLabel, /\+2/, "the bonus is exposed");
+  const dull = typedEffectStub("sw25Effect", {
+    ...structuredClone(VALID),
+    family: "Dull Weapon",
+    equipmentEnchantment: { scope: "weapon", magicalWeapon: false, physicalDamageBonus: -4 }
+  }, { id: "e-m20-dull", name: "Dull Weapon" });
+  const dullInspection = effectsTab.buildSw25EffectInspection(dull, null);
+  assert.match(dullInspection.enchantmentLabel, /non-magical weapon treatment/);
+  assert.match(dullInspection.enchantmentLabel, /physical damage -4/);
+  const daemon = typedEffectStub("sw25Effect", {
+    ...structuredClone(VALID),
+    family: "Daemon's Arm",
+    equipmentEnchantment: {
+      scope: "weapon", magicalWeapon: true, element: "energy", physicalDamageBonus: 2,
+      defenseBonus: 2, combatStyleId: "head-right"
+    }
+  }, { id: "e-m20-daemon", name: "Daemon's Arm" });
+  const daemonInspection = effectsTab.buildSw25EffectInspection(daemon, null);
+  assert.match(daemonInspection.enchantmentLabel, /Defense \+2/);
+  assert.match(daemonInspection.enchantmentLabel, /head-right/);
   // The critical/fixed pair renders when the payload carries it.
   const sonic = typedEffectStub("sw25Effect", {
     ...structuredClone(VALID),
@@ -1667,6 +1687,41 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
   const invalid = normalizeSw25EffectSystem({ ...base, equipmentEnchantment: { ...equipmentEnchantment, scope: "armour" } });
   assert.ok(invalid.issues.some(issue => issue.code === "equipment-enchantment-invalid"),
     "existing invalid data is reported for review");
+  const dull = { scope: "weapon", magicalWeapon: false, physicalDamageBonus: -4 };
+  assert.deepEqual(normalizeSw25EquipmentEnchantment(dull), dull,
+    "Dull Weapon is a valid negative adjustment without magical treatment");
+  const daemon = {
+    scope: "weapon", magicalWeapon: true, element: "energy", physicalDamageBonus: 2,
+    defenseBonus: 2, combatStyleId: "section-left"
+  };
+  assert.deepEqual(normalizeSw25EquipmentEnchantment(daemon), daemon,
+    "Daemon's Arm preserves its Defense rider and selected section");
+  const sacred = {
+    scope: "weapon", magicalWeapon: false, physicalDamageBonus: 0,
+    conditionalMagicalWeaponTypes: ["barbarous", "undead"],
+    conditionalBonus: { types: ["barbarous", "undead"], accuracy: 1, physicalDamage: 2 }
+  };
+  assert.deepEqual(normalizeSw25EquipmentEnchantment(sacred), sacred,
+    "Sacred Weapon preserves its conditional magic treatment and attack bonuses");
+  const vice = {
+    scope: "weapon", magicalWeapon: true, physicalDamageBonus: 0,
+    conditionalBonus: { types: ["undead", "humanoid"], accuracy: 1, physicalDamage: 2 }
+  };
+  assert.deepEqual(normalizeSw25EquipmentEnchantment(vice), vice,
+    "Vice Weapon preserves unconditional magic treatment and conditional attack bonuses");
+  for (const invalidPayload of [
+    { ...daemon, combatStyleId: "" },
+    { ...daemon, combatStyleId: 7 },
+    { scope: "weapon", magicalWeapon: true, physicalDamageBonus: 2, combatStyleId: "section-left" },
+    { scope: "weapon", magicalWeapon: false, element: "poison", physicalDamageBonus: -4 },
+    { ...sacred, conditionalMagicalWeaponTypes: ["barbarous", ""] },
+    { ...vice, conditionalBonus: { ...vice.conditionalBonus, accuracy: 1.5 } },
+    { ...vice, conditionalBonus: { ...vice.conditionalBonus, types: [] } },
+    { ...vice, conditionalBonus: { ...vice.conditionalBonus, extra: true } }
+  ]) {
+    assert.equal(normalizeSw25EquipmentEnchantment(invalidPayload), undefined,
+      `malformed M20 payload is preserved for review: ${JSON.stringify(invalidPayload)}`);
+  }
 }
 
 // ── Phase 11a Task 12: temporary-grant inspection presentation ──────────────

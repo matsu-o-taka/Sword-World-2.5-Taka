@@ -32,7 +32,11 @@ export function resolveAttackingClass(actor, weapon, requestedClassId = "") {
 
 function enchantmentDamageNote(enchantment) {
   if (!enchantment.sources.length) return "";
-  const details = [enchantment.element, "magical weapon", `${signedValue(enchantment.physicalDamageBonus)} physical damage`];
+  const details = [
+    enchantment.element,
+    ...(enchantment.magicalWeapon ? ["magical weapon"] : []),
+    `${signedValue(enchantment.physicalDamageBonus)} physical damage`
+  ];
   if (enchantment.criticalReduction) details.push(`Critical Threshold −${enchantment.criticalReduction} (minimum 8)`);
   return `<p class="sw25-weapon-enchantment"><strong>${enchantment.sources.map(esc).join(", ")}:</strong> ${details.filter(Boolean).map(esc).join(" · ")}</p>`;
 }
@@ -41,26 +45,45 @@ function enchantedDamageContext(base, enchantment) {
   return enchantment.magicalWeapon ? { ...base, element: enchantment.element, magicalWeapon: true } : base;
 }
 
-export async function rollMonsterWeaponDamage({ actor, style, attackKind }) {
+async function targetActorFromUuid(targetActorUuid) {
+  if (typeof targetActorUuid !== "string" || targetActorUuid.trim() === ""
+    || typeof globalThis.fromUuid !== "function") return null;
+  try {
+    return await globalThis.fromUuid(targetActorUuid.trim()) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function rollMonsterWeaponDamage({ actor, style, attackKind, targetActorUuid = null }) {
   const kind = attackKind === undefined ? await declareSw25EnchantedAttackKind(actor, style.attackKind) : attackKind;
+  const targetActor = await targetActorFromUuid(targetActorUuid);
   const base = incomingDamageContext({ system: style });
-  const enchantment = resolveSw25EquipmentEnchantment({ actor, attackKind: kind, permanentElement: base.element, fixedValue: true });
+  const enchantment = resolveSw25EquipmentEnchantment({
+    actor, attackKind: kind, permanentElement: base.element, fixedValue: true, targetActor,
+    combatStyleId: typeof style.id === "string" && style.id.trim() !== ""
+      ? style.id.trim()
+      : Number.isInteger(style.index) ? `cs-${style.index + 1}` : null
+  });
   const roll = await new Roll(monsterDamageFormula(style.damage)).evaluate();
   const total = roll.total + enchantment.physicalDamageBonus;
   const context = enchantedDamageContext(base, enchantment);
   await roll.toMessage({
     speaker: ChatMessage.getSpeaker({ actor }),
-    flavor: `<div>${esc(actor.name)} — ${esc(style.style || "Attack")} Damage${enchantmentDamageNote(enchantment)}${damageApplicationButton(total, "physical", true, null, null, context)}</div>`
+    flavor: `<div>${esc(actor.name)} — ${esc(style.style || "Attack")} Damage${enchantmentDamageNote(enchantment)}${damageApplicationButton(total, "physical", true, null, targetActorUuid, context)}</div>`
   });
   return total;
 }
 
 export async function rollWeaponDamage({ actor, weapon, attackingClass, combatStyleId = null, targetActorUuid = null, attackKind }) {
   const base = incomingDamageContext(weapon);
+  const targetActor = await targetActorFromUuid(targetActorUuid);
   const kind = attackKind === undefined
     ? await declareSw25EnchantedAttackKind(actor, weapon.system?.attackKind)
     : attackKind;
-  const enchantment = resolveSw25EquipmentEnchantment({ actor, attackKind: kind, permanentElement: base.element });
+  const enchantment = resolveSw25EquipmentEnchantment({
+    actor, attackKind: kind, permanentElement: base.element, targetActor
+  });
   const threshold = Number(weapon.system.critical);
   const criticalThreshold = enchantment.criticalReduction && threshold >= 8 && threshold <= 12
     ? Math.max(8, threshold - enchantment.criticalReduction)

@@ -1326,13 +1326,15 @@ initializeEffectRelay();
   setPlayer();
   const actor = new MockActor("actor-enchantment-relay", "Enchantment Relay Probe");
   actorsCollection.push(actor);
-  const payload = { scope: "weapon", magicalWeapon: true, element: "fire", physicalDamageBonus: 2 };
+  const payload = { scope: "weapon", magicalWeapon: false, physicalDamageBonus: -4 };
   const apply = equipmentEnchantment => requestSw25EffectOperation("apply", {
-    actorUuid: actor.uuid, family: "Fire Weapon", rank: 0, cast: { successValue: 1 }, equipmentEnchantment
+    actorUuid: actor.uuid, family: "Dull Weapon", rank: 0, cast: { successValue: 1 }, equipmentEnchantment
   });
   for (const invalid of [
     { forged: true }, { scope: "armour" }, { element: "any" },
-    { physicalDamageBonus: 1.5 }, { criticalReduction: 1 }, { criticalReduction: -1, fixedPhysicalDamageBonus: 4 }
+    { physicalDamageBonus: 1.5 }, { criticalReduction: 1 }, { criticalReduction: -1, fixedPhysicalDamageBonus: 4 },
+    { element: "poison" }, { defenseBonus: 0 }, { combatStyleId: "section-left" },
+    { defenseBonus: 2, combatStyleId: "" }
   ]) {
     const result = await apply({ ...payload, ...invalid });
     assert.equal(result.code, "invalid-equipment-enchantment", `invalid M20 payload: ${JSON.stringify(invalid)}`);
@@ -1341,6 +1343,27 @@ initializeEffectRelay();
   const result = await apply(payload);
   assert.equal(result.ok, true);
   assert.deepEqual(actor.effects[0].system.equipmentEnchantment, payload);
+  const daemonPayload = {
+    scope: "weapon", magicalWeapon: true, element: "energy", physicalDamageBonus: 2,
+    defenseBonus: 2, combatStyleId: "section-left"
+  };
+  const daemon = await requestSw25EffectOperation("apply", {
+    actorUuid: actor.uuid, family: "Daemon's Arm", rank: 0, cast: { successValue: 1 },
+    equipmentEnchantment: daemonPayload
+  });
+  assert.equal(daemon.ok, true, "the validated Defense rider crosses the same relay");
+  assert.deepEqual(actor.effects.at(-1).system.equipmentEnchantment, daemonPayload);
+  const sacredPayload = {
+    scope: "weapon", magicalWeapon: false, physicalDamageBonus: 0,
+    conditionalMagicalWeaponTypes: ["barbarous", "undead"],
+    conditionalBonus: { types: ["barbarous", "undead"], accuracy: 1, physicalDamage: 2 }
+  };
+  const sacred = await requestSw25EffectOperation("apply", {
+    actorUuid: actor.uuid, family: "†Sacred Weapon", rank: 0, cast: { successValue: 1 },
+    equipmentEnchantment: sacredPayload
+  });
+  assert.equal(sacred.ok, true, "the conditional Sacred Weapon payload crosses the same relay");
+  assert.deepEqual(actor.effects.at(-1).system.equipmentEnchantment, sacredPayload);
   resetWorld();
 }
 

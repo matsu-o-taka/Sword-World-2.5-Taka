@@ -83,4 +83,18 @@ assert.equal(context.effectDisplay.hpMax.changed, false, "no effects -> HP max n
 assert.equal(context.effectDisplay.mpMax.value, 30, "no effects -> effective MP max == base");
 assert.ok(context.effectDisplay.abilityDexterity, "ability displays present");
 
+fakeActor.effects.push({
+  type: "sw25Effect",
+  name: "Daemon's Arm",
+  system: {
+    equipmentEnchantment: {
+      scope: "weapon", magicalWeapon: true, element: "energy",
+      physicalDamageBonus: 2, defenseBonus: 2
+    }
+  }
+});
+const enchantedContext = await sheet.getData({});
+assert.equal(enchantedContext.calculated.equipmentDefenseBonus, 2, "Daemon's Arm Defense rider is included once");
+assert.equal(enchantedContext.calculated.defense, 2, "the displayed character Defense includes the active rider");
+
 console.log("actor-sheet-getdata-smoke.test.mjs: OK (real getData executed; hpMaxBase=22, mpMaxBase=30)");

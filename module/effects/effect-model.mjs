@@ -516,6 +516,9 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
         required: false, nullable: true, blank: false, initial: null
       }),
 
+      // M20 structured attack treatment and Defense rider. The payload is
+      // additive and opaque to the field schema; the shared normalizer in
+      // equipment-enchantment-payload.mjs owns its closed vocabulary.
       equipmentEnchantment: new fields.ObjectField({ required: false, nullable: true, initial: null }),
 
       // ── Blocked perception types (Phase 9, M16 concealment) ──────────────

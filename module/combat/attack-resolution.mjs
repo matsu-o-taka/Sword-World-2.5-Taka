@@ -37,6 +37,7 @@ import { openTargetSelectionDialog } from "../rules/target-selection.mjs";
 import { characterEvasionParts, staticAccuracy } from "./evasion-challenge.mjs";
 import { setSw25ActedThisTurn } from "../effects/trigger-runtime.mjs";
 import { resolveSw25BaseActor, sw25ActorFromToken } from "../rules/actor-identity.mjs";
+import { declareSw25EnchantedAttackKind, resolveSw25EquipmentEnchantment } from "../rules/equipment-enchantments.mjs";
 import { sw25CombatActionBlock } from "../effects/restrictions.mjs";
 import { sw25MaybeOverrideForGM, sw25ReportRestrictionBlock } from "../effects/restriction-notices.mjs";
 
@@ -336,6 +337,17 @@ const breakdownParts = modifiers => modifiers
   .filter(part => part?.enabled !== false)
   .map(part => normalizeModifier(part));
 
+const equipmentAccuracyPart = enchantment => enchantment.accuracyBonus === 0
+  ? []
+  : [{
+      label: "Weapon Enchantments",
+      value: enchantment.accuracyBonus,
+      enabled: true,
+      temporary: false,
+      locked: true,
+      sources: enchantment.accuracySources
+    }];
+
 // ---------------------------------------------------------------------------
 // Character -> monster attack
 // ---------------------------------------------------------------------------
@@ -361,7 +373,7 @@ const breakdownParts = modifiers => modifiers
  *   roll or damage ever ran.
  */
 export async function characterWeaponAttackFlow({
-  actor: rawActor, weapon, attackingClass, accuracyParts, targetMonster: rawTargetMonster,
+  actor: rawActor, weapon, attackingClass, accuracyParts, targetMonster: rawTargetMonster, attackKind: requestedAttackKind,
   resolutionMode, promptModifiers = openRollModifiersDialog
 } = {}) {
   // Sheets opened from unlinked tokens pass synthetic actor views; both the
@@ -409,7 +421,17 @@ export async function characterWeaponAttackFlow({
 
   const defense = targetMonster ? await resolveMonsterDefense(targetMonster, resolutionMode, combatStyleId) : null;
 
-  const seedParts = [...(accuracyParts ?? []).map(part => ({ ...part, enabled: true, temporary: false }))];
+  const knownAttackKind = requestedAttackKind ?? weapon?.system?.attackKind;
+  const enchantmentAttackKind = targetMonster
+    ? await declareSw25EnchantedAttackKind(actor, knownAttackKind)
+    : null;
+  const weaponEnchantment = resolveSw25EquipmentEnchantment({
+    actor, attackKind: enchantmentAttackKind, targetActor: targetMonster
+  });
+  const seedParts = [
+    ...(accuracyParts ?? []).map(part => ({ ...part, enabled: true, temporary: false })),
+    ...equipmentAccuracyPart(weaponEnchantment)
+  ];
 
   const modifiers = await promptModifiers({
     title: `${weapon?.name ?? "Attack"} — Modifiers`,
@@ -523,7 +545,8 @@ const isGunLikeWeapon = weapon => /^(gun|artificer)/i.test(String(weapon?.system
  *   override was confirmed (the service entry travels as `restriction`).
  */
 export async function monsterWeaponAttackFlow({
-  monsterActor: rawMonsterActor, style, targetActor: rawTargetActor, resolutionMode, promptModifiers = openRollModifiersDialog
+  monsterActor: rawMonsterActor, style, targetActor: rawTargetActor, resolutionMode, attackKind: requestedAttackKind,
+  promptModifiers = openRollModifiersDialog
 } = {}) {
   // Same canonicalization as the character flow: an unlinked token's synthetic
   // view never owns ledger/effect reads.
@@ -556,7 +579,21 @@ export async function monsterWeaponAttackFlow({
   // applies to the monster's own attack too; the previous raw
   // sw25EffectModifier sums bypassed it and a prone attacker rolled at full
   // Accuracy (Phase 5 T8, spec §7).
-  const effectParts = effectModifierParts(monsterActor, ["skill.all", "combat.accuracy"]);
+  const knownAttackKind = requestedAttackKind ?? style?.attackKind;
+  const enchantmentAttackKind = await declareSw25EnchantedAttackKind(monsterActor, knownAttackKind);
+  const styleCombatId = typeof style?.id === "string" && style.id.trim() !== ""
+    ? style.id.trim()
+    : Number.isInteger(style?.index) ? `cs-${style.index + 1}` : null;
+  const weaponEnchantment = resolveSw25EquipmentEnchantment({
+    actor: monsterActor,
+    attackKind: enchantmentAttackKind,
+    targetActor,
+    combatStyleId: styleCombatId
+  });
+  const effectParts = [
+    ...effectModifierParts(monsterActor, ["skill.all", "combat.accuracy"]),
+    ...equipmentAccuracyPart(weaponEnchantment)
+  ];
   const effectMod = effectParts.reduce((sum, part) => sum + part.value, 0);
   const attackModifier = attackBase + effectMod;
   let attackNatural = null;

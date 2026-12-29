@@ -174,6 +174,13 @@ export class EffectsApp extends HandlebarsApplicationV2 {
         ...option,
         selected: this._genericState.enchantmentElement === option.id
       })),
+      genericEnchantmentMagicalOptions: [
+        { id: "true", label: "Magical weapon" },
+        { id: "false", label: "Physical weapon only" }
+      ].map(option => ({
+        ...option,
+        selected: String(this._genericState.enchantmentMagicalWeapon) === option.id
+      })),
       temporaryGrantOptions: sw25TemporaryGrantOptions().map(grant => {
         const selected = this._genericState.temporaryGrants?.find(entry => entry.grantId === grant.grantId);
         return {
@@ -319,6 +326,8 @@ export class EffectsApp extends HandlebarsApplicationV2 {
       enchantmentScope: String(data.get("genericEnchantmentScope") ?? ""),
       enchantmentElement: String(data.get("genericEnchantmentElement") ?? ""),
       enchantmentBonus: String(data.get("genericEnchantmentBonus") ?? ""),
+      enchantmentMagicalWeapon: String(data.get("genericEnchantmentMagical") ?? "true"),
+      enchantmentDefenseBonus: String(data.get("genericEnchantmentDefenseBonus") ?? ""),
       enchantmentSpecial: data.get("genericEnchantmentSpecial") !== null,
       enchantmentCritical: String(data.get("genericEnchantmentCritical") ?? ""),
       enchantmentFixed: String(data.get("genericEnchantmentFixed") ?? ""),

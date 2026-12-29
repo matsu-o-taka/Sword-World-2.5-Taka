@@ -952,6 +952,37 @@ console.log("=== Effects configurator: equipment enchantment (M20) ===");
 }
 
 {
+  const dull = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m20-dull",
+    name: "Dull Weapon",
+    enchantmentScope: "weapon",
+    enchantmentMagicalWeapon: false,
+    enchantmentBonus: "-4"
+  });
+  assert.equal(dull.ok, true, JSON.stringify(dull));
+  assert.deepEqual(dull.configured.equipmentEnchantment,
+    { scope: "weapon", magicalWeapon: false, physicalDamageBonus: -4 },
+    "Dull Weapon can be authored without magical treatment or an element");
+
+  const daemon = buildSw25GenericEffectConfiguration({
+    ...SW25_GENERIC_EFFECT_DEFAULTS,
+    id: "m20-daemon",
+    name: "Daemon's Arm",
+    enchantmentScope: "weapon",
+    enchantmentMagicalWeapon: true,
+    enchantmentElement: "energy",
+    enchantmentBonus: "2",
+    enchantmentDefenseBonus: "2"
+  });
+  assert.equal(daemon.ok, true, JSON.stringify(daemon));
+  assert.deepEqual(daemon.configured.equipmentEnchantment, {
+    scope: "weapon", magicalWeapon: true, element: "energy", physicalDamageBonus: 2,
+    defenseBonus: 2
+  }, "Daemon's Arm authoring carries the actor-wide Defense rider without a guessed monster section");
+}
+
+{
   // The gate is off (or absent): pair text left in the hidden inputs never
   // leaks into the payload — the supported base shape simply omits the pair.
   const gatedOff = buildSw25GenericEffectConfiguration({
@@ -1015,11 +1046,15 @@ console.log("  forged scope/element/keys and half-pairs rejected loudly at the d
   assert.match(application, /genericEnchantmentScope/, "the application reads the scope field");
   assert.match(application, /genericEnchantmentElement/, "the application reads the element field");
   assert.match(application, /genericEnchantmentBonus/, "the application reads the bonus field");
+  assert.match(application, /genericEnchantmentMagical/, "the application reads the magical-weapon treatment");
+  assert.match(application, /genericEnchantmentDefenseBonus/, "the application reads the Defense rider");
+  assert.match(template, /genericEnchantmentMagicalOptions/, "the template renders the closed treatment options");
+  assert.match(template, /genericEnchantmentDefenseBonus/, "the template carries the Defense rider");
   assert.match(application, /genericEnchantmentSpecial/, "the application reads the enabling checkbox");
   assert.match(template, /genericEnchantmentSpecial/, "the template carries the enabling checkbox");
   assert.match(application, /genericEnchantmentCritical/, "the application reads the critical field");
   assert.match(application, /genericEnchantmentFixed/, "the application reads the fixed field");
-  console.log("  UI contract: scope/element/bonus/special-gate/critical/fixed fields OK");
+  console.log("  UI contract: scope/element/treatment/physical+Defense/special fields OK");
 }
 
 console.log("effects-configurator: all checks passed");

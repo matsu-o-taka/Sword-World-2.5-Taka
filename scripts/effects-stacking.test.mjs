@@ -686,6 +686,72 @@ const { SW25_EFFECT_SUBTYPE } = effectsTab;
   assert.deepEqual(sameFamily.durations, { initialDuration: 10, remainingDuration: 10 });
   record("enchant: same Family substitutes, duration merged (DEC-20/DEC-18)");
 
+  const sacredPayload = {
+    scope: "weapon", magicalWeapon: false, physicalDamageBonus: 0,
+    conditionalMagicalWeaponTypes: ["barbarous", "undead"],
+    conditionalBonus: { types: ["barbarous", "undead"], accuracy: 1, physicalDamage: 2 }
+  };
+  const vicePayload = {
+    scope: "weapon", magicalWeapon: true, physicalDamageBonus: 0,
+    conditionalBonus: { types: ["undead", "humanoid"], accuracy: 1, physicalDamage: 2 }
+  };
+  const sacredExisting = makeEffect({ family: "†Sacred Weapon", familyPolicy: "weaponEnchant" });
+  sacredExisting.system.equipmentEnchantment = sacredPayload;
+  const viceIncoming = resolveSw25Stacking({
+    actor: new MockActor("sacred-to-vice", "T"),
+    application: applyPayload({
+      family: "‡Vice Weapon", familyPolicy: "weaponEnchant", equipmentEnchantment: vicePayload
+    }),
+    existing: [sacredExisting]
+  });
+  assert.equal(viceIncoming.outcome, "choice-required");
+  assert.equal(viceIncoming.code, "sacred-vice-weapon-exclusive");
+  assert.deepEqual(viceIncoming.replaceIds, [sacredExisting.id]);
+  const viceExisting = makeEffect({ family: "‡Vice Weapon", familyPolicy: "weaponEnchant" });
+  viceExisting.system.equipmentEnchantment = vicePayload;
+  const sacredIncoming = resolveSw25Stacking({
+    actor: new MockActor("vice-to-sacred", "T"),
+    application: applyPayload({
+      family: "†Sacred Weapon", familyPolicy: "weaponEnchant", equipmentEnchantment: sacredPayload
+    }),
+    existing: [viceExisting]
+  });
+  assert.equal(sacredIncoming.outcome, "choice-required");
+  assert.equal(sacredIncoming.code, "sacred-vice-weapon-exclusive");
+  assert.deepEqual(sacredIncoming.replaceIds, [viceExisting.id]);
+  record("enchant: Sacred Weapon and Vice Weapon require target choice in both directions");
+
+  const activeSacred = makeEffect({ family: "†Sacred Weapon", familyPolicy: "weaponEnchant" });
+  activeSacred.system.equipmentEnchantment = sacredPayload;
+  setGm();
+  const acceptSacredToVice = await freshActorWith(activeSacred);
+  const acceptedVice = await applySw25Effect(acceptSacredToVice, applyPayload({
+    family: "‡Vice Weapon", familyPolicy: "weaponEnchant",
+    equipmentEnchantment: vicePayload, acceptReplace: true
+  }));
+  assert.equal(acceptedVice.ok, true, JSON.stringify(acceptedVice));
+  assert.deepEqual(acceptedVice.replacedIds, [activeSacred.id]);
+  assert.equal(acceptSacredToVice.effects.length, 1);
+  assert.equal(acceptSacredToVice.effects[0].system.family, "‡Vice Weapon");
+  assert.deepEqual(acceptSacredToVice.effects[0].system.equipmentEnchantment, vicePayload,
+    "accepting the counterpart replacement persists only the incoming M20 payload");
+
+  const activeVice = makeEffect({ family: "‡Vice Weapon", familyPolicy: "weaponEnchant" });
+  activeVice.system.equipmentEnchantment = vicePayload;
+  const rejectViceToSacred = await freshActorWith(activeVice);
+  const rejectedSacred = await applySw25Effect(rejectViceToSacred, applyPayload({
+    family: "†Sacred Weapon", familyPolicy: "weaponEnchant",
+    equipmentEnchantment: sacredPayload, acceptReplace: false
+  }));
+  assert.equal(rejectedSacred.ok, false);
+  assert.equal(rejectedSacred.code, "replace-discarded");
+  assert.equal(rejectViceToSacred.createCalls.length, 0);
+  assert.equal(rejectViceToSacred.effects.length, 1);
+  assert.equal(rejectViceToSacred.effects[0].system.family, "‡Vice Weapon");
+  assert.deepEqual(rejectViceToSacred.effects[0].system.equipmentEnchantment, vicePayload,
+    "rejecting the counterpart keeps the old payload and creates no new effect");
+  record("enchant: accept replaces only the counterpart; reject leaves the previous payload intact");
+
   const twoNonElemental = resolveSw25Stacking({
     actor: new MockActor("e2", "T"),
     application: applyPayload({ family: "Heavy Edge", familyPolicy: "weaponEnchant" }),
@@ -828,6 +894,29 @@ const { SW25_EFFECT_SUBTYPE } = effectsTab;
   });
   assert.equal(permanentIncoming.outcome, "choice-required");
   record("enchant: permanent incoming vs temporal previous still a choice");
+
+  const dull = { scope: "weapon", magicalWeapon: false, physicalDamageBonus: -4 };
+  const existingDull = {
+    type: "sw25Effect", id: "dull-existing", name: "Dull Weapon",
+    system: { family: "Dull Weapon", familyPolicy: "weaponEnchant", equipmentEnchantment: dull }
+  };
+  const refreshedDull = resolveSw25Stacking({
+    actor: new MockActor("e-dull", "T"),
+    application: applyPayload({ family: "Dull Weapon", familyPolicy: "weaponEnchant", equipmentEnchantment: dull }),
+    existing: [existingDull]
+  });
+  assert.equal(refreshedDull.outcome, "replace", "same-family non-elemental Dull Weapon substitutes");
+  assert.deepEqual(refreshedDull.replaceIds, [existingDull.id]);
+  const dullAndFire = resolveSw25Stacking({
+    actor: new MockActor("e-dull-fire", "T"),
+    application: applyPayload({ family: "Dull Weapon", familyPolicy: "weaponEnchant", equipmentEnchantment: dull }),
+    existing: [makeEffect({
+      family: "Fire Weapon", familyPolicy: "weaponEnchant",
+      equipmentEnchantment: { scope: "weapon", magicalWeapon: true, element: "fire", physicalDamageBonus: 2 }
+    })]
+  });
+  assert.equal(dullAndFire.outcome, "accumulate", "non-elemental Dull Weapon accumulates with an element");
+  record("enchant: Dull Weapon substitutes its own family and accumulates with elemental weapons");
 }
 
 // ── 4. EffectService integration and write integrity ───────────────────────

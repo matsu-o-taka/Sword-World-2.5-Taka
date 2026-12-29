@@ -312,7 +312,88 @@ assert.ok(hitFlavor.includes("sw25-attack-critical"), "Card shows the CRITICAL o
 assert.ok(!hitFlavor.includes("CRITICAL FAILURE"), "An automatic critical is not a critical failure");
 assert.ok(hitFlavor.includes("roll-critical-damage"), "Damage button present on automatic critical");
 assert.ok(hitFlavor.includes("data-class-id"), "Damage button carries the attacking class id");
+game.user.targets = [{ id: "later-selected-token" }];
 assert.ok(hitFlavor.includes('data-target-id="Actor.monster-1"'), "targeted weapon attack keeps its explicit target for damage resolution");
+assert.ok(!hitFlavor.includes('data-target-id="Actor.later-selected"'),
+  "later target-selection changes cannot retarget the original attack's Roll Damage button");
+
+console.log("=== M20 conditional Accuracy: character melee and ranged attacks ===");
+const sacredWeaponEffect = {
+  type: "sw25Effect",
+  name: "†Sacred Weapon",
+  system: { equipmentEnchantment: {
+    scope: "weapon", magicalWeapon: false, physicalDamageBonus: 0,
+    conditionalMagicalWeaponTypes: ["barbarous", "undead"],
+    conditionalBonus: { types: ["barbarous", "undead"], accuracy: 1, physicalDamage: 2 }
+  } }
+};
+const enchantedCharacter = characterActor();
+enchantedCharacter.effects = [sacredWeaponEffect];
+const typedDefense = monsterActor(
+  [{ style: "Claw", accuracy: "12 (19)", evasion: "15 (22)", isMainSection: true }],
+  { activeCombatRolls: false, monsterType: "Barbarous" }
+);
+const accuracyDialogCalls = [];
+queueRolls([[4, 4]]);
+await characterWeaponAttackFlow({
+  actor: enchantedCharacter,
+  weapon: { ...weaponItem, system: { ...weaponItem.system, attackKind: "melee" } },
+  attackingClass: classItem("cls-atk", "Fighter", 5),
+  accuracyParts: [],
+  targetMonster: typedDefense,
+  promptModifiers: config => { accuracyDialogCalls.push(config); return config.parts; }
+});
+assert.equal(accuracyDialogCalls.at(-1).parts.filter(part => part.value === 1).length, 1,
+  "Sacred Weapon contributes exactly +1 Accuracy against a matching Barbarous target");
+assert.ok(accuracyDialogCalls.at(-1).parts.find(part => part.value === 1).sources?.some(source => source.name.includes("Sacred Weapon")),
+  "the conditional Accuracy part is attributed to its effect");
+typedDefense.system.monsterType = "Construct";
+queueRolls([[4, 4]]);
+await characterWeaponAttackFlow({
+  actor: enchantedCharacter,
+  weapon: { ...weaponItem, system: { ...weaponItem.system, attackKind: "ranged" } },
+  attackingClass: classItem("cls-atk", "Fighter", 5),
+  accuracyParts: [],
+  targetMonster: typedDefense,
+  promptModifiers: config => { accuracyDialogCalls.push(config); return config.parts; }
+});
+assert.equal(accuracyDialogCalls.at(-1).parts.some(part => part.sources?.some(source => source.name.includes("Sacred Weapon"))), false,
+  "a ranged attack against a nonmatching type gets no conditional Accuracy");
+typedDefense.system.monsterType = "Humanoid";
+enchantedCharacter.effects = [{
+  ...sacredWeaponEffect,
+  name: "‡Vice Weapon",
+  system: { equipmentEnchantment: {
+    scope: "weapon", magicalWeapon: true, physicalDamageBonus: 0,
+    conditionalBonus: { types: ["undead", "humanoid"], accuracy: 1, physicalDamage: 2 }
+  } }
+}];
+queueRolls([[4, 4]]);
+await characterWeaponAttackFlow({
+  actor: enchantedCharacter,
+  weapon: { ...weaponItem, system: { ...weaponItem.system, attackKind: "ranged" } },
+  attackingClass: classItem("cls-atk", "Fighter", 5),
+  accuracyParts: [],
+  targetMonster: typedDefense,
+  promptModifiers: config => { accuracyDialogCalls.push(config); return config.parts; }
+});
+assert.equal(accuracyDialogCalls.at(-1).parts.filter(part => part.value === 1).length, 1,
+  "Vice Weapon contributes exactly +1 Accuracy to ranged attacks against Humanoids");
+const targetlessEnchantedCharacter = characterActor();
+targetlessEnchantedCharacter.effects = [sacredWeaponEffect];
+queueRolls([[4, 4]]);
+await characterWeaponAttackFlow({
+  actor: targetlessEnchantedCharacter,
+  weapon: { ...weaponItem, system: { ...weaponItem.system, attackKind: "melee" } },
+  attackingClass: classItem("cls-atk", "Fighter", 5),
+  accuracyParts: [],
+  targetMonster: null,
+  promptModifiers: config => { accuracyDialogCalls.push(config); return config.parts; }
+});
+assert.equal(accuracyDialogCalls.at(-1).parts.some(part => part.sources?.some(source => source.name.includes("Sacred Weapon"))), false,
+  "an attack without a known target receives no conditional Accuracy");
+assert.ok(chatFlavors.at(-1).flavor.includes('data-target-id=""'),
+  "the targetless attack retains the manual Roll Damage button");
 
 console.log("=== Automatic critical beats Evasion regardless of totals ===");
 // Natural 12 with NO modifiers: total 12 does not exceed Evasion 22, but the
@@ -470,6 +551,65 @@ assert.equal(monsterFlow.attackTotal, 19, "Fixed accuracy = parenthesized value 
 const monsterCard = chatCreations[chatCreations.length - 1];
 assert.ok(monsterCard.content.includes("fixed"), "Card notes the fixed origin");
 assert.ok(monsterCard.content.includes("HIT"));
+
+console.log("=== M20 conditional Accuracy: monster active and fixed attacks ===");
+const viceWeaponPayload = {
+  scope: "weapon", magicalWeapon: true, physicalDamageBonus: 0,
+  conditionalBonus: { types: ["undead", "humanoid"], accuracy: 1, physicalDamage: 2 }
+};
+const viceMonster = monsterActor([{
+  ...attackStyle, attackKind: "melee"
+}], { activeCombatRolls: false });
+viceMonster.effects = [{
+  type: "sw25Effect", name: "‡Vice Weapon", system: { equipmentEnchantment: viceWeaponPayload }
+}];
+defsCharacter.system.monsterType = "Humanoid";
+queueRolls([[4, 4]]);
+const fixedEnchantedMonster = await monsterWeaponAttackFlow({
+  monsterActor: viceMonster,
+  style: { ...attackStyle, attackKind: "melee" },
+  targetActor: defsCharacter,
+  promptModifiers: monsterDialog
+});
+assert.equal(fixedEnchantedMonster.attackTotal, 20,
+  "conditional Accuracy +1 is folded into passive/fixed monster Accuracy exactly once");
+assert.match(chatCreations.at(-1).content, /Vice Weapon/,
+  "fixed monster attack card attributes the conditional Accuracy rider");
+
+const activeEnchantedMonster = monsterActor([{
+  ...attackStyle, attackKind: "ranged"
+}], { activeCombatRolls: true });
+activeEnchantedMonster.effects = [{
+  type: "sw25Effect", name: "‡Vice Weapon", system: { equipmentEnchantment: viceWeaponPayload }
+}];
+defsCharacter.system.monsterType = "Undead";
+queueRolls([[4, 5]], [[4, 4]]);
+const activeEnchantedFlow = await monsterWeaponAttackFlow({
+  monsterActor: activeEnchantedMonster,
+  style: { ...attackStyle, attackKind: "ranged" },
+  targetActor: defsCharacter,
+  promptModifiers: monsterDialog
+});
+assert.equal(activeEnchantedFlow.attackTotal, 22,
+  "conditional Accuracy +1 applies once to active ranged monster Accuracy");
+
+defsCharacter.system.monsterType = "";
+queueRolls([[4, 4]]);
+const unknownTypeMonster = await monsterWeaponAttackFlow({
+  monsterActor: viceMonster,
+  style: { ...attackStyle, attackKind: "melee" },
+  targetActor: defsCharacter,
+  promptModifiers: monsterDialog
+});
+assert.equal(unknownTypeMonster.attackTotal, 19, "blank target type receives no conditional monster Accuracy");
+queueRolls([[4, 4]]);
+const unknownKindMonster = await monsterWeaponAttackFlow({
+  monsterActor: viceMonster,
+  style: { ...attackStyle, attackKind: null },
+  targetActor: defsCharacter,
+  promptModifiers: monsterDialog
+});
+assert.equal(unknownKindMonster.attackTotal, 19, "unknown monster attack kind receives no conditional Accuracy");
 
 console.log("=== Monster attack: active resolution ===");
 const activeMonster = monsterActor([attackStyle], { activeCombatRolls: true });
