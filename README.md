@@ -4,7 +4,7 @@
 
 This fork adds Sword World 2.5 rules, character-sheet improvements, combat tools and quality-of-life features to Foundry VTT.
 
-![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.30.0%2B-blue)
+![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.31.0%2B-blue)
 
 ## Features
 
@@ -35,6 +35,14 @@ https://raw.githubusercontent.com/matsu-o-taka/Sword-World-2.5-Taka/main/system.
 The system requires Foundry VTT v14 or newer.
 
 ## Recent releases
+
+### v0.31.0 - Weapon enchantments
+
+- Added weapon enchantments as persistent system effects: Enchant Weapon, Fire Weapon, Icicle Weapon, Heat Weapon (melee only) and Sonic Weapon.
+- Enchanted weapon attacks remain physical damage while carrying their element and magical-weapon treatment through damage cards and damage application.
+- Sonic Weapon lowers the Power Table critical threshold by 1 (minimum 8) and adds a fixed physical bonus for fixed-value attacks.
+- Added a stacking-choice prompt when incompatible enchantments target the same character, with validation, repair and GM relay support.
+- Added equipment-enchantment authoring to the Generic Effect creator and read-only enchantment details to the effect inspector.
 
 ### v0.30.0 - Spell costs, temporary grants and action reminders
 
