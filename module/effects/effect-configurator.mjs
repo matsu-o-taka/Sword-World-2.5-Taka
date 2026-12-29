@@ -70,6 +70,8 @@ export const SW25_GENERIC_EFFECT_DEFAULTS = Object.freeze({
   enchantmentScope: "",
   enchantmentElement: "",
   enchantmentBonus: "",
+  enchantmentMagicalWeapon: true,
+  enchantmentDefenseBonus: "",
   enchantmentSpecial: false,
   enchantmentCritical: "",
   enchantmentFixed: ""
@@ -320,10 +322,12 @@ function genericEquipmentEnchantmentInput(values) {
   const scope = typeof values.enchantmentScope === "string" ? values.enchantmentScope.trim() : values.enchantmentScope;
   const element = typeof values.enchantmentElement === "string" ? values.enchantmentElement.trim() : values.enchantmentElement;
   const bonusText = typeof values.enchantmentBonus === "string" ? values.enchantmentBonus.trim() : values.enchantmentBonus;
+  const defenseText = typeof values.enchantmentDefenseBonus === "string" ? values.enchantmentDefenseBonus.trim() : values.enchantmentDefenseBonus;
   const criticalText = typeof values.enchantmentCritical === "string" ? values.enchantmentCritical.trim() : values.enchantmentCritical;
   const fixedText = typeof values.enchantmentFixed === "string" ? values.enchantmentFixed.trim() : values.enchantmentFixed;
   const blank = value => value === undefined || value === null || value === "";
-  if (blank(scope) && blank(element) && blank(bonusText) && blank(criticalText) && blank(fixedText)) {
+  if (blank(scope) && blank(element) && blank(bonusText) && blank(defenseText)
+    && blank(criticalText) && blank(fixedText)) {
     return undefined;
   }
   // Only strict (signed) integer text converts to a number; everything else
@@ -334,11 +338,20 @@ function genericEquipmentEnchantmentInput(values) {
   // never leaks into the stored payload.
   const specialEnabled = values.enchantmentSpecial === true || values.enchantmentSpecial === "on";
   const specialDamage = specialEnabled && (!blank(criticalText) || !blank(fixedText));
+  const rawMagicalWeapon = values.enchantmentMagicalWeapon;
+  const magicalWeapon = rawMagicalWeapon === undefined || rawMagicalWeapon === null || rawMagicalWeapon === ""
+    ? true
+    : rawMagicalWeapon === true || rawMagicalWeapon === "true" || rawMagicalWeapon === "magical"
+      ? true
+      : rawMagicalWeapon === false || rawMagicalWeapon === "false" || rawMagicalWeapon === "nonmagical"
+        ? false
+        : rawMagicalWeapon;
   return {
     scope: blank(scope) ? undefined : scope,
-    magicalWeapon: true,
+    magicalWeapon,
     ...(blank(element) ? {} : { element }),
     physicalDamageBonus: blank(bonusText) ? undefined : integerOrRaw(bonusText),
+    ...(blank(defenseText) ? {} : { defenseBonus: integerOrRaw(defenseText) }),
     ...(specialDamage ? {
       criticalReduction: blank(criticalText) ? undefined : integerOrRaw(criticalText),
       fixedPhysicalDamageBonus: blank(fixedText) ? undefined : integerOrRaw(fixedText)

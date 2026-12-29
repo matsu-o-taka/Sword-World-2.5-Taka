@@ -9,6 +9,7 @@ import { resolveSw25BaseActor, sw25ActorFromToken } from "../rules/actor-identit
 import { sw25CreatureTypeMatches, sw25SpellDamageTypeBonus } from "../rules/spell-riders.mjs";
 import { characterResourceValue, updateCharacterResourceValue } from "../rules/resources.mjs";
 import { sw25EffectiveResourceMaximum } from "../effects/effective-values.mjs";
+import { sw25EquipmentDefenseBonus } from "../rules/equipment-enchantments.mjs";
 
 const SOCKET = "system.sw25-taka";
 
@@ -81,9 +82,10 @@ export function damageApplicationButton(total, damageType = "physical", includeH
 function defenseFor(actor, damageType) {
   if (actor.type === "character") {
     const key = damageType === "magical" ? "magicalDefence" : "defence";
-    return actor.items
+    const base = actor.items
       .filter(item => item.type === "armour" && item.system.equipped)
       .reduce((sum, item) => sum + Number(item.system[key] ?? 0), 0);
+    return base + (damageType === "magical" ? 0 : sw25EquipmentDefenseBonus(actor));
   }
   if (damageType === "magical") return 0;
   if (actor.type !== "monster") return 0;
@@ -99,6 +101,10 @@ export function numericCombatValue(value) {
 
 function monsterSectionLabel(style, index = 0) {
   return style?.sectionLabel || style?.style || `Section ${index + 1}`;
+}
+
+function monsterCombatStyleId(style, index) {
+  return typeof style?.id === "string" && style.id.trim() !== "" ? style.id.trim() : `cs-${index + 1}`;
 }
 
 export async function applyDamage({ actor: rawActor, total, damageType, factor = 1, combatStyleId = null, element = null, sourceUuid = null, sourceUrl = null, typeBonus = null, fromTrigger = false, magicalWeapon = false }) {
@@ -145,11 +151,14 @@ export async function applyDamage({ actor: rawActor, total, damageType, factor =
   if (actor.type === "monster") {
     const styles = Array.isArray(actor.system.combatStyles) ? actor.system.combatStyles : [];
     if (combatStyleId) {
-      monsterStyle = styles.find(s => s.id === combatStyleId);
+      monsterStyle = styles.find((style, index) => monsterCombatStyleId(style, index) === combatStyleId);
       if (!monsterStyle) throw new Error(`${actor.name} has no combat-style row with id "${combatStyleId}"; damage was not applied.`);
     } else {
       monsterStyle = styles[0];
     }
+    const resolvedStyleId = monsterStyle
+      ? monsterCombatStyleId(monsterStyle, styles.indexOf(monsterStyle))
+      : combatStyleId;
     if (!monsterStyle) throw new Error(`${actor.name} has no combat-statistics row to receive damage.`);
     const sectionLabel = monsterSectionLabel(monsterStyle);
     currentMonsterHP = numericCombatValue(monsterStyle.hp?.value);
@@ -158,10 +167,10 @@ export async function applyDamage({ actor: rawActor, total, damageType, factor =
     }
     if (damageType !== "magical") {
       const sourceDefense = numericCombatValue(monsterStyle.defense);
-      defense = sourceDefense;
-      if (defense === null) {
+      if (sourceDefense === null) {
         throw new Error(`${actor.name} — ${sectionLabel} has non-numeric Defense "${monsterStyle.defense ?? ""}"; damage was not applied.`);
       }
+      defense = sourceDefense + (damageType === "magical" ? 0 : sw25EquipmentDefenseBonus(actor, resolvedStyleId));
     } else {
       defense = 0;
     }
@@ -249,7 +258,9 @@ export async function applyDamage({ actor: rawActor, total, damageType, factor =
   let next;
   if (actor.type === "monster") {
     const styles = foundry.utils.deepClone(Array.isArray(actor.system.combatStyles) ? actor.system.combatStyles : []);
-    const styleIndex = styles.findIndex(s => s.id === (combatStyleId || styles[0]?.id));
+    const styleIndex = combatStyleId
+      ? styles.findIndex((style, index) => monsterCombatStyleId(style, index) === combatStyleId)
+      : (styles.length ? 0 : -1);
     if (styleIndex === -1) throw new Error(`${actor.name} has no combat-statistics row to receive damage.`);
     // Section HP may go below 0 (Core Rulebook I p. 386/387: a section is
     // destroyed at 0 or fewer HP); the value is preserved without a lower

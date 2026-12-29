@@ -34,6 +34,7 @@ const chatCreations = [];
 const rollMessages = [];
 const dialogV2Calls = [];
 const dialogV2Answers = [];
+const dialogV2DeclarationAnswers = [];
 const socketEmissions = [];
 const registeredHooks = new Map();
 
@@ -168,6 +169,23 @@ globalThis.foundry = {
       DialogV2: class MockDialogV2 {
         static async wait(config) {
           dialogV2Calls.push(config);
+          if (config.window?.title?.includes("Declare enchantment")) {
+            const answer = dialogV2DeclarationAnswers.shift() ?? {};
+            const form = {
+              elements: {
+                element: { value: answer.element ?? "" },
+                combatStyleId: { value: answer.combatStyleId ?? "" }
+              }
+            };
+            const buttonConfig = config.buttons.find(button => button.action === "declare");
+            const button = {
+              form: null,
+              closest: selector => selector === "dialog"
+                ? { querySelector: query => query === "form" ? form : null }
+                : null
+            };
+            return buttonConfig.callback(null, button);
+          }
           if (dialogV2Answers.length) return dialogV2Answers.shift();
           return "passive";
         }
@@ -416,6 +434,14 @@ const assertSingleSv = (card, value) => {
 // Monster defense is configuration-driven and has no dialog override.
 const dialogs = {
   askOptional: async (_target, _spell) => dialogs.optionalAnswer ?? false,
+  declareEquipmentEnchantment: async ({ elementOptions, sections }) => {
+    dialogs.equipmentChoiceCalls = (dialogs.equipmentChoiceCalls ?? 0) + 1;
+    if (dialogs.equipmentChoiceAnswer === null) return null;
+    return {
+      ...(elementOptions ? { element: dialogs.equipmentChoiceAnswer ?? elementOptions[0] } : {}),
+      ...(sections?.length > 1 ? { combatStyleId: dialogs.equipmentChoiceAnswer ?? sections[0].id } : {})
+    };
+  },
   // Dispel Magic declares its target effect BEFORE the roll (T6.1). The
   // default test declaration picks the first eligible candidate; scenarios
   // that need another choice override it.
@@ -426,6 +452,8 @@ const dialogs = {
 };
 function resetDialogs() {
   dialogs.optionalAnswer = null;
+  dialogs.equipmentChoiceAnswer = undefined;
+  dialogs.equipmentChoiceCalls = 0;
 }
 
 // ── Module imports (after the environment mock) ────────────────────────────
@@ -698,6 +726,31 @@ record("casting class resolved from the spell assignment");
   assert.equal(target.effects.length, 1, "the same-family recast substitutes instead of stacking");
   assert.notEqual(target.effects[0].id, original);
   assert.equal(target.effects[0].system.remainingDuration, freshDuration, "the recast restores the printed duration");
+  const sacredWeapon = SPELL("m20-sacred", "†Sacred Weapon", {
+    mpCost: 2, target: "character", resistance: "optional", duration: "3 minutes (18 rounds)"
+  });
+  const sacredTarget = monsterOf("m20-sacred-target", "Sacred Target", "2 (9)");
+  gameTargets = [{ actor: sacredTarget }];
+  dialogs.optionalAnswer = false;
+  rollQueue = [[4, 4]];
+  assert.equal((await castSpellAsMajor({ actor: caster, spell: sacredWeapon, dialogs })).cast, true);
+  assert.deepEqual(sacredTarget.effects[0]?.system.equipmentEnchantment, {
+    scope: "weapon", magicalWeapon: false, physicalDamageBonus: 0,
+    conditionalMagicalWeaponTypes: ["barbarous", "undead"],
+    conditionalBonus: { types: ["barbarous", "undead"], accuracy: 1, physicalDamage: 2 }
+  }, "Sacred Weapon stores its reviewed conditional payload unchanged");
+  const viceWeapon = SPELL("m20-vice", "‡Vice Weapon", {
+    mpCost: 2, target: "character", resistance: "optional", duration: "3 minutes (18 rounds)"
+  });
+  const viceTarget = monsterOf("m20-vice-target", "Vice Target", "2 (9)");
+  gameTargets = [{ actor: viceTarget }];
+  dialogs.optionalAnswer = false;
+  rollQueue = [[4, 4]];
+  assert.equal((await castSpellAsMajor({ actor: caster, spell: viceWeapon, dialogs })).cast, true);
+  assert.deepEqual(viceTarget.effects[0]?.system.equipmentEnchantment, {
+    scope: "weapon", magicalWeapon: true, physicalDamageBonus: 0,
+    conditionalBonus: { types: ["undead", "humanoid"], accuracy: 1, physicalDamage: 2 }
+  }, "Vice Weapon stores unconditional magical treatment and its separate conditional rider");
   const refusing = monsterOf("m20-refuser", "Refusing Target", "2 (9)");
   dialogs.optionalAnswer = true;
   gameTargets = [{ actor: refusing }];
@@ -712,6 +765,71 @@ record("casting class resolved from the spell assignment");
   assert.equal(targetless.mpSpent, 4);
   assert.match(lastCastCard(), /Fire Weapon/);
   assert.equal(target.effects.length, 1, "a targetless cast creates no effect");
+  const effectWeapon = SPELL("m20-effect", "Effect Weapon", {
+    mpCost: 2, target: "caster", resistance: "cant", duration: "18 rounds"
+  });
+  caster.system.mp.value = 20;
+  dialogs.equipmentChoiceAnswer = "lightning";
+  rollQueue = [[4, 4]];
+  await castSpellAsMajor({ actor: caster, spell: effectWeapon, dialogs });
+  assert.deepEqual(caster.effects.find(effect => effect.system.family === "Effect Weapon")?.system.equipmentEnchantment,
+    { scope: "weapon", magicalWeapon: true, physicalDamageBonus: 1, element: "lightning" },
+    "Effect Weapon persists exactly the one selected element");
+  caster.effects = caster.effects.filter(effect => effect.system.family !== "Effect Weapon");
+  const mpBeforeCanceledChoice = caster.system.mp.value;
+  dialogs.equipmentChoiceAnswer = null;
+  rollQueue = [];
+  const canceledElement = await castSpellAsMajor({ actor: caster, spell: effectWeapon, dialogs });
+  assert.equal(canceledElement.cast, false);
+  assert.equal(canceledElement.cancelled, true);
+  assert.equal(caster.system.mp.value, mpBeforeCanceledChoice, "canceling the mandatory element choice costs no MP");
+  assert.equal(rollQueue.length, 0, "canceling the choice performs no check");
+  dialogs.equipmentChoiceAnswer = "plasma";
+  const mpBeforeInvalidChoice = caster.system.mp.value;
+  const invalidElement = await castSpellAsMajor({ actor: caster, spell: effectWeapon, dialogs });
+  assert.equal(invalidElement.cast, false, "an element outside the binding's closed set is rejected");
+  assert.equal(invalidElement.cancelled, true);
+  assert.equal(caster.system.mp.value, mpBeforeInvalidChoice, "an invalid element cannot spend MP");
+
+  caster.system.combatStyles = [
+    { id: "section-left", section: "Left Head", style: "Bite" },
+    { id: "section-right", section: "Right Head", style: "Bite" }
+  ];
+  caster.system.mp.value = 20;
+  const daemonArm = SPELL("m20-daemon", "Daemon's Arm", {
+    mpCost: 4, target: "caster", resistance: "optional", duration: "18 rounds"
+  });
+  dialogs.equipmentChoiceAnswer = null;
+  const daemonMpBefore = caster.system.mp.value;
+  const daemonCardsBefore = cardCount();
+  const canceledDaemon = await castSpellAsMajor({ actor: caster, spell: daemonArm, dialogs });
+  assert.equal(canceledDaemon.cast, false);
+  assert.equal(canceledDaemon.cancelled, true, `${JSON.stringify(canceledDaemon)} warnings=${JSON.stringify(uiMessages.slice(-3))}`);
+  assert.equal(caster.system.mp.value, daemonMpBefore, "canceling section declaration costs no MP");
+  assert.equal(cardCount(), daemonCardsBefore, "canceling section declaration posts no cast card");
+  dialogs.equipmentChoiceAnswer = "section-left";
+  rollQueue = [[4, 4]];
+  await castSpellAsMajor({ actor: caster, spell: daemonArm, dialogs });
+  assert.deepEqual(caster.effects.find(effect => effect.system.family === "Daemon's Arm")?.system.equipmentEnchantment, {
+    scope: "weapon", magicalWeapon: true, element: "energy", physicalDamageBonus: 2,
+    defenseBonus: 2, combatStyleId: "section-left"
+  }, "Daemon's Arm persists the chosen section identity");
+  dialogs.equipmentChoiceAnswer = "section-right";
+  rollQueue = [[4, 4]];
+  await castSpellAsMajor({ actor: caster, spell: daemonArm, dialogs });
+  assert.equal(caster.effects.find(effect => effect.system.family === "Daemon's Arm")?.system.equipmentEnchantment.combatStyleId, "section-right",
+    "Daemon's Arm recast carries the new selected section");
+  caster.effects = caster.effects.filter(effect => effect.system.family !== "Daemon's Arm");
+  caster.system.combatStyles = [{ id: "single-section", section: "Body", style: "Bite" }];
+  const daemonChoiceCallsBeforeSingle = dialogs.equipmentChoiceCalls;
+  rollQueue = [[4, 4]];
+  await castSpellAsMajor({ actor: caster, spell: daemonArm, dialogs });
+  const singleSectionPayload = caster.effects.find(effect => effect.system.family === "Daemon's Arm")?.system.equipmentEnchantment;
+  assert.equal(singleSectionPayload?.combatStyleId, undefined, "a single-section caster needs no arbitrary section ID");
+  assert.equal(dialogs.equipmentChoiceCalls, daemonChoiceCallsBeforeSingle, "a single section does not open a section chooser");
+  caster.effects = caster.effects.filter(effect => effect.system.family !== "Daemon's Arm");
+  dialogs.equipmentChoiceAnswer = undefined;
+  delete caster.system.combatStyles;
   const heatWeapon = SPELL("m20-heat", "Heat Weapon", {
     mpCost: 1, target: "caster", resistance: "cant", duration: "18 rounds"
   });
@@ -729,7 +847,25 @@ record("casting class resolved from the spell assignment");
 }
 
 assert.equal(sw25SpellEquipmentEnchantment("Magic Bolt"), null, "unrelated spells carry no enchantment payload");
-assert.equal(sw25SpellEquipmentEnchantment("Effect Weapon"), null, "an unreviewed M20 binding never activates");
+assert.deepEqual(sw25SpellEquipmentEnchantment("Effect Weapon"),
+  { scope: "weapon", magicalWeapon: true, physicalDamageBonus: 1 }, "Effect Weapon exposes its reviewed base payload");
+
+{
+  const originalMp = caster.system.mp.value;
+  caster.system.mp.value = 20;
+  const defaultDialogSpell = SPELL("m20-default-dialog", "Effect Weapon", {
+    mpCost: 2, target: "caster", resistance: "cant", duration: "18 rounds"
+  });
+  dialogV2DeclarationAnswers.push({ element: "lightning" });
+  rollQueue = [[4, 4]];
+  const result = await castSpellAsMajor({ actor: caster, spell: defaultDialogSpell });
+  assert.equal(result.cast, true);
+  assert.equal(caster.effects.find(effect => effect.system.family === "Effect Weapon")
+    ?.system.equipmentEnchantment.element, "lightning",
+  "the default DialogV2 callback reads its choice form and persists the selected element");
+  caster.effects = caster.effects.filter(effect => effect.system.family !== "Effect Weapon");
+  caster.system.mp.value = originalMp;
+}
 
 // ── 2. Natural double 1: automatic failure, MP spent, nothing else ─────────
 

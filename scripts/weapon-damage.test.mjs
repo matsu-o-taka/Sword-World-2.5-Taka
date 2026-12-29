@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { abilityBonus, isGunWeapon, isWarriorClass, weaponDamageParts } from "../module/rules/weapon-damage.mjs";
+import * as equipmentEnchantments from "../module/rules/equipment-enchantments.mjs";
 import { rollWeaponDamage } from "../module/rules/weapon-roll.mjs";
 
 const classItem = (name, classType, level = 1) => ({ type: "class", name, system: { classType, level } });
@@ -58,15 +59,98 @@ assert.equal(
     async toMessage(message) { messages.push(message.flavor); }
   };
   const actor = { system: actorSystem, effects: [] };
+  const targetsByUuid = new Map();
+  globalThis.fromUuid = async uuid => targetsByUuid.get(uuid) ?? null;
+  globalThis.game = { user: { targets: [] } };
   const weapon = { ...sword, type: "weapon", system: { ...sword.system, critical: 8, powerTable: { "7": 5, "8": 6 } } };
   const cast = (family, scope, element, physicalDamageBonus, extra = {}) => ({
     type: "sw25Effect", name: family,
-    system: { equipmentEnchantment: { scope, magicalWeapon: true, element, physicalDamageBonus, ...extra } }
+    system: { equipmentEnchantment: { scope, magicalWeapon: true, ...(element ? { element } : {}), physicalDamageBonus, ...extra } }
   });
-  const roll = async (attackKind = "melee", item = weapon, dice = [7]) => {
+  {
+    actor.effects = [cast("†Sacred Weapon", "weapon", null, 0, {
+      magicalWeapon: false,
+      conditionalMagicalWeaponTypes: ["barbarous", "undead"],
+      conditionalBonus: { types: ["barbarous", "undead"], accuracy: 1, physicalDamage: 2 }
+    })];
+    for (const attackKind of ["melee", "ranged"]) {
+      const matched = equipmentEnchantments.resolveSw25EquipmentEnchantment({
+        actor, attackKind, targetActor: { system: { monsterType: "Barbarous" } }
+      });
+      assert.deepEqual(
+        { magicalWeapon: matched.magicalWeapon, accuracyBonus: matched.accuracyBonus, physicalDamageBonus: matched.physicalDamageBonus },
+        { magicalWeapon: true, accuracyBonus: 1, physicalDamageBonus: 2 },
+        `Sacred Weapon applies all riders to a matching ${attackKind} target`
+      );
+      const unrelated = equipmentEnchantments.resolveSw25EquipmentEnchantment({
+        actor, attackKind, targetActor: { system: { monsterType: "Construct" } }
+      });
+      assert.deepEqual(
+        { magicalWeapon: unrelated.magicalWeapon, accuracyBonus: unrelated.accuracyBonus, physicalDamageBonus: unrelated.physicalDamageBonus },
+        { magicalWeapon: false, accuracyBonus: 0, physicalDamageBonus: 0 },
+        `Sacred Weapon does not apply its riders to a nonmatching ${attackKind} target`
+      );
+    }
+    const unknownTarget = equipmentEnchantments.resolveSw25EquipmentEnchantment({
+      actor, attackKind: "melee", targetActor: { system: { monsterType: "" } }
+    });
+    assert.equal(unknownTarget.accuracyBonus, 0, "blank target type receives no conditional Accuracy");
+    const unsupported = equipmentEnchantments.resolveSw25EquipmentEnchantment({
+      actor, attackKind: null, targetActor: { system: { monsterType: "Undead" } }
+    });
+    assert.equal(unsupported.accuracyBonus, 0, "unknown attack kind receives no conditional Accuracy");
+
+    actor.effects = [cast("‡Vice Weapon", "weapon", null, 0, {
+      conditionalBonus: { types: ["undead", "humanoid"], accuracy: 1, physicalDamage: 2 }
+    })];
+    const noTarget = equipmentEnchantments.resolveSw25EquipmentEnchantment({ actor, attackKind: "melee" });
+    assert.deepEqual(
+      { magicalWeapon: noTarget.magicalWeapon, accuracyBonus: noTarget.accuracyBonus, physicalDamageBonus: noTarget.physicalDamageBonus },
+      { magicalWeapon: true, accuracyBonus: 0, physicalDamageBonus: 0 },
+      "Vice Weapon keeps unconditional magical treatment without a target but has no conditional bonuses"
+    );
+    const undead = equipmentEnchantments.resolveSw25EquipmentEnchantment({
+      actor, attackKind: "ranged", targetActor: { system: { monsterType: "Undead" } }
+    });
+    assert.deepEqual(
+      { magicalWeapon: undead.magicalWeapon, accuracyBonus: undead.accuracyBonus, physicalDamageBonus: undead.physicalDamageBonus },
+      { magicalWeapon: true, accuracyBonus: 1, physicalDamageBonus: 2 },
+      "Vice Weapon applies its conditional bonuses to a matching ranged target"
+    );
+  }
+  const roll = async (attackKind = "melee", item = weapon, dice = [7], targetActorUuid = null) => {
     rolls = [...dice];
-    return rollWeaponDamage({ actor, weapon: item, attackingClass: classItem("Fighter", "Warrior", 2), attackKind });
+    return rollWeaponDamage({
+      actor, weapon: item, attackingClass: classItem("Fighter", "Warrior", 2), attackKind, targetActorUuid
+    });
   };
+  const originalTarget = { uuid: "Actor.original-target", system: { monsterType: "Undead" } };
+  const laterSelectedTarget = { uuid: "Actor.later-selected", system: { monsterType: "Construct" } };
+  targetsByUuid.set(originalTarget.uuid, originalTarget);
+  actor.effects = [cast("†Sacred Weapon", "weapon", null, 0, {
+    magicalWeapon: false,
+    conditionalMagicalWeaponTypes: ["barbarous", "undead"],
+    conditionalBonus: { types: ["barbarous", "undead"], accuracy: 1, physicalDamage: 2 }
+  })];
+  globalThis.game.user.targets = [laterSelectedTarget];
+  assert.equal((await roll("melee", weapon, [7], originalTarget.uuid)).total, 13,
+    "Roll Damage resolves conditional damage against the original UUID, not the later ambient selection");
+  assert.match(messages.at(-1), /data-damage-type="physical"[^>]+data-actor-id="Actor\.original-target"[^>]+data-magical-weapon="true"/,
+    "the original target and its resolved magical treatment travel with the physical damage card");
+  globalThis.game.user.targets = [originalTarget];
+  assert.equal((await roll("melee")).total, 11,
+    "an attack without targetActorUuid does not borrow a matching ambient selection for conditional damage");
+  assert.doesNotMatch(messages.at(-1), /data-magical-weapon="true"/,
+    "targetless Sacred Weapon does not get conditional magical treatment");
+  actor.effects = [cast("‡Vice Weapon", "weapon", null, 0, {
+    conditionalBonus: { types: ["undead", "humanoid"], accuracy: 1, physicalDamage: 2 }
+  })];
+  assert.equal((await roll("ranged")).total, 11,
+    "targetless Vice Weapon preserves no-target manual damage without the conditional +2");
+  assert.match(messages.at(-1), /data-damage-type="physical"[^>]+data-magical-weapon="true"/,
+    "targetless Vice Weapon retains unconditional magical treatment");
+  assert.equal((await roll("ranged", weapon, [7], originalTarget.uuid)).total, 13,
+    "Vice Weapon's conditional damage also applies when its original target UUID matches");
   actor.effects = [cast("Fire Weapon", "weapon", "fire", 2)];
   assert.equal((await roll()).total, 13);
   assert.match(messages.at(-1), /data-damage-type="physical"[^>]+data-damage-element="fire"[^>]+data-magical-weapon="true"/);
@@ -83,6 +167,29 @@ assert.equal(
   actor.effects = [cast("Sonic Weapon", "weapon", "wind", 2, { criticalReduction: 1, fixedPhysicalDamageBonus: 4 })];
   assert.equal((await roll()).critical, false, "threshold 8 cannot be reduced to 7");
   assert.equal((await roll("melee", weapon, [8, 7])).total, 19, "bonus applies once across the critical chain");
+  actor.effects = [cast("Effect Weapon", "weapon", "earth", 1)];
+  assert.equal((await roll()).total, 12, "Effect Weapon adds the selected typed +1 exactly once");
+  assert.match(messages.at(-1), /data-damage-element="earth"/);
+  actor.effects = [cast("Poisonous Attacker", "weapon", "poison", 5)];
+  assert.equal((await roll()).total, 16, "Poisonous Attacker adds +5 once as a poison-treated weapon");
+  assert.match(messages.at(-1), /data-damage-element="poison"/);
+  actor.effects = [cast("Dull Weapon", "weapon", null, -4, { magicalWeapon: false })];
+  assert.equal((await roll()).total, 7, "Dull Weapon subtracts four from physical damage");
+  assert.match(messages.at(-1), /data-damage-type="physical"/);
+  assert.doesNotMatch(messages.at(-1), /data-damage-element=|data-magical-weapon=/,
+    "Dull Weapon does not add an element or magical-weapon treatment");
+  assert.doesNotMatch(messages.at(-1), /magical weapon/,
+    "Dull Weapon's card does not claim that its weapon became magical");
+
+  actor.effects = [cast("Daemon's Arm", "weapon", "energy", 2, { defenseBonus: 2, combatStyleId: "body-a" })];
+  const scopedAttack = equipmentEnchantments.resolveSw25EquipmentEnchantment({ actor, attackKind: "melee", combatStyleId: "body-a" });
+  assert.deepEqual(
+    { element: scopedAttack.element, magicalWeapon: scopedAttack.magicalWeapon, physicalDamageBonus: scopedAttack.physicalDamageBonus },
+    { element: "energy", magicalWeapon: true, physicalDamageBonus: 2 }
+  );
+  assert.equal(scopedAttack.defenseBonus, 2);
+  assert.equal(equipmentEnchantments.sw25EquipmentDefenseBonus(actor, "body-a"), 2);
+  assert.equal(equipmentEnchantments.sw25EquipmentDefenseBonus(actor, "body-b"), 0, "section Defense does not leak to another row");
 }
 
 console.log("Weapon damage rules passed.");

@@ -24,6 +24,7 @@ import { bindSw25ConfiguredEffectDropTarget } from "../effects/configured-effect
 import { featActionId } from "../rules/feat-action-registry.mjs";
 import { executeFeatAction } from "../rules/feat-actions.mjs";
 import { resolveSw25BaseActor } from "../rules/actor-identity.mjs";
+import { sw25EquipmentDefenseBonus } from "../rules/equipment-enchantments.mjs";
 
 // Combat feat that grants Marksman access to Evasion calculation. Identified
 // by the feat item's canonical name (feats are matched by normalized name).
@@ -493,7 +494,10 @@ export class SW25ActorSheet extends foundry.appv1.sheets.ActorSheet {
     // Defense combines the passive featureDefenseModifier contributions (I7)
     // with the dynamic effect ledger: combined, never substituted and never
     // applied twice (no name matching beyond the existing feature rule).
-    context.calculated.defense = context.calculated.defenseBase + Number(combatMods.defense ?? 0);
+    context.calculated.equipmentDefenseBonus = sw25EquipmentDefenseBonus(baseActor);
+    context.calculated.defense = context.calculated.defenseBase
+      + Number(combatMods.defense ?? 0)
+      + context.calculated.equipmentDefenseBonus;
     context.calculated.magicalDefenseBase = equippedArmour.reduce((sum,item)=>sum+Number(item.system.magicalDefence ?? 0),0);
     context.calculated.magicalDefense = context.calculated.magicalDefenseBase + Number(combatMods.magicalDefense ?? 0);
     context.calculated.armourEvasion = equippedArmour.reduce((sum,item)=>sum+Number(item.system.evasion ?? 0),0);

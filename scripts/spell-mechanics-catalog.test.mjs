@@ -47,7 +47,8 @@ import {
 // Same canonicalization as spell-cast.mjs's canonicalSpellKey.
 const canonicalKey = name => canonicalSpellName(name ?? "").name.trim().toLocaleLowerCase();
 
-// M20 first group: only the verified equipment-treatment rows carry a payload.
+// M20 weapon-enchantment baseline: every activated row is sourced, structured,
+// non-provisional, and keeps cast-only choices out of the stored payload.
 const equipmentEnchantments = [
   ["Enchant Weapon", "weapon", undefined, 1, "CR I p. 225"],
   ["Fire Weapon", "weapon", "fire", 2, "CR I p. 227"],
@@ -69,10 +70,49 @@ for (const [name, scope, element, physicalDamageBonus, citation] of equipmentEnc
   assert.equal(enchantment.provisional, false);
   assert.ok(enchantment.ruleCitation.startsWith(citation));
 }
-for (const name of ["Create Golem", "†Sacred Weapon", "Effect Weapon"]) {
-  assert.deepEqual(bindingsForSpell(name)?.mechanics.find(row => row.id === "M20")?.params, {},
-    `${name} has no automatic equipment treatment`);
+const m20bEnchantments = [
+  ["Effect Weapon", { scope: "weapon", magicalWeapon: true, physicalDamageBonus: 1,
+    elementOptions: ["fire", "water-ice", "earth", "wind", "lightning"] }, "CR I p. 244"],
+  ["⏩Poisonous Attacker", { scope: "weapon", magicalWeapon: true, element: "poison", physicalDamageBonus: 5 }, "Monstrous Lore p. 25"],
+  ["Dull Weapon", { scope: "weapon", magicalWeapon: false, physicalDamageBonus: -4 }, "CR I p. 219"],
+  ["Daemon's Arm", { scope: "weapon", magicalWeapon: true, element: "energy", physicalDamageBonus: 2, defenseBonus: 2 }, "Monstrous Lore p. 40"]
+];
+for (const [name, params, citation] of m20bEnchantments) {
+  const enchantment = bindingsForSpell(name)?.mechanics.find(row => row.id === "M20");
+  assert.deepEqual(enchantment?.params, params, `${name} has exact reviewed M20 params`);
+  assert.equal(enchantment.reviewState, "rule-validated", `${name} is ledger-promoted`);
+  assert.equal(enchantment.provisional, false, `${name} is not provisional`);
+  assert.ok(enchantment.ruleCitation.startsWith(citation), `${name} carries its printed citation`);
 }
+const sacredViceEnchantments = [
+  ["†Sacred Weapon", {
+    scope: "weapon", magicalWeapon: false, physicalDamageBonus: 0,
+    conditionalMagicalWeaponTypes: ["barbarous", "undead"],
+    conditionalBonus: { types: ["barbarous", "undead"], accuracy: 1, physicalDamage: 2 }
+  }, "CR I p. 234"],
+  ["‡Vice Weapon", {
+    scope: "weapon", magicalWeapon: true, physicalDamageBonus: 0,
+    conditionalBonus: { types: ["undead", "humanoid"], accuracy: 1, physicalDamage: 2 }
+  }, "Magus Arts p. 105"]
+];
+for (const [name, params, citation] of sacredViceEnchantments) {
+  const rows = bindingsForSpell(name)?.mechanics ?? [];
+  const enchantment = rows.find(row => row.id === "M20");
+  assert.deepEqual(enchantment?.params, params, `${name} has exact target-aware M20 params`);
+  assert.equal(enchantment?.reviewState, "rule-validated", `${name} M20 is ledger-promoted`);
+  assert.equal(enchantment?.provisional, false, `${name} M20 is not provisional`);
+  assert.ok(enchantment?.ruleCitation.startsWith(citation), `${name} has its reviewed source citation`);
+}
+for (const name of ["†Sacred Weapon", "‡Vice Weapon"]) {
+  const rows = bindingsForSpell(name)?.mechanics ?? [];
+  assert.equal(rows.find(row => row.id === "M01")?.reviewState, "auto", `${name} M01 remains inert`);
+  assert.equal(rows.find(row => row.id === "M04")?.reviewState, "auto", `${name} M04 remains inert`);
+}
+assert.deepEqual(bindingsForSpell("Create Golem")?.mechanics.find(row => row.id === "M20")?.params, {},
+  "Create Golem has no automatic equipment treatment");
+const poisonousRows = bindingsForSpell("⏩Poisonous Attacker")?.mechanics ?? [];
+assert.equal(poisonousRows.find(row => row.id === "M04")?.reviewState, "auto", "Poisonous Attacker M04 stays inert");
+assert.equal(poisonousRows.find(row => row.id === "M05")?.reviewState, "auto", "Poisonous Attacker M05 stays inert");
 
 // ── 0. Schema/provenance hygiene (no external package/UUID coupling) ────────
 assert.equal(SPELL_MECHANICS_CATALOG_VERSION, 2, "catalogue schema version is 2 (neutral identity/provenance)");

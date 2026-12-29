@@ -12,6 +12,9 @@ globalThis.foundry = {
 };
 const messages = [];
 globalThis.ChatMessage = { create: async message => messages.push(message) };
+const targetActorsByUuid = new Map();
+globalThis.fromUuid = async uuid => targetActorsByUuid.get(uuid) ?? null;
+globalThis.game = { user: { targets: [] } };
 
 {
   const cards = [];
@@ -29,6 +32,69 @@ globalThis.ChatMessage = { create: async message => messages.push(message) };
   assert.equal(await roll("melee"), 12);
   assert.match(cards.at(-1), /data-damage-type="physical"[^>]+data-damage-element="wind"/);
   assert.equal(await roll(null), 8, "an unclassified section does not borrow the previous classification");
+}
+
+{
+  const cards = [];
+  globalThis.ChatMessage.getSpeaker = () => ({});
+  globalThis.Roll = class {
+    async evaluate() { this.total = 8; return this; }
+    async toMessage(message) { cards.push(message.flavor); }
+  };
+  const actor = monster();
+  const target = { uuid: "Actor.fixed-target", type: "character", system: { monsterType: "Undead" } };
+  const ambientSelection = { uuid: "Actor.unrelated", type: "character", system: { monsterType: "Construct" } };
+  targetActorsByUuid.set(target.uuid, target);
+  globalThis.game.user.targets = [ambientSelection];
+  actor.effects = [{
+    type: "sw25Effect", name: "‡Vice Weapon", system: { equipmentEnchantment: {
+      scope: "weapon", magicalWeapon: true, physicalDamageBonus: 0,
+      conditionalBonus: { types: ["undead", "humanoid"], accuracy: 1, physicalDamage: 2 }
+    } }
+  }];
+  const style = { id: "head", style: "Bite", damage: "2d" };
+  assert.equal(await rollMonsterWeaponDamage({
+    actor, style, attackKind: "melee", targetActorUuid: target.uuid
+  }), 10, "fixed-value monster damage uses the explicit original target UUID for conditional damage");
+  assert.match(cards.at(-1), /data-damage-type="physical"[^>]+data-actor-id="Actor\.fixed-target"[^>]+data-magical-weapon="true"/,
+    "fixed-value damage card retains the original target and unconditional magical treatment");
+  globalThis.game.user.targets = [target];
+  assert.equal(await rollMonsterWeaponDamage({ actor, style, attackKind: "ranged" }), 8,
+    "targetless fixed-value monster damage never borrows a matching ambient selection");
+  assert.match(cards.at(-1), /data-damage-type="physical"[^>]+data-magical-weapon="true"/,
+    "targetless Vice Weapon still marks fixed-value weapon damage as magical");
+  actor.effects = [{
+    type: "sw25Effect", name: "†Sacred Weapon", system: { equipmentEnchantment: {
+      scope: "weapon", magicalWeapon: false, physicalDamageBonus: 0,
+      conditionalMagicalWeaponTypes: ["barbarous", "undead"],
+      conditionalBonus: { types: ["barbarous", "undead"], accuracy: 1, physicalDamage: 2 }
+    } }
+  }];
+  assert.equal(await rollMonsterWeaponDamage({ actor, style, attackKind: "melee" }), 8,
+    "targetless Sacred Weapon receives no conditional fixed-value damage bonus");
+  assert.doesNotMatch(cards.at(-1), /data-magical-weapon="true"/,
+    "targetless Sacred Weapon does not get conditional magical treatment");
+}
+
+{
+  const cards = [];
+  globalThis.Roll = class {
+    async evaluate() { this.total = 8; return this; }
+    async toMessage(message) { cards.push(message.flavor); }
+  };
+  const actor = monster();
+  actor.effects = [{
+    type: "sw25Effect",
+    name: "Daemon's Arm",
+    system: { equipmentEnchantment: {
+      scope: "weapon", magicalWeapon: true, element: "energy",
+      physicalDamageBonus: 2, defenseBonus: 2, combatStyleId: "head-right"
+    } }
+  }];
+  const style = id => ({ id, style: "Bite", damage: "2d" });
+  assert.equal(await rollMonsterWeaponDamage({ actor, style: style("head-left"), attackKind: "melee" }), 8);
+  assert.equal(await rollMonsterWeaponDamage({ actor, style: style("head-right"), attackKind: "melee" }), 10);
+  assert.match(cards.at(-1), /data-damage-element="energy"/);
 }
 
 function monster({ defense = 2, hp = 10, sectionLabel = "Body" } = {}) {

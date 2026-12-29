@@ -1,5 +1,6 @@
 import { lootMatches } from "../importer/monster-parser.mjs";
 import { rollMonsterWeaponDamage } from "../rules/weapon-roll.mjs";
+import { sw25EquipmentDefenseBonus } from "../rules/equipment-enchantments.mjs";
 import { staticAccuracy } from "../combat/evasion-challenge.mjs";
 import { monsterWeaponAttackFlow, getMonsterActiveCombatRolls, describeTargetFailure } from "../combat/attack-resolution.mjs";
 import { openRollModifiersDialog } from "../rules/roll-modifiers.mjs";
@@ -440,7 +441,10 @@ export class SW25MonsterSheet extends foundry.appv1.sheets.ActorSheet {
     context.combatStyles = prepareMonsterCombatStyles(combatStyles, [], {
       policy: context.sectionPolicy.policy,
       source: context.sectionPolicy.source
-    });
+    }).map(style => ({
+      ...style,
+      effectiveDefense: Number(style.defense ?? 0) + sw25EquipmentDefenseBonus(this.actor, style.id ?? null)
+    }));
     context.mainCombatStyleIncomplete = combatStyles.length > 1 && !hasValidMainCombatStyle(combatStyles, this.actor.system);
     context.uniqueSkillSectionChoices = getMonsterSectionChoices(combatStyles);
     context.uniqueSkillGroups = prepareMonsterUniqueSkillGroups(

@@ -1278,11 +1278,22 @@
    "mechanics": [
     {
      "id": "M20",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "scope": "weapon",
+      "magicalWeapon": true,
+      "physicalDamageBonus": 1,
+      "elementOptions": [
+       "fire",
+       "water-ice",
+       "earth",
+       "wind",
+       "lightning"
+      ]
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 244; CR I pp. 172-173 (weapon enchantments)",
+     "note": "M20b promotion: verified melee/ranged magical-weapon treatment and physical +1; the caster must choose fire, water/ice, earth, wind, or lightning at casting. Choice is transient cast data; the binding stores only the printed closed option set."
     }
    ]
   },
@@ -3688,11 +3699,17 @@
     },
     {
      "id": "M20",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "scope": "weapon",
+      "magicalWeapon": true,
+      "element": "energy",
+      "physicalDamageBonus": 2,
+      "defenseBonus": 2
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 40; CR I pp. 172-173 (weapon enchantments)",
+     "note": "M20b promotion: verified energy-type magical-weapon treatment, physical +2, and Defense +2. When the caster has multiple sections, the cast declares one section; no broad or guessed section scope."
     }
    ]
   },
@@ -14653,11 +14670,16 @@
     },
     {
      "id": "M20",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "scope": "weapon",
+      "magicalWeapon": true,
+      "element": "poison",
+      "physicalDamageBonus": 5
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Monstrous Lore p. 25; CR I pp. 172-173 (weapon enchantments)",
+     "note": "M20b promotion: verified poison-type magical-weapon treatment and physical +5. M04/M05 remain unpromoted to avoid duplicate damage or an unsupported extra condition."
     }
    ]
   },
@@ -15036,6 +15058,18 @@
      "provisional": false,
      "ruleCitation": null,
      "note": null
+    },
+    {
+     "id": "M20",
+     "params": {
+      "scope": "weapon",
+      "magicalWeapon": false,
+      "physicalDamageBonus": -4
+     },
+     "reviewState": "rule-validated",
+     "provisional": false,
+     "ruleCitation": "CR I p. 219; CR I pp. 172-173 (spell duration)",
+     "note": "M20b addition outside the original 16 candidates: verified melee/ranged physical damage -4, without magical-weapon treatment or element."
     }
    ]
   },
@@ -18340,6 +18374,26 @@
      "provisional": false,
      "ruleCitation": null,
      "note": null
+    },
+    {
+     "id": "M20",
+     "params": {
+      "scope": "weapon",
+      "magicalWeapon": true,
+      "physicalDamageBonus": 0,
+      "conditionalBonus": {
+       "types": [
+        "undead",
+        "humanoid"
+       ],
+       "accuracy": 1,
+       "physicalDamage": 2
+      }
+     },
+     "reviewState": "rule-validated",
+     "provisional": false,
+     "ruleCitation": "Magus Arts p. 105",
+     "note": "Full text verified: melee and ranged attacks are magical-weapon attacks; attacks against Undead and Humanoids gain +1 Accuracy and +2 physical damage. M20 owns these bonuses; M01/M04 remain inactive to prevent duplication."
     }
    ]
   },
@@ -20770,11 +20824,27 @@
     },
     {
      "id": "M20",
-     "params": {},
+     "params": {
+      "scope": "weapon",
+      "magicalWeapon": false,
+      "physicalDamageBonus": 0,
+      "conditionalMagicalWeaponTypes": [
+       "barbarous",
+       "undead"
+      ],
+      "conditionalBonus": {
+       "types": [
+        "barbarous",
+        "undead"
+       ],
+       "accuracy": 1,
+       "physicalDamage": 2
+      }
+     },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "CR I p. 234 (spell entry); CR I pp. 134-138",
-     "note": "spot-check 2026-11-29: printed entry verified at CR I p. 234; mechanic M20 probe matched (enchant)."
+     "ruleCitation": "CR I p. 234 (spell entry); Magus Arts p. 105",
+     "note": "Full text verified: melee and ranged attacks against Barbarous and Undead gain +1 Accuracy and +2 physical damage and are treated as magical-weapon attacks. M20 owns these conditional riders; M01/M04 remain inactive to prevent duplicate bonuses."
     }
    ]
   },

@@ -159,7 +159,7 @@
 
           <fieldset class="form-group sw25-effects-wide" data-sw25-enchantment-block>
             <legend>Equipment Enchantment <span>(optional)</span></legend>
-            <p class="hint">The weapon treatment carried on the effect's <code>system.equipmentEnchantment</code> (M20): magical weapon treatment with a physical damage bonus, optionally narrowing the covered attacks or the target's critical threshold. Blank fields keep the effect without an enchantment.</p>
+            <p class="hint">The weapon treatment carried on the effect's <code>system.equipmentEnchantment</code> (M20): physical damage bonus or penalty, optional magical-weapon treatment and element, and an optional actor-wide Defense rider. Blank fields keep the effect without an enchantment.</p>
             <div class="form-group">
               <label for="sw25-generic-enchantment-scope">Covered attacks</label>
               <select id="sw25-generic-enchantment-scope" name="genericEnchantmentScope">
@@ -177,8 +177,21 @@
               </select>
             </div>
             <div class="form-group">
-              <label for="sw25-generic-enchantment-bonus">Physical damage bonus</label>
+              <label for="sw25-generic-enchantment-magical">Weapon treatment</label>
+              <select id="sw25-generic-enchantment-magical" name="genericEnchantmentMagical">
+                {{#each genericEnchantmentMagicalOptions as |option|}}
+                <option value="{{option.id}}" {{#if option.selected}}selected{{/if}}>{{option.label}}</option>
+                {{/each}}
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="sw25-generic-enchantment-bonus">Physical damage bonus / penalty</label>
               <input id="sw25-generic-enchantment-bonus" type="text" name="genericEnchantmentBonus" value="{{genericValues.enchantmentBonus}}" placeholder="e.g. 2">
+            </div>
+            <div class="form-group">
+              <label for="sw25-generic-enchantment-defense">Defense bonus <span>(optional)</span></label>
+              <input id="sw25-generic-enchantment-defense" type="text" name="genericEnchantmentDefenseBonus" value="{{genericValues.enchantmentDefenseBonus}}" placeholder="e.g. 2">
+              <p class="hint">Adds to the bearer’s physical Defense. This generic authoring is actor-wide; spell casts with printed section targeting carry their selected section separately.</p>
             </div>
             <div class="form-group">
               <label for="sw25-generic-enchantment-special">Enable critical threshold / fixed-value damage</label>

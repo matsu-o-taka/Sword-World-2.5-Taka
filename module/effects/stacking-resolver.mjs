@@ -585,6 +585,24 @@ function weaponEnchantPolicy({ application, existing }) {
       durations
     };
   }
+  const sacredViceFamilies = new Set(["†sacred weapon", "‡vice weapon"]);
+  const incomingIsSacredVice = sacredViceFamilies.has(key);
+  const sacredViceConflicts = incomingIsSacredVice
+    ? enchants.filter(effect => {
+        const existingKey = effectFamilyKey(effect);
+        return sacredViceFamilies.has(existingKey) && existingKey !== key;
+      })
+    : [];
+  if (sacredViceConflicts.length > 0) {
+    return buildChoice({
+      policy: "weaponEnchant",
+      code: "sacred-vice-weapon-exclusive",
+      replaceIds: sacredViceConflicts.map(effect => effect.id),
+      durations: null,
+      application,
+      existing: sacredViceConflicts
+    });
+  }
   const incomingAttribute = incoming ? (incoming.element ?? null) : elementalAttributeOf(application);
   if (incomingAttribute === null) {
     // DEC-20 rows 2/3: a non-elemental enchantment accumulates (with other
