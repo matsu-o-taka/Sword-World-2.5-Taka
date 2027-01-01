@@ -751,7 +751,7 @@ if (process.env.T57C_DEBUG === "1") {
   const system = target.effects[0].system;
   assert.deepEqual(system.trigger, {
     event: "turnEnd", kind: "heal", amount: 3,
-    damageTypes: null, sourceTypes: null,
+    damageTypes: null, sourceTypes: null, excludedEffectTypes: null,
     uses: null, skipIfNoActions: null, castingClassId: "cls-conjurer"
   }, "the trigger payload carries the cast's casting class id");
   assert.equal(system.casterUUID, CASTER_UUID, "the rolled-damage resolution needs the caster link");

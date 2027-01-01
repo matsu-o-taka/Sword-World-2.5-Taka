@@ -93,12 +93,14 @@ import { SW25_EFFECT_SCOPES } from "../effects/effect-model.mjs";
 import { resolveSw25EffectTargetKey } from "../effects/targets.mjs";
 import { sw25ConditionApplicationsForSpell } from "./condition-applications.mjs";
 import { sw25SpellRestrictionFor } from "./restriction-applications.mjs";
+import { bindingsForSpell } from "./spell-mechanics-catalog.mjs";
 import {
   sw25EquipmentEnchantmentSections,
   sw25SpellEquipmentEnchantment,
-  sw25SpellEquipmentEnchantmentChoices
+  sw25SpellEquipmentEnchantmentChoices,
+  sw25SpellEquipmentEnchantmentPair
 } from "./equipment-enchantments.mjs";
-import { sw25HasSpellRiders, sw25SpellRiders, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger, sw25SpellConcealment, sw25SpellActivationCheck, normalizeSw25RequiredCheck, sw25SpellMindMarker } from "./spell-riders.mjs";
+import { sw25HasSpellRiders, sw25SpellRiders, sw25CleanClothesResistanceBonus, sw25SpellCreatureGate, sw25SpellHealingBehavior, sw25TargetIsExcluded, sw25SpellTrigger, sw25SpellConcealment, sw25SpellActivationCheck, normalizeSw25RequiredCheck, sw25SpellMindMarker } from "./spell-riders.mjs";
 import { buildSw25RevealLines, sw25SpellReveal } from "./spell-reveal.mjs";
 import { describeSw25Concealment } from "../effects/concealment.mjs";
 import { transferHpButton } from "./spell-healing.mjs";
@@ -305,13 +307,14 @@ export function casterValueExceeds(casterSuccessValue, targetSuccessValue) {
  * @param {Actor} actor - Character actor.
  * @returns {number}
  */
-export function characterWillpower(actor) {
+export function characterWillpower(actor, context = {}) {
   const level = [...(actor?.items || [])]
     .filter(item => item.type === "class")
     .reduce((highest, item) => Math.max(highest, Number(item.system?.level ?? 0)), 0);
   return level + abilityBonus(actor?.system, "spirit")
     + sw25EffectModifier(actor, "resistance.willpower")
-    + sw25EffectModifier(actor, "skill.all");
+    + sw25EffectModifier(actor, "skill.all")
+    + sw25CleanClothesResistanceBonus(actor, "willpower", context.effectType);
 }
 
 /**
@@ -323,13 +326,14 @@ export function characterWillpower(actor) {
  * @param {Actor} actor - Character actor.
  * @returns {number}
  */
-export function characterFortitude(actor) {
+export function characterFortitude(actor, context = {}) {
   const level = [...(actor?.items || [])]
     .filter(item => item.type === "class")
     .reduce((highest, item) => Math.max(highest, Number(item.system?.level ?? 0)), 0);
   return level + abilityBonus(actor?.system, "vitality")
     + sw25EffectModifier(actor, "resistance.fortitude")
-    + sw25EffectModifier(actor, "skill.all");
+    + sw25EffectModifier(actor, "skill.all")
+    + sw25CleanClothesResistanceBonus(actor, "fortitude", context.effectType);
 }
 
 /**
@@ -539,12 +543,36 @@ const DEFAULT_DIALOGS = {
   // Phase 11a (M25): the pre-cost option dialog (mako stones, mode tables,
   // extras, variants, MP Save adjustments) through the shared seam.
   declareCastOptions: sw25BuildCastOptionDialog,
-  declareEquipmentEnchantment: defaultDeclareEquipmentEnchantment
+  declareEquipmentEnchantment: defaultDeclareEquipmentEnchantment,
+  declareCleanClothesGarment: defaultDeclareCleanClothesGarment
 };
 
-async function defaultDeclareEquipmentEnchantment({ spell, elementOptions, sections }) {
+async function defaultDeclareEquipmentEnchantment({ spell, elementOptions, sections, pair, targets }) {
   const DialogV2 = foundry?.applications?.api?.DialogV2;
   if (typeof DialogV2?.wait !== "function") return null;
+  if (pair) {
+    const options = (Array.isArray(targets) ? targets : []).map((target, index) => {
+      const uuid = target?.uuid ?? target?.id ?? "";
+      return `<label class="checkbox"><input type="radio" name="dullTargetUuid" value="${escape(uuid)}"${index === 0 ? " checked" : ""}> ${escape(target?.name ?? uuid)}</label>`;
+    }).join("");
+    const answer = await DialogV2.wait({
+      window: { title: `${spell.name} — Declare enchantment` },
+      modal: true,
+      rejectClose: false,
+      content: `<p>Choose which target receives <strong>Dull Weapon</strong>; the other receives <strong>Enchant Weapon</strong>. If Dull Weapon is ineffective, Enchant Weapon is also ineffective.</p><form><div class="form-group form-fields">${options}</div></form>`,
+      buttons: [{
+        action: "declare",
+        label: "Cast",
+        default: true,
+        callback: (_event, button) => {
+          const form = button.closest("dialog")?.querySelector("form");
+          if (!form) return null;
+          return { dullTargetUuid: form.elements.dullTargetUuid?.value };
+        }
+      }, { action: "cancel", label: "Cancel" }]
+    });
+    return answer && typeof answer === "object" ? answer : null;
+  }
   const needsElement = Array.isArray(elementOptions) && elementOptions.length > 0;
   const needsSection = Array.isArray(sections) && sections.length > 1;
   const elementField = needsElement
@@ -577,7 +605,99 @@ async function defaultDeclareEquipmentEnchantment({ spell, elementOptions, secti
   return answer && typeof answer === "object" ? answer : null;
 }
 
-async function declareEquipmentEnchantmentStep({ actor, spell, dialogs = {} }) {
+function castTargetKeyOf(target) {
+  return target?.uuid ?? target?.id ?? null;
+}
+
+function cleanClothesBinding(spell) {
+  const rows = bindingsForSpell(typeof spell === "string" ? spell : spell?.name)?.mechanics ?? [];
+  const m20 = rows.find(row => row?.id === "M20");
+  return m20?.reviewState === "rule-validated" && m20.provisional !== true
+    && m20.params?.scope === "garment" && m20.params?.exactItem === true
+    ? m20 : null;
+}
+
+async function defaultDeclareCleanClothesGarment({ spell, target, items }) {
+  const DialogV2 = foundry?.applications?.api?.DialogV2;
+  if (typeof DialogV2?.wait !== "function") return null;
+  const options = items.map((item, index) =>
+    `<label class="checkbox"><input type="radio" name="itemUuid" value="${escape(item.uuid)}"${index === 0 ? " checked" : ""}> ${escape(item.name ?? item.uuid)} (${escape(item.type)})</label>`
+  ).join("");
+  const answer = await DialogV2.wait({
+    window: { title: `${spell.name} — Choose garment` },
+    modal: true,
+    rejectClose: false,
+    content: `<p>Choose the exact cloth or garment for <strong>${escape(target.name)}</strong>. This effect will not transfer to another Item. Cleaning and repair remain manual.</p><form><div class="form-group form-fields">${options}</div></form>`,
+    buttons: [{
+      action: "choose",
+      label: "Choose garment",
+      default: true,
+      callback: (_event, button) => {
+        const form = button.closest("dialog")?.querySelector("form");
+        return form?.elements?.itemUuid?.value ?? null;
+      }
+    }, { action: "cancel", label: "Cancel" }]
+  });
+  return typeof answer === "string" ? answer : null;
+}
+
+async function declareCleanClothesGarmentStep({ spell, targets = [], dialogs = {} }) {
+  if (!cleanClothesBinding(spell)) return { itemUuid: null };
+  if (!Array.isArray(targets) || targets.length !== 1 || !targets[0]) {
+    const reason = `${spell.name} was not applied: choose one target with an owned cloth or garment Item.`;
+    warn(reason);
+    return { unavailable: true, reason };
+  }
+  const target = targets[0];
+  const ownedItems = target.items instanceof Map
+    ? [...target.items.values()]
+    : Array.isArray(target.items)
+      ? target.items
+      : Array.isArray(target.items?.contents) ? target.items.contents : [];
+  const items = ownedItems.filter(item =>
+    item && ["equipment", "armour"].includes(item.type)
+    && typeof item.uuid === "string" && item.uuid.trim() !== ""
+  );
+  if (!items.length) {
+    const reason = `${spell.name} was not applied: ${target.name} has no owned equipment or armour Item to select.`;
+    warn(reason);
+    return { unavailable: true, reason };
+  }
+  const declare = dialogs?.declareCleanClothesGarment ?? defaultDeclareCleanClothesGarment;
+  const selectedUuid = await declare({ spell, target, items });
+  if (typeof selectedUuid !== "string" || !items.some(item => item.uuid === selectedUuid)) {
+    return { cancelled: true };
+  }
+  return { itemUuid: selectedUuid };
+}
+
+async function declareEquipmentEnchantmentStep({ actor, spell, targets = [], dialogs = {} }) {
+  const pair = sw25SpellEquipmentEnchantmentPair(spell);
+  if (pair) {
+    const candidates = (Array.isArray(targets) ? targets : []).filter(Boolean);
+    const keys = candidates.map(castTargetKeyOf);
+    if (candidates.length !== 2 || keys.some(key => !key) || new Set(keys).size !== 2) {
+      warn(`${spell.name} requires exactly two distinct targets.`);
+      return { cancelled: true };
+    }
+    const declare = dialogs?.declareEquipmentEnchantment || DEFAULT_DIALOGS.declareEquipmentEnchantment;
+    const selected = await declare({ actor, spell, pair, targets: candidates });
+    if (!selected || typeof selected !== "object" || Array.isArray(selected)) return { cancelled: true };
+    const dullTargetUuid = selected.dullTargetUuid;
+    if (typeof dullTargetUuid !== "string" || !keys.includes(dullTargetUuid)) return { cancelled: true };
+    const dullTarget = candidates.find(target => castTargetKeyOf(target) === dullTargetUuid);
+    const enchantTarget = candidates.find(target => castTargetKeyOf(target) !== dullTargetUuid);
+    if (!dullTarget || !enchantTarget) return { cancelled: true };
+    return {
+      paired: {
+        targets: [dullTarget, enchantTarget],
+        payloadByTargetUuid: {
+          [dullTargetUuid]: pair.dull,
+          [castTargetKeyOf(enchantTarget)]: pair.enchant
+        }
+      }
+    };
+  }
   const base = sw25SpellEquipmentEnchantment(spell);
   if (!base) return { payload: null };
   const elementOptions = sw25SpellEquipmentEnchantmentChoices(spell);
@@ -735,7 +855,43 @@ async function declareCastOptionsStep({ actor, spell, castingClass, targets, dia
  *   targetTotal: number|null, halfDamage: boolean, effectsNullified: boolean,
  *   summary: string}>>}
  */
-export async function resolveCastTargets({ caster, spell, resistanceType, successValue, targets, dialogs = {} } = {}) {
+export async function resolveCastTargets(args = {}) {
+  const targets = Array.isArray(args.targets) ? args.targets : [];
+  const pair = sw25SpellEquipmentEnchantmentPair(args.spell);
+  if (!pair || targets.length !== 2) return resolveCastTargetsIndividually(args);
+  // Balance Weapon (Magus Arts p. 96): the Dull Weapon application resolves
+  // first. If that target resists, the Enchant Weapon application is also
+  // ineffective and the second target makes no separate resistance roll.
+  const [dullTarget, enchantTarget] = targets;
+  const [dullResult] = await resolveCastTargetsIndividually({ ...args, targets: [dullTarget] });
+  const results = dullResult ? [dullResult] : [];
+  if (dullResult?.resisted) {
+    results.push(linkedEquipmentEnchantmentFailure(enchantTarget, args.spell));
+    return results;
+  }
+  return [...results, ...await resolveCastTargetsIndividually({ ...args, targets: [enchantTarget] })];
+}
+
+function linkedEquipmentEnchantmentFailure(target, spell) {
+  return {
+    target,
+    type: getSpellResistance(spell),
+    resisted: true,
+    temporaryResisted: false,
+    automaticFailure: false,
+    automaticSuccess: false,
+    targetTotal: null,
+    passiveDifficulty: null,
+    halfDamage: false,
+    effectsNullified: false,
+    resistedReason: "[Dull Weapon] was ineffective, so [Enchant Weapon] is also ineffective.",
+    statusClass: "sw25-resistance-resisted",
+    linkedToDullWeapon: true,
+    summary: `<strong>${escape(target.name)}: ineffective!</strong> [Dull Weapon] was ineffective, so [Enchant Weapon] is also ineffective.`
+  };
+}
+
+async function resolveCastTargetsIndividually({ caster, spell, resistanceType, successValue, targets, dialogs = {} } = {}) {
   const askOptional = dialogs.askOptional || DEFAULT_DIALOGS.askOptional;
   // The structured spell field is the sole source of truth: false or absent
   // preserves the established Willpower default; true selects Fortitude.
@@ -783,7 +939,8 @@ export async function resolveCastTargets({ caster, spell, resistanceType, succes
       const mode = resolveMonsterRollMode(undefined, target);
       const parsed = parseMonsterResistance(target.system?.[defenseKey]);
       if (mode === "passive" && parsed?.passive !== null && parsed?.passive !== undefined) {
-        const outcome = resolveTargetResistance({ type: resistanceType, successValue, passiveDifficulty: parsed.passive });
+        const passiveBonus = sw25CleanClothesResistanceBonus(target, defenseKey, spell?.system?.effectType);
+        const outcome = resolveTargetResistance({ type: resistanceType, successValue, passiveDifficulty: parsed.passive + passiveBonus });
         results.push({ target, mode, ...outcome, summary: passiveMonsterSummary(target, outcome, resistanceType, defenseCharacteristic) });
         continue;
       }
@@ -791,7 +948,8 @@ export async function resolveCastTargets({ caster, spell, resistanceType, succes
       // the active X roll remains the only usable resistance resolution.
       // Resistance is a Skill Check (CR I pp. 100/110/116), so the ledger's
       // `skill.all` entry (e.g. Freeze's -4, CR III p. 166) joins the roll.
-      const modifier = (parsed?.active ?? 0) + sw25EffectModifier(target, "skill.all");
+      const modifier = (parsed?.active ?? 0) + sw25EffectModifier(target, "skill.all")
+        + sw25CleanClothesResistanceBonus(target, defenseKey, spell?.system?.effectType);
       const roll = await new Roll(`2d6 + ${modifier}`).evaluate();
       const outcome = resolveTargetResistance({ type: resistanceType, successValue, roll });
       await roll.toMessage({
@@ -801,7 +959,10 @@ export async function resolveCastTargets({ caster, spell, resistanceType, succes
       results.push({ target, mode: "active", ...outcome, summary: activeSummary(target, outcome, resistanceType, defenseCharacteristic) });
       continue;
     }
-    const modifier = defenseKey === "fortitude" ? characterFortitude(target) : characterWillpower(target);
+    const resistanceContext = { effectType: spell?.system?.effectType ?? null };
+    const modifier = defenseKey === "fortitude"
+      ? characterFortitude(target, resistanceContext)
+      : characterWillpower(target, resistanceContext);
     const roll = await new Roll(`2d6 + ${modifier}`).evaluate();
     const outcome = resolveTargetResistance({ type: resistanceType, successValue, roll });
     await roll.toMessage({
@@ -1259,6 +1420,25 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
     try { spell = await fromUuid(spellUuid); } catch { spell = null; }
   }
   if (!spell || !hasCastPersistentComponent(spell)) return;
+  const cleanBinding = cleanClothesBinding(spell);
+  let cleanClothesItemUuid = null;
+  if (cleanBinding) {
+    const requestedUuid = context.cleanClothesItemUuid;
+    const items = actor?.items instanceof Map
+      ? [...actor.items.values()]
+      : Array.isArray(actor?.items)
+        ? actor.items
+        : Array.isArray(actor?.items?.contents) ? actor.items.contents : [];
+    const selected = items.find(item =>
+      item && ["equipment", "armour"].includes(item.type)
+      && typeof requestedUuid === "string" && item.uuid === requestedUuid
+    );
+    if (!selected) {
+      warn(`${spell.name} was not applied: the selected garment is no longer owned by ${actor?.name ?? "the target"}.`);
+      return;
+    }
+    cleanClothesItemUuid = selected.uuid;
+  }
   const spellData = getPersistentSpellData(spell);
   if (!spellData) {
     console.warn(`sw25-taka: the persistent component of "${spell.name}" was NOT created: its Duration ("${getSpellDuration(spell)}") has no parseable persistent part.`);
@@ -1442,6 +1622,7 @@ export async function applyInstantXPersistentEffect(actor, context = {}) {
     // provenance, never payload data); the EffectService re-validates it at
     // the write, and the damage resolution (Task 4) reads the stored payload.
     ...(spellEnchantment ? { equipmentEnchantment: spellEnchantment } : {}),
+    ...(cleanClothesItemUuid ? { cleanClothesItemUuid } : {}),
     // Phase 11a (M26, Task 8): the granted feat Items travel with THIS
     // application payload — Task 7's EffectService grant machinery resolves
     // them from the local compendia, renames, links them on the effect and
@@ -1854,7 +2035,7 @@ export function hasCastPersistentComponent(spell) {
   // for the printed duration (CR I pp. 172-173: the enchantment ends with the
   // spell's duration and is removed by Dispel/Wordbreak together with it).
   // An "auto"/"reviewed" binding never opens the gate.
-  if (sw25SpellEquipmentEnchantment(spell)) return true;
+  if (sw25SpellEquipmentEnchantment(spell) || sw25SpellEquipmentEnchantmentPair(spell)) return true;
   // An explicit registry entry gates the route, including the empty-array
   // reminder form (spellEffectChangesFor alone cannot tell them apart).
   const entry = SPELL_EFFECT_CHANGES.get(canonicalSpellKey(spell?.name));
@@ -1914,7 +2095,7 @@ export async function resolveCastImmediateComponents({ spell, targetResults }) {
  *   descriptors for the cast card (Instant/X only); undefined for
  *   non-Instant/X spells or an invalid SV.
  */
-export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {}, castingClass = null, entityEnv = {}, summonDeclaration = null, castOptions = null, equipmentEnchantment = undefined }) {
+export async function createCastEffects({ spell, caster, targetResults, successValue, successValueSource = null, dialogs = {}, castingClass = null, entityEnv = {}, summonDeclaration = null, castOptions = null, equipmentEnchantment = undefined, equipmentEnchantmentsByTarget = null, cleanClothesItemUuid = null }) {
   // The caster's active token (TokenDocument form), resolved ONCE for both
   // consumers (Task 12G hoist — no duplicated drift): the barrier dispatch's
   // zone suggestion below, and the zone cast notice's caster position in the
@@ -2096,6 +2277,11 @@ export async function createCastEffects({ spell, caster, targetResults, successV
       ...(m26Context.flags?.["sw25-taka"] ?? {}),
       ...(actionEconomyFlags?.["sw25-taka"] ?? {})
     };
+    // Balance Weapon (Magus Arts p. 96): a paired cast assigns one reviewed
+    // payload per declared target role instead of broadcasting one payload.
+    const enchantmentForTarget = equipmentEnchantmentsByTarget
+      ? (equipmentEnchantmentsByTarget[castTargetKeyOf(result.target)] ?? null)
+      : equipmentEnchantment;
     await applyInstantXPersistentEffect(result.target, {
       spellUuid: spell.uuid,
       casterUuid: caster.uuid,
@@ -2119,7 +2305,9 @@ export async function createCastEffects({ spell, caster, targetResults, successV
         ? { flags: { "sw25-taka": combinedTakaFlags } }
         : {}),
       ...(m26Context.identityOverride ? { identityOverride: m26Context.identityOverride } : {}),
-      ...(equipmentEnchantment !== undefined ? { equipmentEnchantment } : {}),
+      ...(enchantmentForTarget !== undefined ? { equipmentEnchantment: enchantmentForTarget } : {}),
+      ...(typeof cleanClothesItemUuid === "string" && cleanClothesItemUuid.trim() !== ""
+        ? { cleanClothesItemUuid: cleanClothesItemUuid.trim() } : {}),
       ...(m26Context.temporaryGrants ? { temporaryGrants: m26Context.temporaryGrants } : {})
     });
   }
@@ -2193,6 +2381,16 @@ export function prepareSpellCast({ actor, spell, bypassRestriction = false } = {
   if (!castingClass) return { blocked: true, reason: `${spell.name} is not assigned to a casting class.` };
 
   // Per-spell target conditions (validated BEFORE the MP expenditure).
+  // Balance Weapon (Magus Arts p. 96): a paired M20 binding needs exactly two
+  // distinct target actors (one for [Dull Weapon], one for [Enchant Weapon]).
+  // Validated before any dialog, cost or roll.
+  if (sw25SpellEquipmentEnchantmentPair(spell)) {
+    const selectedTargets = castTargetsFromTokens();
+    const distinctTargets = new Set(selectedTargets.map(target => castTargetKeyOf(target)));
+    if (selectedTargets.length !== 2 || distinctTargets.size !== 2) {
+      return { blocked: true, reason: `Target exactly two distinct characters before casting ${spell.name}.` };
+    }
+  }
   let doubleStompTargets = [];
   if (isDoubleStomp(spell)) {
     doubleStompTargets = castTargetsFromTokens();
@@ -2789,9 +2987,13 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
   // cast with zero side effects. The RESOLVED target list is hoisted here so
   // the M26 grant dialog sees the real target (its possession/grace
   // exclusions are per-target) and the validator re-checks the SAME list.
-  const castTargets = castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
-  const enchantmentDeclaration = await declareEquipmentEnchantmentStep({ actor, spell, dialogs });
+  let castTargets = castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
+  const enchantmentDeclaration = await declareEquipmentEnchantmentStep({ actor, spell, targets: castTargets, dialogs });
   if (enchantmentDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
+  if (enchantmentDeclaration.paired) castTargets = enchantmentDeclaration.paired.targets;
+  const cleanClothesDeclaration = await declareCleanClothesGarmentStep({ spell, targets: castTargets, dialogs });
+  if (cleanClothesDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
+  if (cleanClothesDeclaration.unavailable) return { cast: false, notApplied: true, reason: cleanClothesDeclaration.reason, mpSpent: 0 };
   const castOptions = await declareCastOptionsStep({ actor, spell, castingClass: prepared.castingClass, targets: castTargets, dialogs });
   if (!castOptions) return { cast: false, cancelled: true, mpSpent: 0 };
   const settlement = sw25ValidateCastCost({
@@ -2883,7 +3085,9 @@ export async function castSpellAsMajor({ actor: rawActor, spell, applyCost = tru
     entityEnv: dialogs?.entityEnv ?? {},
     summonDeclaration,
     castOptions,
-    equipmentEnchantment: enchantmentDeclaration.payload
+    equipmentEnchantment: enchantmentDeclaration.payload,
+    equipmentEnchantmentsByTarget: enchantmentDeclaration.paired?.payloadByTargetUuid ?? null,
+    cleanClothesItemUuid: cleanClothesDeclaration.itemUuid
   });
 
   // (8) The cast card (with the check, the resistance results and the damage
@@ -2996,9 +3200,13 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
   // Phase 11a (M25/M26): the same pre-cost option seam as the Major flow,
   // with the resolved target list hoisted for the M26 grant dialog and the
   // validator (same list, both consumers).
-  const castTargets = castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
-  const enchantmentDeclaration = await declareEquipmentEnchantmentStep({ actor, spell, dialogs });
+  let castTargets = castSpellTargetList({ actor, spell, prepared, declaredTargets: singleTargetDeclaration.targets });
+  const enchantmentDeclaration = await declareEquipmentEnchantmentStep({ actor, spell, targets: castTargets, dialogs });
   if (enchantmentDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
+  if (enchantmentDeclaration.paired) castTargets = enchantmentDeclaration.paired.targets;
+  const cleanClothesDeclaration = await declareCleanClothesGarmentStep({ spell, targets: castTargets, dialogs });
+  if (cleanClothesDeclaration.cancelled) return { cast: false, cancelled: true, mpSpent: 0 };
+  if (cleanClothesDeclaration.unavailable) return { cast: false, notApplied: true, reason: cleanClothesDeclaration.reason, mpSpent: 0 };
   const castOptions = await declareCastOptionsStep({ actor, spell, castingClass: prepared.castingClass, targets: castTargets, dialogs });
   if (!castOptions) return { cast: false, cancelled: true, mpSpent: 0 };
   const settlement = sw25ValidateCastCost({
@@ -3048,7 +3256,9 @@ async function castSpellWithoutCheck({ actor: rawActor, spell, applyCost, dialog
     entityEnv: dialogs?.entityEnv ?? {},
     summonDeclaration,
     castOptions,
-    equipmentEnchantment: enchantmentDeclaration.payload
+    equipmentEnchantment: enchantmentDeclaration.payload,
+    equipmentEnchantmentsByTarget: enchantmentDeclaration.paired?.payloadByTargetUuid ?? null,
+    cleanClothesItemUuid: cleanClothesDeclaration.itemUuid
   });
   await postCastCard({ actor, spell, castingClass: prepared.castingClass, cost: costBreakdown.total, modality, check: null, targetResults, immediateComponents, costBreakdown, castOptions });
   await dispatchSpellConsequences({ actor, spell, castingClass: prepared.castingClass, targetResults, castOptions });

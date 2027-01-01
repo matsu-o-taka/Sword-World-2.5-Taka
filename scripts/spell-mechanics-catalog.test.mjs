@@ -29,6 +29,7 @@ import catalogJson from "../module/data/spell-mechanics-catalog.json" with { typ
 import bindingsJson from "../module/data/spell-mechanics-bindings.json" with { type: "json" };
 import integrityFixture from "./fixtures/spell-mechanics-integrity.json" with { type: "json" };
 import { canonicalSpellName } from "../module/rules/spell-data.mjs";
+import { sw25SpellEquipmentEnchantment } from "../module/rules/equipment-enchantments.mjs";
 import {
   SPELL_MECHANICS_CATALOG,
   MECHANIC_BY_ID,
@@ -108,8 +109,112 @@ for (const name of ["†Sacred Weapon", "‡Vice Weapon"]) {
   assert.equal(rows.find(row => row.id === "M01")?.reviewState, "auto", `${name} M01 remains inert`);
   assert.equal(rows.find(row => row.id === "M04")?.reviewState, "auto", `${name} M04 remains inert`);
 }
-assert.deepEqual(bindingsForSpell("Create Golem")?.mechanics.find(row => row.id === "M20")?.params, {},
-  "Create Golem has no automatic equipment treatment");
+const balanceWeaponRows = bindingsForSpell("Balance Weapon")?.mechanics ?? [];
+const balanceWeaponM20 = balanceWeaponRows.find(row => row.id === "M20");
+assert.deepEqual(balanceWeaponM20?.params, {
+  pair: {
+    dull: { scope: "weapon", magicalWeapon: false, physicalDamageBonus: -4 },
+    enchant: { scope: "weapon", magicalWeapon: true, physicalDamageBonus: 1 }
+  }
+}, "Balance Weapon has exact paired M20 params");
+assert.equal(balanceWeaponM20?.reviewState, "rule-validated", "Balance Weapon M20 is ledger-promoted");
+assert.equal(balanceWeaponM20?.provisional, false, "Balance Weapon M20 is not provisional");
+assert.ok(balanceWeaponM20?.ruleCitation?.startsWith("Magus Arts p. 96"), "Balance Weapon has its reviewed source citation");
+assert.equal(balanceWeaponRows.find(row => row.id === "M01")?.reviewState, "auto", "Balance Weapon M01 remains inert");
+assert.equal(balanceWeaponRows.find(row => row.id === "M04")?.reviewState, "auto", "Balance Weapon M04 remains inert");
+assert.equal(bindingsForSpell("Create Golem")?.mechanics.some(row => row.id === "M20"), false,
+  "Create Golem is classified outside M20");
+// ── M20 family closure: source-backed reclassification and inert boundaries ──
+const createWeaponRows = bindingsForSpell("Create Weapon")?.mechanics ?? [];
+assert.equal(createWeaponRows.some(row => row.id === "M20"), false,
+  "Create Weapon is not active as a weapon-enchantment mechanic");
+const createWeaponCreation = createWeaponRows.find(row => row.id === "M10");
+assert.deepEqual(createWeaponCreation?.params, {
+  creationClass: "A", object: "weapon selected from non-magical A-Rank-or-lower list", grantTo: "caster"
+}, "Create Weapon is classified as temporary Item creation for the caster");
+assert.equal(createWeaponCreation?.reviewState, "rule-validated",
+  "Create Weapon's printed M10 classification is verified; lifecycle remains separate");
+assert.equal(createWeaponRows.find(row => row.id === "M17")?.reviewState, "rule-validated",
+  "Create Weapon retains its reviewed transformation classification");
+
+const pileShooter = bindingsForSpell("⏩Pile Shooter");
+assert.ok(pileShooter, "the action-marked Pile Shooter record resolves by canonical identity");
+assert.equal(pileShooter.key, "pile shooter");
+assert.equal(bindingsJson.spells.filter(spell => spell.key === "pile shooter").length, 1,
+  "Pile Shooter has one canonical corpus record, not a duplicate");
+const pileShooterRows = pileShooter.mechanics;
+assert.equal(pileShooterRows.some(row => row.id === "M20"), false,
+  "Pile Shooter is not active as a reusable weapon enchantment");
+assert.deepEqual(pileShooterRows.find(row => row.id === "M10")?.params, {
+  creationClass: "A", grantTo: "caster", object: "weapon: Pile Shooter (Power 50, point-blank shots)"
+}, "Pile Shooter is classified as a caster-owned temporary Item");
+assert.equal(pileShooterRows.find(row => row.id === "M10")?.reviewState, "rule-validated");
+assert.equal(pileShooterRows.find(row => row.id === "M17")?.reviewState, "rule-validated",
+  "Pile Shooter's creation and transformation families are reviewed independently of the unimplemented one-use attack");
+assert.deepEqual(pileShooterRows.find(row => row.id === "M01")?.params, {
+  nature: "physical", attribute: null, power: 50, powerTable: true,
+  critical: 10, criticalModifier: 0, resistance: "optional", bands: false
+}, "Pile Shooter's audited attack is physical Power 50, not magical damage");
+assert.equal(pileShooterRows.find(row => row.id === "M01")?.reviewState, "reviewed",
+  "Pile Shooter's one-use attack classification stays non-automated in this phase");
+
+const createGolemRows = bindingsForSpell("Create Golem")?.mechanics ?? [];
+assert.equal(createGolemRows.some(row => row.id === "M20"), false,
+  "Create Golem is classified outside M20");
+assert.equal(createGolemRows.find(row => row.id === "M10")?.reviewState, "rule-validated",
+  "Create Golem keeps its existing M10 creature-creation binding");
+assert.deepEqual(createGolemRows.find(row => row.id === "M27")?.params,
+  { operation: "command-created-golem" },
+  "Create Golem's separate creature-command classification is recorded");
+assert.equal(createGolemRows.find(row => row.id === "M27")?.reviewState, "reviewed",
+  "the M27 command layer remains manual/pending");
+
+const deludeRows = bindingsForSpell("Delude Enchantment")?.mechanics ?? [];
+assert.equal(deludeRows.some(row => row.id === "M20"), false,
+  "Delude Enchantment is not active as equipment enchantment");
+assert.equal(deludeRows.some(row => row.id === "M13"), false,
+  "Delude Enchantment is not classified as dispelling/removing an effect");
+assert.deepEqual(deludeRows.find(row => row.id === "M18")?.params, {
+  kind: "concealment", contested: true, opposedBy: "Analyze Enchantment"
+});
+assert.equal(deludeRows.find(row => row.id === "M18")?.reviewState, "reviewed",
+  "Delude Enchantment's information-concealment classification is recorded without implementing its contest");
+
+const cleanClothesRows = bindingsForSpell("Clean Clothes")?.mechanics ?? [];
+assert.equal(cleanClothesRows.some(row => row.id === "M05"), false,
+  "Clean Clothes does not apply poisoned or diseased conditions");
+assert.deepEqual(cleanClothesRows.find(row => row.id === "M04")?.params, {
+  resistances: { Fortitude: ["+1"], Willpower: ["+1"] },
+  effectTypes: ["poison", "disease"],
+  family: "resistances"
+}, "Clean Clothes resistance data is conditional on poison/disease effects");
+assert.equal(cleanClothesRows.find(row => row.id === "M04")?.reviewState, "rule-validated",
+  "Clean Clothes' conditional resistance binding is validated after its M04 consumer ships");
+assert.equal(cleanClothesRows.find(row => row.id === "M20")?.reviewState, "rule-validated",
+  "Clean Clothes' exact-Item family binding is validated after its cast-time picker ships");
+assert.equal(sw25SpellEquipmentEnchantment("Clean Clothes"), null,
+  "Clean Clothes is not routed through the generic weapon-enchantment payload");
+const sacredShieldRows = bindingsForSpell("†Sacred Shield")?.mechanics ?? [];
+assert.equal(sacredShieldRows.some(row => row.id === "M20"), false,
+  "Sacred Shield stays on its existing M14 damage-response path");
+assert.equal(sacredShieldRows.find(row => row.id === "M14")?.reviewState, "rule-validated",
+  "Sacred Shield retains its source-validated M14 reducer");
+const resistantClothesRows = bindingsForSpell("Resistant Clothes")?.mechanics ?? [];
+assert.equal(resistantClothesRows.find(row => row.id === "M04")?.reviewState, "reviewed",
+  "Resistant Clothes' prose-only M04 row is documented but does not independently drive behavior");
+assert.equal(resistantClothesRows.find(row => row.id === "M14")?.reviewState, "rule-validated",
+  "Resistant Clothes' eligible spell-damage reduction is validated on the existing M14 consumer");
+assert.equal(resistantClothesRows.find(row => row.id === "M20")?.reviewState, "rule-validated");
+assert.deepEqual(sw25SpellEquipmentEnchantment("Resistant Clothes"), {
+  scope: "armour", requiresEquipped: true, metallic: false,
+  defenseBonus: 1, eligibleSpellDamageReduction: 1
+}, "Resistant Clothes activates through the armor-aware equipment payload");
+assert.equal(bindingsForSpell("Vampiric Weapon")?.mechanics.find(row => row.id === "M20")?.reviewState, "rule-validated",
+  "Vampiric Weapon is promoted only after the recovery consumer and idempotency path ship");
+assert.deepEqual(sw25SpellEquipmentEnchantment("Vampiric Weapon"), {
+  scope: "melee", magicalWeapon: true, element: "curse", physicalDamageBonus: 0,
+  physicalDamageNature: "physical", recoverHpFromDamageDealt: true
+}, "Vampiric Weapon's verified damage-recovery capability activates as an M20 payload");
 const poisonousRows = bindingsForSpell("⏩Poisonous Attacker")?.mechanics ?? [];
 assert.equal(poisonousRows.find(row => row.id === "M04")?.reviewState, "auto", "Poisonous Attacker M04 stays inert");
 assert.equal(poisonousRows.find(row => row.id === "M05")?.reviewState, "auto", "Poisonous Attacker M05 stays inert");

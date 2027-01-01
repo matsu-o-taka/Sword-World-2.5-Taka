@@ -1687,6 +1687,12 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
   const invalid = normalizeSw25EffectSystem({ ...base, equipmentEnchantment: { ...equipmentEnchantment, scope: "armour" } });
   assert.ok(invalid.issues.some(issue => issue.code === "equipment-enchantment-invalid"),
     "existing invalid data is reported for review");
+  const resistantClothes = {
+    scope: "armour", requiresEquipped: true, metallic: false,
+    defenseBonus: 1, eligibleSpellDamageReduction: 1
+  };
+  assert.deepEqual(normalizeSw25EquipmentEnchantment(resistantClothes), resistantClothes,
+    "Resistant Clothes has a strict armor-specific payload without weapon treatment fields");
   const dull = { scope: "weapon", magicalWeapon: false, physicalDamageBonus: -4 };
   assert.deepEqual(normalizeSw25EquipmentEnchantment(dull), dull,
     "Dull Weapon is a valid negative adjustment without magical treatment");
@@ -1717,11 +1723,40 @@ function typedEffectStub(type, raw, { name = "Probe", disabled = undefined, id =
     { ...sacred, conditionalMagicalWeaponTypes: ["barbarous", ""] },
     { ...vice, conditionalBonus: { ...vice.conditionalBonus, accuracy: 1.5 } },
     { ...vice, conditionalBonus: { ...vice.conditionalBonus, types: [] } },
-    { ...vice, conditionalBonus: { ...vice.conditionalBonus, extra: true } }
+    { ...vice, conditionalBonus: { ...vice.conditionalBonus, extra: true } },
+    { ...resistantClothes, eligibleSpellDamageReduction: -1 },
+    { ...resistantClothes, requiresEquipped: false },
+    { ...resistantClothes, extra: true }
   ]) {
     assert.equal(normalizeSw25EquipmentEnchantment(invalidPayload), undefined,
       `malformed M20 payload is preserved for review: ${JSON.stringify(invalidPayload)}`);
   }
+}
+
+{
+  const field = SW25EffectModel.defineSchema().cleanClothesItemUuid;
+  assert.equal(field?.options.required, false, "Clean Clothes Item identity is additive and optional");
+  assert.equal(field.options.initial, null, "legacy effects default to no selected garment");
+  const base = { schemaVersion: 1, family: "Clean Clothes", isMagical: true };
+  const uuid = "Actor.target.Item.coat";
+  const valid = normalizeSw25EffectSystem({ ...base, cleanClothesItemUuid: uuid });
+  assert.equal(valid.data.cleanClothesItemUuid, uuid, "the exact embedded Item UUID survives normalization");
+  assert.ok(!valid.issues.some(issue => issue.code.startsWith("cleanClothesItemUuid-")));
+  const invalid = normalizeSw25EffectSystem({ ...base, cleanClothesItemUuid: "Item.world" });
+  assert.ok(invalid.issues.some(issue => issue.code === "cleanClothesItemUuid-uuid-shape"),
+    "a world Item UUID cannot masquerade as a selected Actor-owned garment");
+}
+
+{
+  const field = SW25EffectModel.defineSchema().recoveryApplications;
+  assert.equal(field?.options.required, false, "Vampiric Weapon's idempotency ledger is additive");
+  assert.deepEqual(field.options.initial, [], "legacy effects begin with no recorded damage applications");
+  const base = { schemaVersion: 1, family: "Vampiric Weapon", isMagical: true };
+  const valid = normalizeSw25EffectSystem({ ...base, recoveryApplications: ["card-1", "card_2"] });
+  assert.deepEqual(valid.data.recoveryApplications, ["card-1", "card_2"]);
+  const duplicate = normalizeSw25EffectSystem({ ...base, recoveryApplications: ["card-1", "card-1"] });
+  assert.ok(duplicate.issues.some(issue => issue.code === "recovery-applications-invalid"),
+    "duplicate application identities are preserved for review rather than canonicalized");
 }
 
 // ── Phase 11a Task 12: temporary-grant inspection presentation ──────────────

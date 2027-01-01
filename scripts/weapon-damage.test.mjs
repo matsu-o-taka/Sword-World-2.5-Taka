@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { abilityBonus, isGunWeapon, isWarriorClass, weaponDamageParts } from "../module/rules/weapon-damage.mjs";
 import * as equipmentEnchantments from "../module/rules/equipment-enchantments.mjs";
-import { rollWeaponDamage } from "../module/rules/weapon-roll.mjs";
+import { rollMonsterWeaponDamage, rollWeaponDamage } from "../module/rules/weapon-roll.mjs";
 
 const classItem = (name, classType, level = 1) => ({ type: "class", name, system: { classType, level } });
 assert.equal(isWarriorClass(classItem("Fighter", "Warrior")), true);
@@ -58,11 +58,63 @@ assert.equal(
     }
     async toMessage(message) { messages.push(message.flavor); }
   };
-  const actor = { system: actorSystem, effects: [] };
+  const actor = { uuid: "Actor.vampiric-attacker", system: { ...actorSystem, combat: {} }, effects: [] };
   const targetsByUuid = new Map();
   globalThis.fromUuid = async uuid => targetsByUuid.get(uuid) ?? null;
   globalThis.game = { user: { targets: [] } };
+  {
+    const vampiric = {
+      id: "vampiric-effect",
+      type: "sw25Effect",
+      name: "Vampiric Weapon",
+      system: {
+        equipmentEnchantment: {
+          scope: "melee", magicalWeapon: true, element: "curse",
+          physicalDamageBonus: 0, physicalDamageNature: "physical",
+          recoverHpFromDamageDealt: true
+        }
+      }
+    };
+    actor.effects = [vampiric];
+    const melee = equipmentEnchantments.resolveSw25EquipmentEnchantment({ actor, attackKind: "melee" });
+    assert.equal(melee.recoverHpFromDamageDealt, true,
+      "Vampiric Weapon's recovery capability is captured in the rolled melee context");
+    assert.deepEqual(melee.recoveryEffectIds, [vampiric.id],
+      "the damage card identifies the exact effect whose recovery state must be deduplicated");
+    const ranged = equipmentEnchantments.resolveSw25EquipmentEnchantment({ actor, attackKind: "ranged" });
+    assert.equal(ranged.recoverHpFromDamageDealt, false, "Vampiric Weapon does not apply to ranged attacks");
+  }
+  {
+    messages.length = 0;
+    rolls = [8];
+    const monster = { uuid: "Actor.sacred-source", name: "Barbarous Beast", system: actorSystem, effects: [] };
+    await rollMonsterWeaponDamage({
+      actor: monster,
+      style: { id: "bite-1", style: "Bite", damage: "8" },
+      attackKind: "melee",
+      targetActorUuid: "Actor.shield-target"
+    });
+    assert.ok(messages[0].includes('data-damage-source-uuid="Actor.sacred-source"'),
+      "monster damage card transports the attacking Actor UUID for Sacred Shield source-type matching");
+    assert.ok(messages[0].includes('data-actor-id="Actor.shield-target"'),
+      "monster damage card retains the separately selected damage target");
+  }
   const weapon = { ...sword, type: "weapon", system: { ...sword.system, critical: 8, powerTable: { "7": 5, "8": 6 } } };
+  {
+    messages.length = 0;
+    rolls = [8];
+    const result = await rollWeaponDamage({
+      actor, weapon, attackingClass: classItem("Fighter", "Warrior", 2),
+      attackKind: "melee"
+    });
+    assert.equal(result.criticalFailure, false);
+    assert.match(messages[0], /data-attacker-actor-uuid="Actor\.vampiric-attacker"/,
+      "a melee damage card freezes the attacking Actor UUID");
+    assert.match(messages[0], /data-recover-hp-from-damage-dealt="true"/,
+      "a melee damage card freezes Vampiric Weapon recovery capability");
+    assert.match(messages[0], /data-recovery-effect-ids="vampiric-effect"/,
+      "a melee damage card freezes the exact recovery-effect identity");
+  }
   const cast = (family, scope, element, physicalDamageBonus, extra = {}) => ({
     type: "sw25Effect", name: family,
     system: { equipmentEnchantment: { scope, magicalWeapon: true, ...(element ? { element } : {}), physicalDamageBonus, ...extra } }

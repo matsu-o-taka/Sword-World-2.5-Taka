@@ -492,6 +492,9 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
         sourceTypes: new fields.ArrayField(new fields.StringField(), {
           required: false, nullable: true, initial: null
         }),
+        excludedEffectTypes: new fields.ArrayField(new fields.StringField(), {
+          required: false, nullable: true, initial: null
+        }),
         uses: new fields.NumberField({
           required: false, nullable: true, initial: null, min: 1
         }),
@@ -520,6 +523,19 @@ export class SW25EffectModel extends Sw25EffectBaseClass {
       // additive and opaque to the field schema; the shared normalizer in
       // equipment-enchantment-payload.mjs owns its closed vocabulary.
       equipmentEnchantment: new fields.ObjectField({ required: false, nullable: true, initial: null }),
+
+      // Technical idempotency ledger for Vampiric Weapon recovery. This is
+      // not a rules-use counter; it remembers damage-card IDs already paid.
+      recoveryApplications: new fields.ArrayField(new fields.StringField({
+        required: true, nullable: false, blank: false
+      }), { required: false, nullable: false, initial: [] }),
+
+      // Exact actor-owned garment selected for Clean Clothes (M20). The
+      // resistance rider checks this UUID against the target's current Items;
+      // cleaning/repair itself remains manual. Optional for legacy effects.
+      cleanClothesItemUuid: new fields.StringField({
+        required: false, nullable: true, blank: false, initial: null
+      }),
 
       // ── Blocked perception types (Phase 9, M16 concealment) ──────────────
       // Additive optional nullable object { blocks: string[] } carrying the

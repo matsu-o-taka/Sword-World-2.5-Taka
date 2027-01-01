@@ -341,10 +341,12 @@ function cleanField(field, value) {
   // trigger (trigger/response payload, Phase 4/M14-M15, additive optional
   // field, schema stays v1) + restriction (action & movement restriction
   // payload, Phase 5 enforcement, additive optional field, schema stays v1) +
-  // linked (linked scene documents, Phase 6 zones/barriers, additive optional
-  // field, schema stays v1) + concealment (blocked perception types, Phase 9/
-  // M16, additive optional field, schema stays v1).
-  assert.equal(Object.keys(schema).length, 28, "v1 defines the approved field groups including M20");
+   // linked (linked scene documents, Phase 6 zones/barriers, additive optional
+   // field, schema stays v1) + concealment (blocked perception types, Phase 9/
+   // M16, additive optional field, schema stays v1) + cleanClothesItemUuid
+   // (Task 2 exact Item binding) + recoveryApplications (Task 3 technical
+   // damage-card idempotency ledger).
+  assert.equal(Object.keys(schema).length, 30, "v1 defines the approved field groups including additive M20 state");
   assert.equal(typeof SW25EffectModel.migrateSource, "undefined");
 }
 
@@ -373,7 +375,7 @@ function cleanField(field, value) {
 }
 
 {
-  // Trigger/response payload (Phase 4, M14/M15): optional nullable eight-key
+  // Trigger/response payload (Phase 4, M14/M15): optional nullable nine-key
   // object (module/effects/trigger-engine.mjs owns the vocabularies).
   const schema = SW25EffectModel.defineSchema();
   const trigger = schema.trigger;

@@ -63,7 +63,8 @@ import {
   removeSw25Effect,
   toggleSw25Effect,
   refreshSw25Effect,
-  setSw25EffectTimeDuration
+  setSw25EffectTimeDuration,
+  recoverSw25VampiricDamage
 } from "./effect-service.mjs";
 import { SW25_TOKEN_ACTOR_UUID_PATTERN, resolveSw25BaseActor } from "../rules/actor-identity.mjs";
 import {
@@ -86,7 +87,7 @@ const SYSTEM_ID = "sw25-taka";
 const CANCELLATION_OPERATION = "cancel";
 
 /** Operations the relay accepts (service CRUD operations + cancellation). */
-const RELAY_OPERATIONS = [...SW25_EFFECT_OPERATIONS, CANCELLATION_OPERATION];
+const RELAY_OPERATIONS = [...SW25_EFFECT_OPERATIONS, "recover-damage", CANCELLATION_OPERATION];
 
 /** The shared system socket channel (I1: same channel as every system relay). */
 export const EFFECT_RELAY_SOCKET = "system.sw25-taka";
@@ -259,7 +260,7 @@ const OPERATION_FIELDS = new Map([
     // system fields; EffectService validates the vocabulary at the source.
     // Without it the transport would silently downgrade every concealment
     // spell (Invisibility, Sneak, Masking...) to an effect that blocks nothing.
-    "concealment", "equipmentEnchantment",
+    "concealment", "equipmentEnchantment", "cleanClothesItemUuid",
     // Phase 9 Task 6 (M16 quick-assign): the native document-level statuses
     // set rides the relayed state application — without it the transport
     // would silently strip the HUD palette's active-state integration from
@@ -282,6 +283,7 @@ const OPERATION_FIELDS = new Map([
   // (amount + unit) through the GM. Unit conversion and validation belong to
   // the service; the transport carries only the requested unit and amount.
   ["set-duration", ["actorUuid", "effectId", "unit", "amount"]],
+  ["recover-damage", ["actorUuid", "effectId", "applicationId", "amount"]],
   // E5-1: cancellation. The GM revalidates eligibility and the comparison
   // from the persisted effect; only these fields are transported. An
   // unrecorded Success Value is recovered by the GM at authorization time
@@ -424,6 +426,7 @@ async function executeEffectOperationLocally(operation, request, { notify: notif
   else if (operation === "remove") result = await removeSw25Effect(actor, payload.effectId, { notify: notifyEnabled });
   else if (operation === "toggle") result = await toggleSw25Effect(actor, payload.effectId, { active: payload.active ?? null, notify: notifyEnabled });
   else if (operation === "refresh") result = await refreshSw25Effect(actor, payload.effectId, { cast: payload.cast, successValue: payload.successValue, remainingDuration: payload.remainingDuration }, { notify: notifyEnabled });
+  else if (operation === "recover-damage") result = await recoverSw25VampiricDamage(actor, payload);
   else result = await setSw25EffectTimeDuration(actor, payload.effectId, { unit: payload.unit, amount: payload.amount }, { notify: notifyEnabled });
   if (result.ok) {
     const status = operation === "apply" ? "applied"
@@ -696,7 +699,9 @@ async function processEffectRequest(payload, senderId) {
         reason: typeof result.reason === "string" ? result.reason : null,
         removedCount: Number.isInteger(result.removedCount) ? result.removedCount : null,
         failedCount: Number.isInteger(result.failedCount) ? result.failedCount : null,
-        effectSuccessValue: typeof result.effectSuccessValue === "number" ? result.effectSuccessValue : null
+        effectSuccessValue: typeof result.effectSuccessValue === "number" ? result.effectSuccessValue : null,
+        duplicate: result.duplicate === true,
+        recovered: Number.isSafeInteger(result.recovered) ? result.recovered : null
       })
       : makeAck({
         action: EFFECT_RELAY_ACK_ACTION,
@@ -781,7 +786,9 @@ function normalizeAck(ack) {
       reason: typeof ack.reason === "string" ? ack.reason : null,
       removedCount: Number.isInteger(ack.removedCount) ? ack.removedCount : null,
       failedCount: Number.isInteger(ack.failedCount) ? ack.failedCount : null,
-      effectSuccessValue: typeof ack.effectSuccessValue === "number" ? ack.effectSuccessValue : null
+      effectSuccessValue: typeof ack.effectSuccessValue === "number" ? ack.effectSuccessValue : null,
+      duplicate: ack.duplicate === true,
+      recovered: Number.isSafeInteger(ack.recovered) ? ack.recovered : null
     };
   }
   return {

@@ -81,7 +81,7 @@ import {
   SW25_SUCCESS_VALUE_SOURCES,
   SW25_EFFECT_SCOPES
 } from "./effect-model.mjs";
-import { SW25_TRIGGER_EVENTS, SW25_TRIGGER_KINDS, normalizeSw25TriggerEvent, normalizeSw25TriggerKind, canonicalSw25TriggerDamageType, sw25TriggerEventKindAllowed } from "./trigger-engine.mjs";
+import { SW25_TRIGGER_EVENTS, SW25_TRIGGER_KINDS, normalizeSw25TriggerEvent, normalizeSw25TriggerKind, normalizeSw25ExcludedSpellEffectTypes, canonicalSw25TriggerDamageType, sw25TriggerEventKindAllowed } from "./trigger-engine.mjs";
 import { prepareSw25EffectRows } from "./effects-tab.mjs";
 import { normalizeSw25RuleElements } from "./rule-elements.mjs";
 import {
@@ -91,9 +91,53 @@ import {
   sw25TargetPossessesGrant,
   sw25TemporaryGrantById
 } from "../rules/temporary-grants.mjs";
+import { characterResourceMaximum, characterResourceValue, updateCharacterResourceValue } from "../rules/resources.mjs";
 
 /** Operations the service implements (relay + report vocabulary). */
 export const SW25_EFFECT_OPERATIONS = ["apply", "remove", "toggle", "refresh", "set-duration"];
+const pendingVampiricRecoveries = new Set();
+
+/**
+ * Record one eligible Vampiric Weapon recovery and heal its owning character.
+ * The application ledger is written first so a retry can never pay twice.
+ */
+export async function recoverSw25VampiricDamage(actor, { effectId, applicationId, amount } = {}) {
+  if (game?.user?.isGM !== true) return { ok: false, code: "not-gm" };
+  if (actor?.type !== "character" || typeof actor.update !== "function") {
+    return { ok: false, code: "invalid-attacker" };
+  }
+  if (typeof effectId !== "string" || !effectId.trim()
+    || typeof applicationId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(applicationId)
+    || !Number.isSafeInteger(amount) || amount <= 0) {
+    return { ok: false, code: "invalid-recovery" };
+  }
+  const effect = [...(actor.effects ?? [])].find(candidate => candidate.id === effectId);
+  const enchantment = normalizeSw25EquipmentEnchantment(effect?.system?.equipmentEnchantment);
+  if (!effect || effect.type !== SW25_EFFECT_SUBTYPE || effect.disabled === true || effect.active === false
+    || enchantment?.recoverHpFromDamageDealt !== true || enchantment.scope !== "melee") {
+    return { ok: false, code: "recovery-effect-not-found" };
+  }
+  const previous = Array.isArray(effect.system?.recoveryApplications) ? effect.system.recoveryApplications : [];
+  if (previous.includes(applicationId)) return { ok: true, duplicate: true, recovered: 0 };
+  if (previous.some(id => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id))) {
+    return { ok: false, code: "invalid-recovery-ledger" };
+  }
+  const key = `${actor.uuid ?? actor.id}:${effectId}:${applicationId}`;
+  if (pendingVampiricRecoveries.has(key)) return { ok: true, duplicate: true, recovered: 0 };
+  pendingVampiricRecoveries.add(key);
+  try {
+    await runAuthorizedServiceWrite(() => effect.update({
+      "system.recoveryApplications": [...previous, applicationId]
+    }));
+    const current = characterResourceValue(actor, "hp");
+    const maximum = characterResourceMaximum(actor, "hp");
+    const recovered = Math.min(amount, Math.max(0, maximum - current));
+    if (recovered > 0) await updateCharacterResourceValue(actor, "hp", current + recovered);
+    return { ok: true, duplicate: false, recovered };
+  } finally {
+    pendingVampiricRecoveries.delete(key);
+  }
+}
 
 /** Approved rank range (DEC-16 table: 1..10, 0 = no numeral). */
 const RANK_MIN = 0;
@@ -771,6 +815,8 @@ function triggerRejection(trigger) {
       }
     }
   }
+  if (trigger.excludedEffectTypes !== undefined && trigger.excludedEffectTypes !== null
+    && normalizeSw25ExcludedSpellEffectTypes(trigger.excludedEffectTypes) === undefined) return "invalid-trigger-effect-types";
   if (trigger.skipIfNoActions !== undefined && trigger.skipIfNoActions !== null
     && typeof trigger.skipIfNoActions !== "boolean") {
     return "invalid-trigger";
@@ -790,6 +836,7 @@ const TRIGGER_ERRORS = {
   "invalid-trigger-amount": "trigger.amount, when present, must be a non-negative finite number (null resolves the amount at fire time).",
   "invalid-trigger-uses": "trigger.uses, when present, must be a positive integer (null means unlimited during the effect's duration; the counter reaching 0 removes the effect).",
   "invalid-trigger-matchers": "trigger.damageTypes/sourceTypes, when present, must be lists of non-blank string tokens.",
+  "invalid-trigger-effect-types": "trigger.excludedEffectTypes, when present, must be a non-empty list of approved spell effect types.",
   "unknown-trigger-damage-type": "trigger.damageTypes entries must be stable damage-element ids, the physical/magical categories or the any sentinel (module/rules/damage-elements.mjs).",
   "incompatible-trigger-kind": "trigger.event×kind must pair an event with a kind an executing consumer answers: the damage-time kinds (reduce, immunity, absorb, reflect) run on damageTaken, heal/damage run on roundEnd/turnEnd, and attackTargeted has no implemented consumer yet."
 };
@@ -823,6 +870,8 @@ function normalizeTriggerField(trigger) {
       ? trigger.amount : null,
     damageTypes: matcherList(trigger.damageTypes, true),
     sourceTypes: matcherList(trigger.sourceTypes, false),
+    excludedEffectTypes: trigger.excludedEffectTypes !== undefined && trigger.excludedEffectTypes !== null
+      ? normalizeSw25ExcludedSpellEffectTypes(trigger.excludedEffectTypes) : null,
     uses: typeof trigger.uses === "number" && Number.isInteger(trigger.uses) && trigger.uses >= 1
       ? trigger.uses : null,
     skipIfNoActions: typeof trigger.skipIfNoActions === "boolean" ? trigger.skipIfNoActions : null,
@@ -1258,6 +1307,27 @@ export async function applySw25Effect(actor, application, { notify = false, deci
   if (equipmentEnchantment === undefined) {
     return { ok: false, code: "invalid-equipment-enchantment", error: "Unsupported equipment enchantment." };
   }
+  let cleanClothesItemUuid = null;
+  if (payload.cleanClothesItemUuid !== undefined && payload.cleanClothesItemUuid !== null) {
+    const requestedUuid = payload.cleanClothesItemUuid;
+    const ownedItems = actor.items instanceof Map
+      ? [...actor.items.values()]
+      : Array.isArray(actor.items)
+        ? actor.items
+        : Array.isArray(actor.items?.contents) ? actor.items.contents : [];
+    const selected = ownedItems.find(item =>
+      item && ["equipment", "armour"].includes(item.type)
+      && typeof requestedUuid === "string" && item.uuid === requestedUuid
+    );
+    if (!selected) {
+      return {
+        ok: false,
+        code: "invalid-clean-clothes-item",
+        error: "cleanClothesItemUuid must identify an equipment or armour Item owned by the target Actor."
+      };
+    }
+    cleanClothesItemUuid = selected.uuid;
+  }
   const temporaryGrantsValidation = validateTemporaryGrantsPayload(payload.temporaryGrants);
   if (!temporaryGrantsValidation.ok) {
     return { ok: false, code: temporaryGrantsValidation.code, error: temporaryGrantsValidation.error };
@@ -1386,6 +1456,7 @@ export async function applySw25Effect(actor, application, { notify = false, deci
     // null (an absent concealment is never invented).
     concealment,
     ...(equipmentEnchantment ? { equipmentEnchantment } : {}),
+    ...(cleanClothesItemUuid ? { cleanClothesItemUuid } : {}),
     // Presentation visibility (gmOnly): an effect the system's own interfaces
     // show only to GM users. Nothing mechanical derives from it (the duration
     // engine and effective values read documents directly); see the schema

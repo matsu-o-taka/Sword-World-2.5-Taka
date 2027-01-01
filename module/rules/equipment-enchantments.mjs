@@ -10,7 +10,7 @@ function activeEnchantments(actor) {
   for (const effect of resolveSw25BaseActor(actor)?.effects ?? []) {
     if (effect.type !== SW25_EFFECT_SUBTYPE || effect.disabled === true || effect.active === false) continue;
     const enchantment = normalizeSw25EquipmentEnchantment(effect.system?.equipmentEnchantment);
-    if (enchantment) entries.push({ enchantment, name: effect.name ?? effect.system.family });
+    if (enchantment) entries.push({ enchantment, name: effect.name ?? effect.system.family, effectId: effect.id ?? null });
   }
   return entries;
 }
@@ -24,10 +24,12 @@ export function resolveSw25EquipmentEnchantment({ actor, attackKind, permanentEl
   const permanent = isSw25DamageElementId(normalized) ? normalized : null;
   const result = {
     magicalWeapon: false, element: permanent, physicalDamageBonus: 0, accuracyBonus: 0,
-    accuracySources: [], criticalReduction: 0, defenseBonus: 0, sources: []
+    accuracySources: [], criticalReduction: 0, defenseBonus: 0, sources: [],
+    recoverHpFromDamageDealt: false, recoveryEffectIds: []
   };
   if (attackKind !== "melee" && attackKind !== "ranged") return result;
-  for (const { enchantment, name } of activeEnchantments(actor)) {
+  for (const { enchantment, name, effectId } of activeEnchantments(actor)) {
+    if (enchantment.scope === "armour") continue;
     if (enchantment.scope === "melee" && attackKind !== "melee") continue;
     if (enchantment.combatStyleId
       && (typeof combatStyleId !== "string" || enchantment.combatStyleId !== combatStyleId)) continue;
@@ -53,12 +55,27 @@ export function resolveSw25EquipmentEnchantment({ actor, attackKind, permanentEl
       }
     }
     if (!fixedValue) result.criticalReduction += enchantment.criticalReduction ?? 0;
+    if (enchantment.recoverHpFromDamageDealt) {
+      result.recoverHpFromDamageDealt = true;
+      if (effectId && !result.recoveryEffectIds.includes(effectId)) result.recoveryEffectIds.push(effectId);
+    }
     result.defenseBonus += enchantment.defenseBonus ?? 0;
     if (!enchantment.conditionalMagicalWeaponTypes && !enchantment.conditionalBonus
       || enchantment.magicalWeapon || conditionalMagicMatches || conditionalBonusMatches
       || enchantment.physicalDamageBonus !== 0 || enchantment.defenseBonus) result.sources.push(name);
   }
   return result;
+}
+
+function isArmourMaterialCandidate(item) {
+  if (item?.type !== "armour" || item.system?.equipped !== true) return false;
+  const sourceUrl = String(item.system?.sourceUrl ?? "");
+  const folderName = String(item.folder?.name ?? "");
+  try {
+    if (decodeURIComponent(new URL(sourceUrl).pathname.replace(/^\//, "")).toLowerCase() === "items:shields") return false;
+  } catch { /* missing/legacy source identity is not itself a shield signal */ }
+  if (/^(?:B|A|S|SS)-Rank Shields$/i.test(folderName.trim())) return false;
+  return item.system?.metallic !== true;
 }
 
 /**
@@ -69,6 +86,12 @@ export function resolveSw25EquipmentEnchantment({ actor, attackKind, permanentEl
 export function sw25EquipmentDefenseBonus(actor, combatStyleId = null) {
   return activeEnchantments(actor).reduce((total, { enchantment }) => {
     if (!enchantment.defenseBonus) return total;
+    if (enchantment.scope === "armour") {
+      const items = actor?.items?.values ? [...actor.items.values()] : [...(actor?.items ?? [])];
+      return items.some(isArmourMaterialCandidate)
+        ? total + enchantment.defenseBonus
+        : total;
+    }
     if (enchantment.combatStyleId
       && (typeof combatStyleId !== "string" || enchantment.combatStyleId !== combatStyleId)) return total;
     return total + enchantment.defenseBonus;
@@ -108,16 +131,50 @@ export async function declareSw25EnchantedAttackKind(actor, knownKind) {
  * never payload data.
  * @param {object|string} spell - Spell item or authored spell name
  *   (canonicalized exactly like the cast flow, leading ⏩/△ stripped).
- * @returns {object|null} `{ scope, magicalWeapon, element?, physicalDamageBonus,
- *   criticalReduction?, fixedPhysicalDamageBonus? }`, or null.
+ * @returns {object|null} A normalized reviewed equipment-enchantment payload,
+ *   or null.
  */
-export function sw25SpellEquipmentEnchantment(spell) {
+function m20BindingForSpell(spell) {
   const name = typeof spell === "string" ? spell : spell?.name;
   const mechanics = bindingsForSpell(name)?.mechanics;
   const binding = Array.isArray(mechanics) ? mechanics.find(row => row?.id === "M20") : null;
-  if (!binding || binding.reviewState !== "rule-validated") return null;
-  const { elementOptions: _elementOptions, ...payload } = binding.params ?? {};
+  return binding && binding.reviewState === "rule-validated" ? binding : null;
+}
+
+export function sw25SpellEquipmentEnchantment(spell) {
+  const binding = m20BindingForSpell(spell);
+  if (!binding) return null;
+  const params = binding.params ?? {};
+  // A paired binding (Balance Weapon) owns two target-specific payloads and
+  // has no single base payload. Its binding-only `pair` metadata must never be
+  // handed to the closed single-payload validator or persisted.
+  if (Object.hasOwn(params, "pair")) return null;
+  const { elementOptions: _elementOptions, physicalDamage: _physicalDamage, ...payload } = params;
+  if (params.recoverHpFromDamageDealt === true) {
+    payload.physicalDamageBonus ??= 0;
+    payload.physicalDamageNature = params.physicalDamage === true ? "physical" : null;
+  }
   return normalizeSw25EquipmentEnchantment(payload) ?? null;
+}
+
+/**
+ * The two target-specific payloads of a paired M20 binding, or null.
+ * Binding-only metadata: each returned payload is a fresh normalized object.
+ */
+export function sw25SpellEquipmentEnchantmentPair(spell) {
+  const binding = m20BindingForSpell(spell);
+  if (!binding) return null;
+  const params = binding.params ?? {};
+  if (!Object.hasOwn(params, "pair")
+    || Object.keys(params).some(key => key !== "pair")) return null;
+  const pair = params.pair;
+  if (!pair || typeof pair !== "object" || Array.isArray(pair)
+    || Object.keys(pair).length !== 2
+    || !Object.hasOwn(pair, "dull") || !Object.hasOwn(pair, "enchant")) return null;
+  const dull = normalizeSw25EquipmentEnchantment(pair.dull);
+  const enchant = normalizeSw25EquipmentEnchantment(pair.enchant);
+  if (!dull || !enchant) return null;
+  return { dull, enchant };
 }
 
 /**
@@ -125,10 +182,8 @@ export function sw25SpellEquipmentEnchantment(spell) {
  * binding-only: it is never part of the persisted equipment payload.
  */
 export function sw25SpellEquipmentEnchantmentChoices(spell) {
-  const name = typeof spell === "string" ? spell : spell?.name;
-  const mechanics = bindingsForSpell(name)?.mechanics;
-  const binding = Array.isArray(mechanics) ? mechanics.find(row => row?.id === "M20") : null;
-  if (!binding || binding.reviewState !== "rule-validated") return null;
+  const binding = m20BindingForSpell(spell);
+  if (!binding) return null;
   const options = binding.params?.elementOptions;
   return Array.isArray(options) && options.length > 0
     ? [...options]

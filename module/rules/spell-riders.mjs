@@ -16,7 +16,9 @@
 // resolution and runtime-registration fallback.
 
 import { bindingsForSpell } from "./spell-mechanics-catalog.mjs";
-import { normalizeSw25TriggerEvent, normalizeSw25TriggerKind } from "../effects/trigger-engine.mjs";
+import {
+  normalizeSw25TriggerEvent, normalizeSw25TriggerKind, normalizeSw25ExcludedSpellEffectTypes
+} from "../effects/trigger-engine.mjs";
 
 /** Whether a value is a valid changes array of { key, value } entries. */
 function isValidChanges(changes) {
@@ -232,6 +234,8 @@ function isValidTriggerParams(params) {
     if (list !== undefined && list !== null &&
       !(Array.isArray(list) && list.every(entry => typeof entry === "string" && entry.trim() !== ""))) return false;
   }
+  if (params.excludedEffectTypes !== undefined && params.excludedEffectTypes !== null
+    && normalizeSw25ExcludedSpellEffectTypes(params.excludedEffectTypes) === undefined) return false;
   if (params.uses !== undefined && params.uses !== null &&
     (typeof params.uses !== "number" || !Number.isInteger(params.uses) || params.uses < 1)) return false;
   if (params.skipIfNoActions !== undefined && params.skipIfNoActions !== null && typeof params.skipIfNoActions !== "boolean") return false;
@@ -262,6 +266,8 @@ function drivingTriggerBinding(spellName) {
       amount: params.amount ?? null,
       damageTypes: Array.isArray(params.damageTypes) ? [...params.damageTypes] : null,
       sourceTypes: Array.isArray(params.sourceTypes) ? [...params.sourceTypes] : null,
+      excludedEffectTypes: Array.isArray(params.excludedEffectTypes)
+        ? normalizeSw25ExcludedSpellEffectTypes(params.excludedEffectTypes) : null,
       uses: params.uses ?? null,
       skipIfNoActions: params.skipIfNoActions ?? null,
       castingClassId: typeof params.castingClassId === "string" && params.castingClassId.trim() !== "" ? params.castingClassId : null
@@ -369,6 +375,50 @@ export function sw25SpellRiders(spellName) {
     return { changes: [], choices: driving.choices.map(alternative => alternative.map(change => ({ ...change }))), source: "binding" };
   }
   return { changes: driving.changes.map(change => ({ ...change })), choices: null, source: "binding" };
+}
+
+/**
+ * Clean Clothes' resistance bonus is scoped to the exact selected Actor Item
+ * and to poison/disease effects. It deliberately does not require `equipped`:
+ * the printed rule also allows the cloth to touch skin. The selected Item
+ * must still be owned by this Actor when the check is made.
+ *
+ * @param {object} actor Target Actor.
+ * @param {"fortitude"|"willpower"} resistanceKey Check characteristic.
+ * @param {string|null} effectType Originating spell's normalized effect type.
+ * @returns {number} The applicable modifier (0 or +1).
+ */
+export function sw25CleanClothesResistanceBonus(actor, resistanceKey, effectType) {
+  const binding = bindingsForSpell("Clean Clothes");
+  const m04 = binding?.mechanics?.find(row => row?.id === "M04");
+  const m20 = binding?.mechanics?.find(row => row?.id === "M20");
+  if (m04?.reviewState !== "rule-validated" || m20?.reviewState !== "rule-validated"
+    || m04.provisional === true || m20.provisional === true) return 0;
+  const types = m04.params?.effectTypes;
+  const resistances = m04.params?.resistances;
+  if (!Array.isArray(types) || !types.includes(effectType)
+    || !["fortitude", "willpower"].includes(resistanceKey)) return 0;
+  const bonusText = resistances?.[resistanceKey === "fortitude" ? "Fortitude" : "Willpower"]?.[0];
+  if (bonusText !== "+1") return 0;
+  const items = actor?.items instanceof Map
+    ? [...actor.items.values()]
+    : Array.isArray(actor?.items)
+      ? actor.items
+      : Array.isArray(actor?.items?.contents) ? actor.items.contents : [];
+  const itemUuids = new Set(items
+    .filter(item => item && ["equipment", "armour"].includes(item.type) && typeof item.uuid === "string")
+    .map(item => item.uuid));
+  const effects = actor?.effects instanceof Map
+    ? [...actor.effects.values()]
+    : Array.isArray(actor?.effects)
+      ? actor.effects
+      : Array.isArray(actor?.effects?.contents) ? actor.effects.contents : [];
+  return effects.some(effect =>
+    effect?.type === "sw25Effect" && effect.disabled !== true && effect.active !== false
+    && effect.system?.family === "Clean Clothes"
+    && typeof effect.system?.cleanClothesItemUuid === "string"
+    && itemUuids.has(effect.system.cleanClothesItemUuid)
+  ) ? 1 : 0;
 }
 
 /**

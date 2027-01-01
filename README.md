@@ -4,7 +4,7 @@
 
 This fork adds Sword World 2.5 rules, character-sheet improvements, combat tools and quality-of-life features to Foundry VTT.
 
-![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.31.0%2B-blue)
+![Foundry VTT version](https://img.shields.io/badge/Foundry-V14%2B-orange) ![System](https://img.shields.io/badge/System-sw25--taka%200.32.0%2B-blue)
 
 ## Features
 
@@ -35,6 +35,14 @@ https://raw.githubusercontent.com/matsu-o-taka/Sword-World-2.5-Taka/main/system.
 The system requires Foundry VTT v14 or newer.
 
 ## Recent releases
+
+### v0.32.0 - M20 equipment-enchantment family
+
+- Completed the reviewed M20 enchantment family, including Clean Clothes, Vampiric Weapon, Resistant Clothes, Sacred Weapon/Vice Weapon, and Balance Weapon.
+- Added paired Dull Weapon/Enchant Weapon targeting with linked resistance and per-target effect payloads for Balance Weapon.
+- Added repeatable Vampiric Weapon recovery on eligible physical damage and Resistant Clothes' armour-aware Defense and spell-damage handling.
+- Added metallic-armour import and existing-item backfill, plus exact-garment association and conditional poison/disease resistance for Clean Clothes.
+- Preserved the existing Sacred Shield M14 damage reduction and added source identity for monster attacks.
 
 ### v0.31.0 - Weapon enchantments
 

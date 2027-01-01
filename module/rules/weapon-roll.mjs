@@ -41,8 +41,13 @@ function enchantmentDamageNote(enchantment) {
   return `<p class="sw25-weapon-enchantment"><strong>${enchantment.sources.map(esc).join(", ")}:</strong> ${details.filter(Boolean).map(esc).join(" · ")}</p>`;
 }
 
-function enchantedDamageContext(base, enchantment) {
-  return enchantment.magicalWeapon ? { ...base, element: enchantment.element, magicalWeapon: true } : base;
+function enchantedDamageContext(base, enchantment, actor) {
+  return {
+    ...(enchantment.magicalWeapon ? { ...base, element: enchantment.element, magicalWeapon: true } : base),
+    attackerActorUuid: actor?.uuid ?? null,
+    recoverHpFromDamageDealt: enchantment.recoverHpFromDamageDealt === true,
+    recoveryEffectIds: enchantment.recoveryEffectIds ?? []
+  };
 }
 
 async function targetActorFromUuid(targetActorUuid) {
@@ -58,7 +63,10 @@ async function targetActorFromUuid(targetActorUuid) {
 export async function rollMonsterWeaponDamage({ actor, style, attackKind, targetActorUuid = null }) {
   const kind = attackKind === undefined ? await declareSw25EnchantedAttackKind(actor, style.attackKind) : attackKind;
   const targetActor = await targetActorFromUuid(targetActorUuid);
-  const base = incomingDamageContext({ system: style });
+  // Monster styles are plain combat rows rather than embedded Weapon Items,
+  // so incomingDamageContext cannot infer the source Actor UUID. Carry it at
+  // the emitter boundary for M14 sourceTypes matching (e.g. Sacred Shield).
+  const base = { ...incomingDamageContext({ system: style }), sourceUuid: actor?.uuid ?? null };
   const enchantment = resolveSw25EquipmentEnchantment({
     actor, attackKind: kind, permanentElement: base.element, fixedValue: true, targetActor,
     combatStyleId: typeof style.id === "string" && style.id.trim() !== ""
@@ -67,7 +75,7 @@ export async function rollMonsterWeaponDamage({ actor, style, attackKind, target
   });
   const roll = await new Roll(monsterDamageFormula(style.damage)).evaluate();
   const total = roll.total + enchantment.physicalDamageBonus;
-  const context = enchantedDamageContext(base, enchantment);
+  const context = enchantedDamageContext(base, enchantment, actor);
   await roll.toMessage({
     speaker: ChatMessage.getSpeaker({ actor }),
     flavor: `<div>${esc(actor.name)} — ${esc(style.style || "Attack")} Damage${enchantmentDamageNote(enchantment)}${damageApplicationButton(total, "physical", true, null, targetActorUuid, context)}</div>`
@@ -143,7 +151,7 @@ export async function rollWeaponDamage({ actor, weapon, attackingClass, combatSt
           <div class="sw25-damage-stat-detail" id="${totalId}" style="display:none;"><ul class="sw25-roll-breakdown">${chainRows}<li><strong>Accumulated table damage:</strong> ${powerTotal}</li><li><strong>${foundry.utils.escapeHTML(attackingClass?.name ?? "Class")} level:</strong> ${damage.classLevel}</li><li><strong>${damage.gun ? "Intelligence" : "Strength"} bonus:</strong> ${signedValue(damage.bonus)}</li><li><strong>Weapon additional damage:</strong> ${signedValue(damage.additionalDamage)}</li><li><strong>Additional damage:</strong> ${signedValue(baseSituationalDamage)}</li>${(effectSituationalDamage !== 0 || situationalDamageSources.length) ? `<li><strong>Effects:</strong> ${signedValue(effectSituationalDamage)}${sw25EffectSourcesSuffix(situationalDamageSources, esc)}</li>` : ""}<li><strong>Extra Damage:</strong> ${signedValue(damage.classLevel + damage.bonus + damage.additionalDamage + situationalDamage)}</li><li class="sw25-damage-breakdown-final"><strong>Final damage:</strong> ${total}</li></ul></div>
         </div>
         ${enchantmentDamageNote(enchantment)}
-        ${damageApplicationButton(total, "physical", false, combatStyleId, targetActorUuid, enchantedDamageContext(base, enchantment))}
+        ${damageApplicationButton(total, "physical", false, combatStyleId, targetActorUuid, enchantedDamageContext(base, enchantment, actor))}
       </div>`
   });
   return { criticalFailure:false, total, critical, chain:chain.rolls };

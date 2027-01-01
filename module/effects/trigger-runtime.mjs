@@ -32,6 +32,7 @@
 // damage-application's module graph contains no duration-engine import.
 
 import { SW25_DAMAGE_ELEMENT_ANY } from "../rules/damage-elements.mjs";
+import { SW25_SPELL_EFFECT_TYPES } from "../rules/spell-mechanics-catalog.mjs";
 import { sw25CreatureTypeMatches } from "../rules/spell-riders.mjs";
 import { resolveSw25BaseActor } from "../rules/actor-identity.mjs";
 import { refreshSw25Effect, removeSw25Effect } from "./effect-service.mjs";
@@ -102,6 +103,18 @@ export function sw25TriggerDamageTypesMatch(damageTypes, damage) {
 export function sw25TriggerSourceTypesMatch(sourceTypes, sourceMonsterType) {
   if (!Array.isArray(sourceTypes) || sourceTypes.length === 0) return true;
   return sw25CreatureTypeMatches(sourceMonsterType, sourceTypes);
+}
+
+/**
+ * An effect-type exclusion is meaningful only when the incoming spell
+ * identified a recognized type. Missing or unknown type data cannot establish
+ * eligibility and therefore does not match.
+ */
+export function sw25TriggerExcludedEffectTypesMatch(excludedEffectTypes, spellEffectType) {
+  if (!Array.isArray(excludedEffectTypes) || excludedEffectTypes.length === 0) return true;
+  if (typeof spellEffectType !== "string") return false;
+  const type = spellEffectType.trim().toLowerCase();
+  return SW25_SPELL_EFFECT_TYPES.includes(type) && !excludedEffectTypes.includes(type);
 }
 
 /**

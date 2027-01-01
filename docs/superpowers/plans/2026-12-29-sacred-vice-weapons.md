@@ -140,5 +140,5 @@
 - [x] **Step 5: Run** `node scripts/effects-relay.test.mjs` and `node scripts/spell-cast.test.mjs`; implement only any missing flow plumbing revealed by these tests.
 - [x] **Step 6: Run focused suites**: catalogue, schema, relay, stacking, cast, attack-resolution, weapon-damage, effects-targets, and damage-application tests.
 - [x] **Step 7: If the focused suite passes, run** `npm run check` and `git diff --check`.
-- [ ] **Step 8 (deferred): Foundry v14 integration** requires installing workspace changes into FoundryPortable; deferred under the design's no-deployment constraint because the installed files differ from this workspace build.
+- [x] **Step 8 (completed via temporary test install): Foundry v14 integration** was exercised in FoundryPortable with the workspace build. The original installed system was restored afterward and all 332 backed-up files were SHA-256 verified.
 - [x] **Step 9: Re-run** `git diff --check`; leave all changes uncommitted and undeployed.

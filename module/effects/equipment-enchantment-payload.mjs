@@ -3,7 +3,9 @@ import { isSw25DamageElementId, normalizeSw25DamageElement } from "../rules/dama
 const keys = new Set([
   "scope", "magicalWeapon", "element", "physicalDamageBonus",
   "conditionalMagicalWeaponTypes", "conditionalBonus",
-  "criticalReduction", "fixedPhysicalDamageBonus", "defenseBonus", "combatStyleId"
+  "criticalReduction", "fixedPhysicalDamageBonus", "defenseBonus", "combatStyleId",
+  "physicalDamageNature", "recoverHpFromDamageDealt", "requiresEquipped", "metallic",
+  "eligibleSpellDamageReduction"
 ]);
 
 /**
@@ -13,12 +15,28 @@ const keys = new Set([
 export function normalizeSw25EquipmentEnchantment(value) {
   if (value == null) return null;
   if (typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !keys.has(key))) return undefined;
+  if (value.scope === "armour") {
+    const expected = ["scope", "requiresEquipped", "metallic", "defenseBonus", "eligibleSpellDamageReduction"];
+    if (Object.keys(value).length !== expected.length
+      || expected.some(key => !Object.hasOwn(value, key))
+      || value.requiresEquipped !== true || value.metallic !== false
+      || !Number.isSafeInteger(value.defenseBonus) || value.defenseBonus < 1
+      || !Number.isSafeInteger(value.eligibleSpellDamageReduction) || value.eligibleSpellDamageReduction < 1) return undefined;
+    return {
+      scope: "armour", requiresEquipped: true, metallic: false,
+      defenseBonus: value.defenseBonus,
+      eligibleSpellDamageReduction: value.eligibleSpellDamageReduction
+    };
+  }
   const {
     scope, magicalWeapon, physicalDamageBonus, criticalReduction, fixedPhysicalDamageBonus,
-    defenseBonus, combatStyleId, conditionalMagicalWeaponTypes, conditionalBonus
+    defenseBonus, combatStyleId, conditionalMagicalWeaponTypes, conditionalBonus,
+    physicalDamageNature, recoverHpFromDamageDealt
   } = value;
   if ((scope !== "weapon" && scope !== "melee") || typeof magicalWeapon !== "boolean"
     || !Number.isSafeInteger(physicalDamageBonus)) return undefined;
+  if (Object.hasOwn(value, "requiresEquipped") || Object.hasOwn(value, "metallic")
+    || Object.hasOwn(value, "eligibleSpellDamageReduction")) return undefined;
   if (Object.hasOwn(value, "conditionalMagicalWeaponTypes")
     && (!Array.isArray(conditionalMagicalWeaponTypes) || conditionalMagicalWeaponTypes.length === 0
       || !conditionalMagicalWeaponTypes.every(type => typeof type === "string" && type.trim() !== ""))) return undefined;
@@ -32,6 +50,11 @@ export function normalizeSw25EquipmentEnchantment(value) {
   }
   const element = normalizeSw25DamageElement(value.element);
   if (Object.hasOwn(value, "element") && (!magicalWeapon || typeof value.element !== "string" || !isSw25DamageElementId(element))) return undefined;
+  const hasRecovery = Object.hasOwn(value, "recoverHpFromDamageDealt");
+  if (Object.hasOwn(value, "physicalDamageNature") && physicalDamageNature !== "physical") return undefined;
+  if (hasRecovery && (recoverHpFromDamageDealt !== true || scope !== "melee"
+    || !magicalWeapon || element !== "curse" || physicalDamageNature !== "physical")) return undefined;
+  if (physicalDamageNature !== undefined && !hasRecovery) return undefined;
   const specialDamage = Object.hasOwn(value, "criticalReduction") || Object.hasOwn(value, "fixedPhysicalDamageBonus");
   if (specialDamage && (!magicalWeapon || !Number.isSafeInteger(criticalReduction) || criticalReduction < 1
     || !Number.isSafeInteger(fixedPhysicalDamageBonus))) return undefined;
@@ -52,6 +75,7 @@ export function normalizeSw25EquipmentEnchantment(value) {
         physicalDamage: conditionalBonus.physicalDamage
       }
     } : {}),
+    ...(hasRecovery ? { physicalDamageNature, recoverHpFromDamageDealt: true } : {}),
     ...(specialDamage ? { criticalReduction, fixedPhysicalDamageBonus } : {}),
     ...(hasDefenseBonus ? { defenseBonus } : {}),
     ...(Object.hasOwn(value, "combatStyleId") ? { combatStyleId: combatStyleId.trim() } : {})

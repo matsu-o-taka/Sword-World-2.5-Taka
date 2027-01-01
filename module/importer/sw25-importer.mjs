@@ -1474,6 +1474,47 @@ export class SW25Importer {
     return [];
   }
 
+  static armourMetallicForSource(sourceUrl = "") {
+    try {
+      const slug = decodeURIComponent(new URL(sourceUrl).pathname.replace(/^\//, "")).toLowerCase();
+      if (slug === "items:metal-armor") return true;
+      if (slug === "items:nonmetallic-armor") return false;
+    } catch { /* an unrecognized/malformed source has no material classification */ }
+    return undefined;
+  }
+
+  /**
+   * Backfill only `system.metallic` on recognized world armour folders.
+   * Embedded Items are not traversed; shields and unclassified folders remain
+   * untouched. This is intentionally an explicit migration helper, not an
+   * automatic world-ready write.
+   */
+  static async updateExistingArmourMetallic(items = globalThis.game?.items ?? []) {
+    const folderMaterial = name => {
+      const value = String(name ?? "").trim();
+      if (/^(?:B|A|S|SS)-Rank Metal Armor$/i.test(value)) return true;
+      if (/^(?:B|A|S|SS)-Rank Nonmetallic Armor$/i.test(value)) return false;
+      return undefined;
+    };
+    let updated = 0;
+    let skipped = 0;
+    const worldItems = typeof items?.values === "function" ? items.values() : items ?? [];
+    for (const item of worldItems) {
+      if (item?.type !== "armour") {
+        skipped += 1;
+        continue;
+      }
+      const metallic = folderMaterial(item.folder?.name);
+      if (metallic === undefined || item.system?.metallic === metallic) {
+        skipped += 1;
+        continue;
+      }
+      await item.update({ "system.metallic": metallic });
+      updated += 1;
+    }
+    return { updated, skipped };
+  }
+
   static async chooseArmourTable(tables, actor, sourceUrl) {
     const fallback = this.armourFallbackTables(sourceUrl);
     const parsed = Array.isArray(tables) ? tables.filter(table => Array.isArray(table.items) && table.items.length) : [];
@@ -1495,7 +1536,8 @@ export class SW25Importer {
     const chosen=await new Promise(resolve=>new Dialog({title:table.name,content:`<form><div class="form-group"><label>Armour</label><select name="item">${rows}</select></div></form>`,buttons:{import:{label:"Import",callback:h=>resolve(Number(h.find('[name=item]').val()))},cancel:{label:"Cancel",callback:()=>resolve(null)}},default:"import",close:()=>resolve(null)}).render(true));
     if (chosen===null) return {name:"Armour import cancelled"};
     const item=table.items[chosen];
-    const document={name:item.name,type:"armour",system:{minStrength:item.minStrength,evasion:item.evasion,defence:item.defence,magicalDefence:item.magicalDefence,notes:item.notes,description:item.notes,equipped:Boolean(actor),sourceUrl}};
+    const metallic = this.armourMetallicForSource(sourceUrl);
+    const document={name:item.name,type:"armour",system:{minStrength:item.minStrength,evasion:item.evasion,defence:item.defence,magicalDefence:item.magicalDefence,notes:item.notes,description:item.notes,equipped:Boolean(actor),sourceUrl,...(typeof metallic === "boolean" ? { metallic } : {})}};
     const created=actor ? (await actor.createEmbeddedDocuments("Item",[document]))[0] : await Item.create(document);
     actor?.sheet?.render(false); return created;
   }

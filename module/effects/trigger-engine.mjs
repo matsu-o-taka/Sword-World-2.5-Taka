@@ -61,6 +61,7 @@
 //     the Power-table resolution of rolled `damage` responses.
 
 import { SW25_DAMAGE_ELEMENT_ANY, normalizeSw25DamageElement, isSw25DamageElementId } from "../rules/damage-elements.mjs";
+import { SW25_SPELL_EFFECT_TYPES } from "../rules/spell-mechanics-catalog.mjs";
 
 /** Closed trigger event vocabulary (see the module header). */
 export const SW25_TRIGGER_EVENTS = Object.freeze([
@@ -87,6 +88,7 @@ export const SW25_TRIGGER_KEYS = Object.freeze([
   "amount",
   "damageTypes",
   "sourceTypes",
+  "excludedEffectTypes",
   "uses",
   "skipIfNoActions",
   "castingClassId"
@@ -170,4 +172,17 @@ export function canonicalSw25TriggerDamageType(value) {
   const element = normalizeSw25DamageElement(trimmed);
   if (element !== null && isSw25DamageElementId(element)) return element;
   return null;
+}
+
+/** Canonicalize a non-empty exclusion list of spell effect types. */
+export function normalizeSw25ExcludedSpellEffectTypes(value) {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const result = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") return undefined;
+    const type = entry.trim().toLowerCase();
+    if (!SW25_SPELL_EFFECT_TYPES.includes(type)) return undefined;
+    if (!result.includes(type)) result.push(type);
+  }
+  return result.length ? result : null;
 }

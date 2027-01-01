@@ -212,7 +212,7 @@ const BASE = {
   changes: [{ key: "system.hp.max", type: "add", value: 5, phase: "initial", priority: 1 }]
 };
 
-// The canonical eight-key persisted shape. Key order matches the canonical
+// The canonical nine-key persisted shape. Key order matches the canonical
 // write order (the normalizer compares JSON strings to derive `changed`).
 const CANONICAL_TRIGGER = {
   event: "damageTaken",
@@ -220,6 +220,7 @@ const CANONICAL_TRIGGER = {
   amount: 3,
   damageTypes: ["physical"],
   sourceTypes: ["barbarous", "undead"],
+  excludedEffectTypes: null,
   uses: 2,
   skipIfNoActions: null,
   castingClassId: null
@@ -237,7 +238,7 @@ console.log("=== Trigger engine: closed event/kind vocabularies ===");
   assert.deepEqual(SW25_TRIGGER_KINDS, ["reduce", "immunity", "absorb", "reflect", "heal", "damage"]);
   assert.equal(new Set(SW25_TRIGGER_KINDS).size, 6);
   assert.deepEqual(SW25_TRIGGER_KEYS, [
-    "event", "kind", "amount", "damageTypes", "sourceTypes", "uses",
+    "event", "kind", "amount", "damageTypes", "sourceTypes", "excludedEffectTypes", "uses",
     "skipIfNoActions", "castingClassId"
   ]);
 
@@ -331,6 +332,7 @@ console.log("=== Trigger engine: system.trigger repair normalization ===");
     amount: 3,
     damageTypes: null,
     sourceTypes: null,
+    excludedEffectTypes: null,
     uses: null,
     skipIfNoActions: null,
     castingClassId: "class-abc"
@@ -358,7 +360,7 @@ console.log("=== Trigger engine: system.trigger repair normalization ===");
   assert.deepEqual(codes(missingEvent), ["review:trigger-missing-event"]);
   assert.deepEqual(missingEvent.data.trigger, {
     event: null, kind: "reduce", amount: 3,
-    damageTypes: null, sourceTypes: null, uses: null,
+    damageTypes: null, sourceTypes: null, excludedEffectTypes: null, uses: null,
     skipIfNoActions: null, castingClassId: null
   });
   const missingKind = normalizeSw25EffectSystem({
@@ -483,7 +485,7 @@ console.log("=== Trigger engine: EffectService transport + rejections ===");
   setGm();
   const hero = new MockActor("trigger-hero", "Trigger Hero");
 
-  // Positive transport: the application persists the canonical eight-key
+  // Positive transport: the application persists the canonical nine-key
   // shape (absent optional keys normalize to null, never undefined).
   const applied = await service.applySw25Effect(hero, {
     family: "Sacred Shield",
@@ -501,7 +503,7 @@ console.log("=== Trigger engine: EffectService transport + rejections ===");
   assert.deepEqual(created.system.trigger, {
     event: "damageTaken", kind: "reduce", amount: 3,
     damageTypes: ["physical"], sourceTypes: ["barbarous", "undead"],
-    uses: null, skipIfNoActions: null, castingClassId: null
+    excludedEffectTypes: null, uses: null, skipIfNoActions: null, castingClassId: null
   });
 
   // Event/kind spellings canonicalize at the source like they do in repair.
@@ -740,6 +742,31 @@ triggerSourceDocs.set("Actor.wild-beast", sourceBeast);
 }
 
 {
+  setGm();
+  const resistant = triggerEffect("ef-resistance-filter", {
+    event: "damageTaken", kind: "reduce", amount: 1, damageTypes: ["magical"],
+    sourceTypes: [], excludedEffectTypes: ["poison", "disease", "curse", "psychic"],
+    uses: null, skipIfNoActions: null, castingClassId: null
+  }, { name: "Resistant Clothes" });
+  const target = triggerMonster({ defense: 0, hp: 100, effects: [resistant] });
+  const eligible = await applyDamage({
+    actor: target, total: 5, damageType: "magical", spellEffectType: "magical"
+  });
+  assert.equal(eligible.applied, 4, "eligible spell damage is reduced by 1");
+  for (const effectType of ["poison", "disease", "curse", "psychic", null, "unverified"]) {
+    const result = await applyDamage({
+      actor: target, total: 5, damageType: "magical", spellEffectType: effectType
+    });
+    assert.equal(result.applied, 5,
+      `${String(effectType)} / missing effectType does not match Resistant Clothes`);
+  }
+  const physical = await applyDamage({
+    actor: target, total: 5, damageType: "physical", spellEffectType: "magical"
+  });
+  assert.equal(physical.applied, 5, "physical damage is never reduced by the spell-damage clause");
+}
+
+{
   // Limited uses: every firing decrements the counter in place; reaching 0
   // removes the effect (Blink precedent, CR II p. 131).
   setGm();
@@ -794,7 +821,7 @@ triggerSourceDocs.set("Actor.wild-beast", sourceBeast);
   setGm();
   const absorb = triggerEffect("ef-absorb", {
     event: "damageTaken", kind: "absorb", amount: null,
-    damageTypes: null, sourceTypes: null,
+    damageTypes: null, sourceTypes: null, excludedEffectTypes: null,
     uses: 1, skipIfNoActions: null, castingClassId: null
   }, { name: "Absorb Magic" });
   const target = triggerMonster({ defense: 0, hp: 20, mp: 0, effects: [absorb] });
@@ -1221,7 +1248,7 @@ const { sw25SpellTrigger } = await import("../module/rules/spell-riders.mjs");
   assert.deepEqual(trigger, {
     event: "damageTaken", kind: "reduce", amount: 3,
     damageTypes: ["physical"], sourceTypes: ["barbarous", "undead"],
-    uses: null, skipIfNoActions: null, castingClassId: null
+    excludedEffectTypes: null, uses: null, skipIfNoActions: null, castingClassId: null
   });
 }
 
@@ -1231,7 +1258,7 @@ const { sw25SpellTrigger } = await import("../module/rules/spell-riders.mjs");
   const trigger = sw25SpellTrigger("Raging Earth");
   assert.deepEqual(trigger, {
     event: "turnEnd", kind: "heal", amount: 3,
-    damageTypes: null, sourceTypes: null,
+    damageTypes: null, sourceTypes: null, excludedEffectTypes: null,
     uses: null, skipIfNoActions: null, castingClassId: null
   });
 }
@@ -1245,7 +1272,7 @@ const { sw25SpellTrigger } = await import("../module/rules/spell-riders.mjs");
   const trigger = sw25SpellTrigger("Blade Barrier");
   assert.deepEqual(trigger, {
     event: "turnEnd", kind: "damage", amount: null,
-    damageTypes: ["slashing"], sourceTypes: null,
+    damageTypes: ["slashing"], sourceTypes: null, excludedEffectTypes: null,
     uses: null, skipIfNoActions: true, castingClassId: null
   });
 }

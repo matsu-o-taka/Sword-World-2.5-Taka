@@ -1213,7 +1213,7 @@ initializeEffectRelay();
   assert.deepEqual(effect.system.trigger, {
     event: "damageTaken", kind: "reduce", amount: 3,
     damageTypes: ["physical"], sourceTypes: ["barbarous", "undead"],
-    uses: null, skipIfNoActions: null, castingClassId: null
+    excludedEffectTypes: null, uses: null, skipIfNoActions: null, castingClassId: null
   }, "the trigger payload survives the relay whitelist (Phase 4 M14/M15)");
 
   resetWorld();
@@ -1364,7 +1364,106 @@ initializeEffectRelay();
   });
   assert.equal(sacred.ok, true, "the conditional Sacred Weapon payload crosses the same relay");
   assert.deepEqual(actor.effects.at(-1).system.equipmentEnchantment, sacredPayload);
+  const resistantPayload = {
+    scope: "armour", requiresEquipped: true, metallic: false,
+    defenseBonus: 1, eligibleSpellDamageReduction: 1
+  };
+  const resistant = await requestSw25EffectOperation("apply", {
+    actorUuid: actor.uuid, family: "Resistant Clothes", rank: 0, cast: { successValue: 1 },
+    equipmentEnchantment: resistantPayload,
+    trigger: {
+      event: "damageTaken", kind: "reduce", amount: 1, damageTypes: ["magical"],
+      excludedEffectTypes: ["poison", "disease", "curse", "psychic"]
+    }
+  });
+  assert.equal(resistant.ok, true, `Resistant Clothes payload and filter validate: ${JSON.stringify(resistant)}`);
+  assert.deepEqual(actor.effects.at(-1).system.trigger.excludedEffectTypes,
+    ["poison", "disease", "curse", "psychic"]);
   resetWorld();
+}
+
+{
+  resetWorld();
+  setPlayer();
+  const actor = new MockActor("clean-clothes-relay", "Clean Clothes Relay Probe");
+  const garment = {
+    type: "equipment", id: "coat", uuid: `${actor.uuid}.Item.coat`,
+    name: "Travel Coat", system: {}
+  };
+  actor.items = [garment];
+  actorsCollection.push(actor);
+  const result = await requestSw25EffectOperation("apply", {
+    actorUuid: actor.uuid,
+    family: "Clean Clothes",
+    rank: 0,
+    cast: { successValue: 1 },
+    cleanClothesItemUuid: garment.uuid
+  });
+  assert.equal(result.ok, true, "the selected owned garment UUID crosses the relay and validates at EffectService");
+  assert.equal(actor.effects[0].system.cleanClothesItemUuid, garment.uuid,
+    "the exact selected Item identity is persisted after GM relay execution");
+  const forged = await requestSw25EffectOperation("apply", {
+    actorUuid: actor.uuid,
+    family: "Clean Clothes",
+    rank: 0,
+    cast: { successValue: 1 },
+    cleanClothesItemUuid: "Actor.other.Item.not-owned"
+  });
+  assert.equal(forged.ok, false, "an Item UUID not owned by the target cannot be persisted");
+  assert.equal(forged.code, "invalid-clean-clothes-item");
+  assert.equal(actor.effects.length, 1, "the forged selected Item creates no effect");
+  resetWorld();
+  console.log("  Clean Clothes exact Item UUID survives relay and owner validation");
+}
+
+{
+  resetWorld();
+  setPlayer();
+  const actor = new MockActor("vampiric-relay", "Vampiric Relay Probe");
+  actor.system = { hp: { value: 4, max: 10 } };
+  actor.update = async changes => {
+    actor.system.hp.value = changes["system.hp.value"];
+    return actor;
+  };
+  const effect = new MockEffect({
+    id: "vampiric-effect", type: "sw25Effect", name: "Vampiric Weapon",
+    system: {
+      family: "Vampiric Weapon",
+      recoveryApplications: [],
+      equipmentEnchantment: {
+        scope: "melee", magicalWeapon: true, element: "curse",
+        physicalDamageBonus: 0, physicalDamageNature: "physical",
+        recoverHpFromDamageDealt: true
+      }
+    }
+  });
+  actor.effects.push(effect);
+  actorsCollection.push(actor);
+  const request = { actorUuid: actor.uuid, effectId: effect.id, applicationId: "attack-card-1", amount: 8 };
+  const first = await requestSw25EffectOperation("recover-damage", request);
+  assert.equal(first.ok, true, "the validated recovery request executes through the designated GM");
+  assert.equal(actor.system.hp.value, 10, "recovery clamps to the character's effective HP maximum");
+  assert.deepEqual(effect.system.recoveryApplications, ["attack-card-1"],
+    "the service durably records the application identity");
+  const duplicate = await requestSw25EffectOperation("recover-damage", request);
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.duplicate, true, "the same application is an idempotent success");
+  assert.equal(actor.system.hp.value, 10, "duplicate relay cannot recover twice");
+  actor.system.hp.value = 4;
+  const concurrentRequest = { ...request, applicationId: "attack-card-concurrent", amount: 3 };
+  await Promise.all([
+    requestSw25EffectOperation("recover-damage", concurrentRequest),
+    requestSw25EffectOperation("recover-damage", concurrentRequest)
+  ]);
+  assert.equal(actor.system.hp.value, 7, "concurrent duplicate requests pay exactly once");
+  assert.equal(effect.system.recoveryApplications.filter(id => id === "attack-card-concurrent").length, 1,
+    "concurrent requests append one durable identity");
+  const malformed = await requestSw25EffectOperation("recover-damage", {
+    ...request, applicationId: "../other", amount: -1
+  });
+  assert.equal(malformed.code, "invalid-recovery", "malformed identity and amount are rejected");
+  resetWorld();
+  console.log("  Vampiric Weapon recovery is GM-serviced, idempotent, and HP-capped");
 }
 
 console.log("effects-relay.test.mjs: all relay/service assertions passed.");

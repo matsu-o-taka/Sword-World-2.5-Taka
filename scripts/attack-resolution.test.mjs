@@ -24,6 +24,7 @@ import { assembleRollFormula, signedValue } from "../module/rules/roll-modifiers
 import { staticAccuracy } from "../module/combat/evasion-challenge.mjs";
 import { parseMonsterPage, validateMonsterProfile } from "../module/importer/monster-parser.mjs";
 import { readMonsterActorCombatStyles } from "../module/actor/monster-sheet-data.mjs";
+import { sw25EquipmentDefenseBonus, sw25SpellEquipmentEnchantment } from "../module/rules/equipment-enchantments.mjs";
 
 // ---------------------------------------------------------------------------
 // Foundry mocks
@@ -104,6 +105,39 @@ globalThis.ui = {
   }
 };
 globalThis.canvas = { tokens: { controlled: [] } };
+
+{
+  assert.deepEqual(sw25SpellEquipmentEnchantment("Resistant Clothes"), {
+    scope: "armour", requiresEquipped: true, metallic: false,
+    defenseBonus: 1, eligibleSpellDamageReduction: 1
+  }, "Resistant Clothes has a closed reviewed armor-aware payload");
+  const effect = {
+    type: "sw25Effect", name: "Resistant Clothes",
+    system: { equipmentEnchantment: sw25SpellEquipmentEnchantment("Resistant Clothes") }
+  };
+  const wearer = { type: "character", items: [
+    { type: "armour", system: { equipped: true, metallic: false } }
+  ], effects: [effect] };
+  assert.equal(sw25EquipmentDefenseBonus(wearer), 1,
+    "equipped nonmetallic armour activates Resistant Clothes Defense +1");
+  wearer.items[0].system.metallic = true;
+  assert.equal(sw25EquipmentDefenseBonus(wearer), 0, "metallic armour does not activate the Defense rider");
+  wearer.items[0].system.metallic = undefined;
+  assert.equal(sw25EquipmentDefenseBonus(wearer), 1, "absent legacy metallic data is treated as nonmetallic");
+  wearer.items[0].system.equipped = false;
+  assert.equal(sw25EquipmentDefenseBonus(wearer), 0, "unequipped armour does not activate the Defense rider");
+  wearer.items = [{ type: "armour", system: { equipped: true, metallic: false, sourceUrl: "https://sw25.wikidot.com/items:shields" } }];
+  assert.equal(sw25EquipmentDefenseBonus(wearer), 0, "a shield is not treated as eligible armour");
+  wearer.items = [
+    { type: "armour", system: { equipped: true, metallic: false } },
+    { type: "armour", system: { equipped: true, metallic: false } }
+  ];
+  assert.equal(sw25EquipmentDefenseBonus(wearer), 1, "one active Resistant Clothes effect grants one Defense bonus, not one per armour Item");
+  wearer.items = [];
+  assert.equal(sw25EquipmentDefenseBonus(wearer), 0, "an actor without armour receives no Defense bonus");
+  assert.equal(sw25EquipmentDefenseBonus({ type: "character", items: [], effects: [] }), 0,
+    "unrelated actors receive no Resistant Clothes Defense bonus");
+}
 
 const queueRolls = (...results) => { rollQueue = [...results]; };
 

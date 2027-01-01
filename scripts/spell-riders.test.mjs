@@ -106,7 +106,9 @@ console.log("=== M04 riders: heuristic params never drive behavior (non-legacy s
     for (const binding of spell.mechanics ?? []) {
       if (binding.id !== "M04") continue;
       const hasStructure = Array.isArray(binding.params?.changes) || Array.isArray(binding.params?.choices);
-      if (binding.reviewState === "rule-validated" && !hasStructure) ruleValidatedUnstructured++;
+      const cleanClothesResistance = binding.params?.family === "resistances"
+        && Array.isArray(binding.params?.effectTypes);
+      if (binding.reviewState === "rule-validated" && !hasStructure && !cleanClothesResistance) ruleValidatedUnstructured++;
       if (binding.reviewState !== "rule-validated") {
         assert.equal(hasStructure, false, `${spell.key}: a non-rule-validated M04 binding never carries structured riders`);
       }
@@ -116,6 +118,10 @@ console.log("=== M04 riders: heuristic params never drive behavior (non-legacy s
     }
   }
   assert.equal(ruleValidatedUnstructured, 7, "exactly the 7 known unstructured rule-validated M04 bindings stay inert");
+  const cleanClothes = bindingsData.spells.find(spell => spell.key === "clean clothes")
+    ?.mechanics.find(binding => binding.id === "M04");
+  assert.deepEqual(cleanClothes?.params?.effectTypes, ["poison", "disease"],
+    "Clean Clothes' separate conditional resistance payload is consumed by its exact-Item check path");
 }
 
 // ── T2: rider layer — binding-first resolution, registry API preserved ──────

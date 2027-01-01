@@ -40,7 +40,7 @@
 // which ESM resolves safely.
 
 import { SW25_EFFECT_SCHEMA_VERSION, SW25_DURATION_SCALES, SW25_ANCHOR_REGIMES, SW25_ANCHOR_EDGES, SW25_ANCHOR_STATES, SW25_SUCCESS_VALUE_SOURCES, SW25_EFFECT_SCOPES } from "./effect-model.mjs";
-import { SW25_TRIGGER_EVENTS, SW25_TRIGGER_KINDS, SW25_TRIGGER_KEYS, normalizeSw25TriggerEvent, normalizeSw25TriggerKind, canonicalSw25TriggerDamageType } from "./trigger-engine.mjs";
+import { SW25_TRIGGER_EVENTS, SW25_TRIGGER_KINDS, SW25_TRIGGER_KEYS, normalizeSw25TriggerEvent, normalizeSw25TriggerKind, normalizeSw25ExcludedSpellEffectTypes, canonicalSw25TriggerDamageType } from "./trigger-engine.mjs";
 import { performSw25EffectRepairWrite } from "./effect-service.mjs";
 import { repairSw25RuleElements } from "./rule-elements.mjs";
 import { normalizeSw25ConditionValue } from "./conditions.mjs";
@@ -84,6 +84,8 @@ const SCHEMA_V1_KEYS = new Set([
   "condition",
   "concealment",
   "equipmentEnchantment",
+  "cleanClothesItemUuid",
+  "recoveryApplications",
   "restriction",
   "linked"
 ]);
@@ -170,7 +172,7 @@ function coerceStoredInteger(data, key, issues, { min = null, nullDefault, allow
  * @param {boolean} [options.blankToNull] - Convert "" to null after trimming
  *   (only for nullable fields where blank ≡ absent: effectType, casterUUID).
  * @param {string|null} [options.uuidShape] - When set, strings that do not
- *   look like a Foundry DocumentUUID ("prefix.id") are reported for review
+ *   look like the selected Foundry DocumentUUID shape are reported for review
  *   without being modified.
  */
 function cleanStoredString(data, key, issues, { blankToNull = false, uuidShape = null } = {}) {
@@ -193,9 +195,12 @@ function cleanStoredString(data, key, issues, { blankToNull = false, uuidShape =
       `system.${key} was an empty string; normalized to null (the field is nullable and blank ≡ absent).`);
     return;
   }
-  if (uuidShape && trimmed !== "" && !/^[^.]+\.[^.]+$/.test(trimmed)) {
+  const validUuid = uuidShape === "embedded-item"
+    ? /^Actor\.[^.]+\.Item\.[^.]+$/.test(trimmed)
+    : uuidShape ? /^[^.]+\.[^.]+$/.test(trimmed) : true;
+  if (uuidShape && trimmed !== "" && !validUuid) {
     pushIssue(issues, `${key}-uuid-shape`, SEVERITY_REVIEW,
-      `system.${key} ("${trimmed}") does not look like a Foundry document UUID ("prefix.id"). The value was NOT modified and needs GM review.`);
+      `system.${key} ("${trimmed}") does not look like the expected Foundry document UUID shape. The value was NOT modified and needs GM review.`);
   }
 }
 
@@ -330,6 +335,7 @@ export function normalizeSw25EffectSystem(raw) {
 
   // ── Normative classification (DEC-9/DEC-10) ────────────────────────────
   cleanStoredString(data, "effectType", issues, { blankToNull: true });
+  cleanStoredString(data, "cleanClothesItemUuid", issues, { blankToNull: true, uuidShape: "embedded-item" });
 
   // ── Cancellation eligibility (DEC-7 / §55) ─────────────────────────────
   // `isMagical` is strictly boolean: true means confirmed magical; false means
@@ -621,12 +627,14 @@ export function normalizeSw25EffectSystem(raw) {
           amount: read("amount"),
           damageTypes: read("damageTypes"),
           sourceTypes: read("sourceTypes"),
+          excludedEffectTypes: read("excludedEffectTypes"),
           uses: read("uses"),
           skipIfNoActions: read("skipIfNoActions"),
           castingClassId: read("castingClassId")
         };
         if (values.event === null && values.kind === null && values.amount === null
           && values.damageTypes === null && values.sourceTypes === null
+          && values.excludedEffectTypes === null
           && values.uses === null && values.skipIfNoActions === null
           && values.castingClassId === null) {
           // An all-null trigger carries no data: normalize to null (lossless).
@@ -634,6 +642,17 @@ export function normalizeSw25EffectSystem(raw) {
           pushIssue(issues, "trigger-empty-null", SEVERITY_AUTO_FIXED,
             "system.trigger had no event, kind or matcher data; normalized to null (empty trigger ≡ absent).");
         } else {
+          if (values.excludedEffectTypes !== null) {
+            const normalized = normalizeSw25ExcludedSpellEffectTypes(values.excludedEffectTypes);
+            if (normalized === undefined) {
+              pushIssue(issues, "trigger-effect-types-unknown", SEVERITY_REVIEW,
+                "system.trigger.excludedEffectTypes contains an unsupported spell effect type or shape; the value was NOT modified and needs GM review.");
+            } else if (JSON.stringify(normalized) !== JSON.stringify(values.excludedEffectTypes)) {
+              values.excludedEffectTypes = normalized;
+              pushIssue(issues, "trigger-effect-types-normalized", SEVERITY_AUTO_FIXED,
+                "system.trigger.excludedEffectTypes was canonicalized losslessly (trim/case and duplicate removal).");
+            }
+          }
           if (typeof values.event === "string" && values.event !== "") {
             const normalized = normalizeSw25TriggerEvent(values.event);
             if (normalized === null) {
@@ -780,6 +799,15 @@ export function normalizeSw25EffectSystem(raw) {
         "system.equipmentEnchantment is unsupported; the stored value was preserved for GM review.");
     } else {
       data.equipmentEnchantment = enchantment;
+    }
+  }
+
+  if (data.recoveryApplications !== undefined && data.recoveryApplications !== null) {
+    if (!Array.isArray(data.recoveryApplications)
+      || !data.recoveryApplications.every(id => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id))
+      || new Set(data.recoveryApplications).size !== data.recoveryApplications.length) {
+      pushIssue(issues, "recovery-applications-invalid", SEVERITY_REVIEW,
+        "system.recoveryApplications must be a unique list of valid damage application IDs; the value was preserved for GM review.");
     }
   }
 

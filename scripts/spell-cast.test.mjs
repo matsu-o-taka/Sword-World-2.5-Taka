@@ -24,7 +24,8 @@
 //     no auto experience).
 
 import assert from "node:assert/strict";
-import { sw25SpellEquipmentEnchantment } from "../module/rules/equipment-enchantments.mjs";
+import { sw25SpellEquipmentEnchantment, sw25SpellEquipmentEnchantmentPair } from "../module/rules/equipment-enchantments.mjs";
+import { sw25SpellTrigger } from "../module/rules/spell-riders.mjs";
 import { resolveSw25Stacking } from "../module/effects/stacking-resolver.mjs";
 
 // ── Global Foundry environment mock (before any module import) ─────────────
@@ -169,12 +170,32 @@ globalThis.foundry = {
       DialogV2: class MockDialogV2 {
         static async wait(config) {
           dialogV2Calls.push(config);
+          if (config.window?.title?.includes("Choose garment")) {
+            const answer = dialogV2DeclarationAnswers.shift() ?? {};
+            const defaultUuid = String(config.content ?? "")
+              .match(/name="itemUuid" value="([^"]+)"[^>]*checked/)?.[1] ?? "";
+            const form = {
+              elements: {
+                itemUuid: { value: answer.itemUuid ?? defaultUuid }
+              }
+            };
+            const buttonConfig = config.buttons.find(button => button.action === "choose");
+            const button = {
+              closest: selector => selector === "dialog"
+                ? { querySelector: query => query === "form" ? form : null }
+                : null
+            };
+            return buttonConfig.callback(null, button);
+          }
           if (config.window?.title?.includes("Declare enchantment")) {
             const answer = dialogV2DeclarationAnswers.shift() ?? {};
+            const defaultDullTarget = String(config.content ?? "")
+              .match(/name="dullTargetUuid" value="([^"]+)"[^>]*checked/)?.[1] ?? "";
             const form = {
               elements: {
                 element: { value: answer.element ?? "" },
-                combatStyleId: { value: answer.combatStyleId ?? "" }
+                combatStyleId: { value: answer.combatStyleId ?? "" },
+                dullTargetUuid: { value: answer.dullTargetUuid ?? defaultDullTarget }
               }
             };
             const buttonConfig = config.buttons.find(button => button.action === "declare");
@@ -434,13 +455,25 @@ const assertSingleSv = (card, value) => {
 // Monster defense is configuration-driven and has no dialog override.
 const dialogs = {
   askOptional: async (_target, _spell) => dialogs.optionalAnswer ?? false,
-  declareEquipmentEnchantment: async ({ elementOptions, sections }) => {
+  declareEquipmentEnchantment: async ({ elementOptions, sections, pair, targets }) => {
     dialogs.equipmentChoiceCalls = (dialogs.equipmentChoiceCalls ?? 0) + 1;
+    if (pair) {
+      dialogs.pairCalls = (dialogs.pairCalls ?? 0) + 1;
+      dialogs.lastPairTargets = [...(targets ?? [])];
+      if (dialogs.equipmentChoiceAnswer === null) return null;
+      return { dullTargetUuid: dialogs.equipmentChoiceAnswer ?? targets?.[0]?.uuid };
+    }
     if (dialogs.equipmentChoiceAnswer === null) return null;
     return {
       ...(elementOptions ? { element: dialogs.equipmentChoiceAnswer ?? elementOptions[0] } : {}),
       ...(sections?.length > 1 ? { combatStyleId: dialogs.equipmentChoiceAnswer ?? sections[0].id } : {})
     };
+  },
+  declareCleanClothesGarment: async ({ target, items }) => {
+    dialogs.cleanClothesChoiceCalls = (dialogs.cleanClothesChoiceCalls ?? 0) + 1;
+    dialogs.cleanClothesCandidates = [...items];
+    if (dialogs.cleanClothesChoiceAnswer === null) return null;
+    return dialogs.cleanClothesChoiceAnswer ?? items[0]?.uuid ?? null;
   },
   // Dispel Magic declares its target effect BEFORE the roll (T6.1). The
   // default test declaration picks the first eligible candidate; scenarios
@@ -454,6 +487,11 @@ function resetDialogs() {
   dialogs.optionalAnswer = null;
   dialogs.equipmentChoiceAnswer = undefined;
   dialogs.equipmentChoiceCalls = 0;
+  dialogs.pairCalls = 0;
+  dialogs.lastPairTargets = undefined;
+  dialogs.cleanClothesChoiceAnswer = undefined;
+  dialogs.cleanClothesChoiceCalls = 0;
+  dialogs.cleanClothesCandidates = undefined;
 }
 
 // ── Module imports (after the environment mock) ────────────────────────────
@@ -478,6 +516,7 @@ const {
   prepareSpellCast,
   characterWillpower,
   characterFortitude,
+  resolveCastTargets,
   resolveTargetResistance,
   resolveCastingClass,
   spellAlreadyCastInCombatPreparation,
@@ -539,6 +578,58 @@ record("monster X(Y) resistance notation parsed (active/passive)");
   assert.equal(characterWillpower(actor), 8, "the Willpower ledger adds only to Willpower");
   assert.equal(characterFortitude(actor), 9, "the Fortitude ledger adds only to Fortitude");
   record("character Willpower/Fortitude = highest class level + ability + corresponding ledger");
+}
+
+// Clean Clothes must bind the +1 to poison/disease checks and the exact
+// actor-owned Item selected at cast time, not to all checks or any garment.
+{
+  const garment = { type: "equipment", id: "garment-clean", uuid: "Actor.clean-target.Item.garment-clean", name: "Travel Coat", system: {} };
+  const actor = new MockActor("clean-target", "Clean Target", {
+    items: [CLASS("clean-class", "Fighter", 4), garment],
+    abilityBases: { body: 12, mind: 12 },
+    abilityAdjustments: {}
+  });
+  actor.effects.push({
+    id: "clean-effect", type: "sw25Effect", name: "Clean Clothes",
+    system: { family: "Clean Clothes", cleanClothesItemUuid: garment.uuid }
+  });
+  assert.equal(characterFortitude(actor, { effectType: "poison" }), 7,
+    "the selected garment adds +1 to a poison Fortitude check");
+  assert.equal(characterWillpower(actor, { effectType: "disease" }), 7,
+    "the selected garment adds +1 to a disease Willpower check");
+  assert.equal(characterFortitude(actor, { effectType: "curse" }), 6,
+    "unrelated Fortitude checks receive no Clean Clothes bonus");
+  assert.equal(characterWillpower(actor, { effectType: null }), 6,
+    "checks without a poison/disease effect type receive no Clean Clothes bonus");
+  const checkSpell = SPELL("clean-clothes-check", "Poison Ward Probe", {
+    resistance: "neg", effectType: "poison", usesFortitude: true
+  });
+  rollQueue = [[2, 3]];
+  const poisonCheck = await resolveCastTargets({
+    caster, spell: checkSpell, resistanceType: "neg", successValue: 20, targets: [actor]
+  });
+  assert.equal(poisonCheck[0].targetTotal, 12,
+    "the actual Fortitude resistance roll includes the +1 against poison");
+  checkSpell.system.effectType = "curse";
+  rollQueue = [[2, 3]];
+  const unrelatedCheck = await resolveCastTargets({
+    caster, spell: checkSpell, resistanceType: "neg", successValue: 20, targets: [actor]
+  });
+  assert.equal(unrelatedCheck[0].targetTotal, 11,
+    "the actual Fortitude resistance roll excludes unrelated spell effect types");
+  actor.items = actor.items.filter(item => item.uuid !== garment.uuid);
+  assert.equal(characterFortitude(actor, { effectType: "poison" }), 6,
+    "a removed or different garment cannot inherit the selected Item's benefit");
+  checkSpell.system.effectType = "poison";
+  rollQueue = [[2, 3]];
+  const removedGarmentCheck = await resolveCastTargets({
+    caster, spell: checkSpell, resistanceType: "neg", successValue: 20, targets: [actor]
+  });
+  assert.equal(removedGarmentCheck[0].targetTotal, 11,
+    "actual resistance checks stop receiving the bonus when the exact Item is no longer owned");
+  rollQueue = [];
+  rollMessages.length = 0;
+  record("Clean Clothes resistance bonus is exact-Item and poison/disease scoped");
 }
 
 // skill.all = "all Skill Checks" (CR I pp. 100/114/116-118): every check
@@ -849,6 +940,72 @@ record("casting class resolved from the spell assignment");
 assert.equal(sw25SpellEquipmentEnchantment("Magic Bolt"), null, "unrelated spells carry no enchantment payload");
 assert.deepEqual(sw25SpellEquipmentEnchantment("Effect Weapon"),
   { scope: "weapon", magicalWeapon: true, physicalDamageBonus: 1 }, "Effect Weapon exposes its reviewed base payload");
+assert.deepEqual(sw25SpellEquipmentEnchantment("Vampiric Weapon"), {
+  scope: "melee",
+  magicalWeapon: true,
+  element: "curse",
+  physicalDamageBonus: 0,
+  physicalDamageNature: "physical",
+  recoverHpFromDamageDealt: true
+}, "Vampiric Weapon exposes the reviewed melee/curse/physical recovery payload");
+assert.deepEqual(sw25SpellEquipmentEnchantment("Resistant Clothes"), {
+  scope: "armour", requiresEquipped: true, metallic: false,
+  defenseBonus: 1, eligibleSpellDamageReduction: 1
+}, "Resistant Clothes exposes its reviewed armor-aware payload");
+assert.deepEqual(sw25SpellTrigger("Resistant Clothes"), {
+  event: "damageTaken", kind: "reduce", amount: 1, damageTypes: ["magical"],
+  sourceTypes: null, excludedEffectTypes: ["poison", "disease", "curse", "psychic"],
+  uses: null, skipIfNoActions: null, castingClassId: null
+}, "Resistant Clothes exposes the reviewed M14 filter without a uses limit");
+{
+  const previousMp = caster.system.mp.value;
+  const spell = SPELL("m20-vampiric", "Vampiric Weapon", {
+    mpCost: 4, target: "caster", resistance: "optional", duration: "3 minutes (18 rounds)"
+  });
+  caster.system.mp.value = 20;
+  dialogs.optionalAnswer = false;
+  rollQueue = [[4, 4]];
+  const result = await castSpellAsMajor({ actor: caster, spell, dialogs });
+  const effect = caster.effects.find(candidate => candidate.system.family === "Vampiric Weapon");
+  assert.equal(result.cast, true);
+  assert.equal(result.mpSpent, 4, "Vampiric Weapon pays the printed MP 4 cost");
+  assert.equal(effect?.system.durationScale, "rounds");
+  assert.equal(effect?.system.remainingDuration, 18, "Vampiric Weapon persists for the printed 18 rounds");
+  assert.equal(effect?.system.equipmentEnchantment?.element, "curse");
+  assert.equal(effect?.system.equipmentEnchantment?.recoverHpFromDamageDealt, true);
+  caster.effects = caster.effects.filter(candidate => candidate !== effect);
+  caster.system.mp.value = previousMp;
+}
+{
+  const previousMp = caster.system.mp.value;
+  const spell = SPELL("m20-resistant", "Resistant Clothes", {
+    mpCost: 2, target: "character", resistance: "optional", duration: "3 minutes (18 rounds)"
+  });
+  caster.system.mp.value = 20;
+  gameTargets = [{ actor: caster }];
+  dialogs.optionalAnswer = false;
+  rollQueue = [[4, 4]];
+  const result = await castSpellAsMajor({ actor: caster, spell, dialogs });
+  const effect = caster.effects.find(candidate => candidate.system.family === "Resistant Clothes");
+  assert.equal(result.cast, true);
+  assert.equal(result.mpSpent, 2, "Resistant Clothes pays its printed MP 2 cost");
+  assert.equal(effect?.system.durationScale, "rounds");
+  assert.equal(effect?.system.remainingDuration, 18);
+  assert.deepEqual(effect?.system.trigger?.excludedEffectTypes, ["poison", "disease", "curse", "psychic"]);
+  caster.effects = caster.effects.filter(candidate => candidate !== effect);
+  gameTargets = [];
+  caster.system.mp.value = previousMp;
+}
+assert.equal(sw25SpellEquipmentEnchantment("Balance Weapon"), null,
+  "a paired binding exposes no single payload");
+assert.deepEqual(sw25SpellEquipmentEnchantmentPair("Balance Weapon"), {
+  dull: { scope: "weapon", magicalWeapon: false, physicalDamageBonus: -4 },
+  enchant: { scope: "weapon", magicalWeapon: true, physicalDamageBonus: 1 }
+}, "Balance Weapon exposes its two reviewed payloads");
+assert.equal(sw25SpellEquipmentEnchantmentPair("Effect Weapon"), null,
+  "a single-payload binding exposes no pair");
+assert.equal(sw25SpellEquipmentEnchantmentPair("Magic Bolt"), null,
+  "an unrelated spell exposes no pair");
 
 {
   const originalMp = caster.system.mp.value;
@@ -865,6 +1022,307 @@ assert.deepEqual(sw25SpellEquipmentEnchantment("Effect Weapon"),
   "the default DialogV2 callback reads its choice form and persists the selected element");
   caster.effects = caster.effects.filter(effect => effect.system.family !== "Effect Weapon");
   caster.system.mp.value = originalMp;
+}
+
+// ── M20 Clean Clothes: exact Item selection before cost ─────────────────────
+{
+  resetDialogs();
+  clearCombat();
+  const originalCasterMp = caster.system.mp.value;
+  const cleanSpell = SPELL("m20-clean-clothes", "Clean Clothes", {
+    mpCost: 2,
+    target: { type: "character" },
+    duration: "Instant/1 day",
+    resistance: "none"
+  });
+  const coat = { type: "equipment", id: "coat", uuid: "Actor.clean-clothes-target.Item.coat", name: "Travel Coat", system: {} };
+  const cuirass = { type: "armour", id: "cuirass", uuid: "Actor.clean-clothes-target.Item.cuirass", name: "Leather Cuirass", system: {} };
+  const target = new MockActor("clean-clothes-target", "Garment Bearer", {
+    type: "character",
+    items: [CLASS("clean-clothes-class", "Fighter", 2), coat, cuirass],
+    abilityBases: { body: 12, mind: 12 },
+    abilityAdjustments: {},
+    hp: { value: 10 }
+  });
+  actorsCollection.push(target);
+  gameTargets = [{ actor: target }];
+  dialogs.cleanClothesChoiceAnswer = cuirass.uuid;
+  caster.system.mp.value = 20;
+  rollQueue = [[4, 4]];
+  const cast = await castSpellAsMajor({ actor: caster, spell: cleanSpell, dialogs });
+  assert.equal(cast.cast, true);
+  assert.equal(caster.system.mp.value, 18, "Clean Clothes pays MP only after selecting the exact Item");
+  assert.deepEqual(dialogs.cleanClothesCandidates.map(item => item.uuid), [coat.uuid, cuirass.uuid],
+    "the picker offers only this target's owned equipment and armour Items");
+  assert.equal(target.effects.length, 1, "the selected garment receives one persistent spell effect");
+  assert.equal(target.effects[0].system.cleanClothesItemUuid, cuirass.uuid,
+    "the exact selected Item UUID is persisted on the target's effect");
+  assert.equal(target.effects[0].system.condition, null, "Clean Clothes applies no poisoned/diseased condition");
+  assert.deepEqual(target.effects[0].system.changes, [], "cleaning and repair remain manual");
+
+  const cleanPicker = dialogs.declareCleanClothesGarment;
+  dialogs.declareCleanClothesGarment = undefined;
+  dialogV2DeclarationAnswers.push({ itemUuid: coat.uuid });
+  caster.system.mp.value = 20;
+  rollQueue = [[4, 4]];
+  const defaultPickerCast = await castSpellAsMajor({ actor: caster, spell: cleanSpell, dialogs });
+  dialogs.declareCleanClothesGarment = cleanPicker;
+  assert.equal(defaultPickerCast.cast, true, "the default DialogV2 picker can cast Clean Clothes");
+  assert.ok(dialogV2Calls.at(-1)?.content?.includes(coat.uuid)
+    && dialogV2Calls.at(-1)?.content?.includes(cuirass.uuid),
+  "the default modal explicitly lists the target's eligible Item UUID choices");
+  assert.equal(target.effects.at(-1).system.cleanClothesItemUuid, coat.uuid,
+    "the default modal persists the chosen exact Item");
+
+  resetDialogs();
+  target.effects.length = 0;
+  caster.system.mp.value = 20;
+  dialogs.cleanClothesChoiceAnswer = null;
+  rollQueue = [];
+  const cardsBefore = cardCount();
+  const cancelled = await castSpellAsMajor({ actor: caster, spell: cleanSpell, dialogs });
+  assert.equal(cancelled.cast, false);
+  assert.equal(cancelled.cancelled, true);
+  assert.equal(caster.system.mp.value, 20, "canceling the garment picker spends no MP");
+  assert.equal(rollQueue.length, 0, "canceling the garment picker rolls no check");
+  assert.equal(target.effects.length, 0, "canceling the garment picker creates no effect");
+  assert.equal(cardCount(), cardsBefore, "canceling the garment picker posts no chat card");
+
+  resetDialogs();
+  target.items = [CLASS("clean-clothes-class", "Fighter", 2)];
+  caster.system.mp.value = 20;
+  rollQueue = [];
+  const unavailable = await castSpellAsMajor({ actor: caster, spell: cleanSpell, dialogs });
+  assert.equal(unavailable.cast, false);
+  assert.equal(unavailable.notApplied, true, "no eligible Item returns an explicit non-application result");
+  assert.equal(caster.system.mp.value, 20, "no eligible Item spends no MP");
+  gameTargets = [];
+  rollQueue = [];
+  caster.system.mp.value = originalCasterMp;
+  record("M20 Clean Clothes — exact Item selection, cancellation, and manual cleaning/repair boundary");
+}
+
+// ── M20c Balance Weapon: two-target declaration before cost ─────────────────
+
+const balanceWeapon = SPELL("m20-balance", "Balance Weapon", {
+  mpCost: 2,
+  target: null,
+  resistance: "neg",
+  duration: "3 minutes (18 rounds)"
+});
+
+{
+  resetDialogs();
+  clearCombat();
+  const originalMp = caster.system.mp.value;
+  const dullActor = monsterOf("m20-bal-dull", "Dull Target", "2 (9)");
+  const enchantActor = monsterOf("m20-bal-enchant", "Enchant Target", "2 (9)");
+  const thirdActor = monsterOf("m20-bal-third", "Third Target", "2 (9)");
+
+  const assertBlocked = async (actors, label) => {
+    resetDialogs();
+    caster.system.mp.value = 20;
+    gameTargets = actors.map(actor => ({ actor }));
+    rollQueue = [];
+    const cardsBefore = cardCount();
+    const result = await castSpellAsMajor({ actor: caster, spell: balanceWeapon, dialogs });
+    assert.equal(result.cast, false, `${label}: cast is blocked`);
+    assert.equal(caster.system.mp.value, 20, `${label}: no MP is spent`);
+    assert.equal(dialogs.equipmentChoiceCalls, 0, `${label}: no declaration dialog opens`);
+    assert.equal(cardCount(), cardsBefore, `${label}: no cast card is posted`);
+    assert.equal(rollQueue.length, 0, `${label}: no check roll is performed`);
+  };
+  await assertBlocked([], "no targets");
+  await assertBlocked([dullActor], "single target");
+  await assertBlocked([dullActor, dullActor], "duplicate actor");
+  await assertBlocked([dullActor, enchantActor, thirdActor], "extra target");
+
+  // Cancelling the role declaration aborts before MP, check, effects or card.
+  resetDialogs();
+  caster.system.mp.value = 20;
+  gameTargets = [{ actor: dullActor }, { actor: enchantActor }];
+  dialogs.equipmentChoiceAnswer = null;
+  rollQueue = [];
+  const cardsBeforeCancel = cardCount();
+  const cancelled = await castSpellAsMajor({ actor: caster, spell: balanceWeapon, dialogs });
+  assert.equal(cancelled.cast, false);
+  assert.equal(cancelled.cancelled, true, "cancelling the pair declaration cancels the cast");
+  assert.equal(caster.system.mp.value, 20, "cancelling the declaration costs no MP");
+  assert.equal(rollQueue.length, 0, "cancelling the declaration performs no check");
+  assert.equal(cardCount(), cardsBeforeCancel, "cancelling the declaration posts no cast card");
+  assert.equal(dialogs.pairCalls, 1, "the pair declaration dialog opens once");
+  assert.deepEqual(dialogs.lastPairTargets, [dullActor, enchantActor],
+    "both selected targets are offered for the Dull/Enchant assignment");
+
+  // A selection outside the two candidate targets is rejected.
+  resetDialogs();
+  dialogs.equipmentChoiceAnswer = "Actor.not-a-target";
+  rollQueue = [];
+  const invalid = await castSpellAsMajor({ actor: caster, spell: balanceWeapon, dialogs });
+  assert.equal(invalid.cast, false);
+  assert.equal(invalid.cancelled, true, "an invalid Dull target cancels the cast");
+  assert.equal(caster.system.mp.value, 20, "an invalid role changes nothing");
+  assert.equal(rollQueue.length, 0, "an invalid role performs no check");
+
+  // Deliberate assignment: the second selected target receives Dull Weapon,
+  // so the resolved declaration order is [dullTarget, enchantTarget].
+  resetDialogs();
+  dialogs.equipmentChoiceAnswer = enchantActor.uuid;
+  rollQueue = [[4, 4]];
+  const assigned = await castSpellAsMajor({ actor: caster, spell: balanceWeapon, dialogs });
+  assert.equal(assigned.cast, true, "a valid two-target declaration casts");
+  assert.equal(caster.system.mp.value, 18, "the printed 2 MP cost is paid once");
+  assert.deepEqual(assigned.targetResults.map(result => result.target), [enchantActor, dullActor],
+    "declaration preserves [dullTarget, enchantTarget] order through target resolution");
+  record("case 1c: M20c Balance Weapon — two-target role declaration before cost");
+
+  // Default DialogV2: lists both targets, defaults to the first selected
+  // target for Dull Weapon, and honours an explicit radio choice.
+  resetDialogs();
+  caster.system.mp.value = 20;
+  const defaultDull = monsterOf("m20-bal-default-dull", "Default Dull", "2 (9)");
+  const defaultEnchant = monsterOf("m20-bal-default-enchant", "Default Enchant", "2 (9)");
+  gameTargets = [{ actor: defaultDull }, { actor: defaultEnchant }];
+  dialogV2DeclarationAnswers.push({});
+  rollQueue = [[4, 4]];
+  const defaultCast = await castSpellAsMajor({ actor: caster, spell: balanceWeapon });
+  assert.equal(defaultCast.cast, true, "the default DialogV2 declaration casts");
+  assert.ok(dialogV2Calls.at(-1)?.content?.includes("Default Dull")
+    && dialogV2Calls.at(-1)?.content?.includes("Default Enchant"),
+  "the default dialog lists both target names");
+  assert.ok(/<input[^>]*name="dullTargetUuid"[^>]*checked/.test(dialogV2Calls.at(-1)?.content ?? ""),
+    "the default dialog pre-selects the first target for Dull Weapon");
+  assert.deepEqual(defaultCast.targetResults.map(result => result.target), [defaultDull, defaultEnchant],
+    "the default Dull choice is the first selected target");
+  caster.system.mp.value = 20;
+  dialogV2DeclarationAnswers.push({ dullTargetUuid: defaultDull.uuid });
+  rollQueue = [[4, 4]];
+  const explicitCast = await castSpellAsMajor({ actor: caster, spell: balanceWeapon });
+  assert.equal(explicitCast.cast, true);
+  assert.ok(dialogV2Calls.at(-1)?.content?.includes("Dull Weapon")
+    && dialogV2Calls.at(-1)?.content?.includes("Enchant Weapon"),
+  "the default dialog explains the two weapon treatments");
+  resetDialogs();
+  gameTargets = [];
+  rollQueue = [];
+  caster.system.mp.value = originalMp;
+}
+
+// ── M20c Balance Weapon: linked resistance and per-target payloads ──────────
+
+{
+  resetDialogs();
+  setCombat();
+  registerSw25StackingResolver(resolveSw25Stacking);
+  const originalMp = caster.system.mp.value;
+  const dullPayload = { scope: "weapon", magicalWeapon: false, physicalDamageBonus: -4 };
+  const enchantPayload = { scope: "weapon", magicalWeapon: true, physicalDamageBonus: 1 };
+
+  // 1) Dull target resists → linked ineffectiveness; the Enchant target gets
+  // outright no resistance roll and no payload.
+  {
+    resetDialogs();
+    caster.system.mp.value = 20;
+    const dullResistant = monsterOf("m20-t4-dull-resist", "Dull Resistant", "2 (20)");
+    const enchantGated = monsterOf("m20-t4-enchant-gated", "Enchant Gated", "2 (9)", true);
+    dialogs.equipmentChoiceAnswer = dullResistant.uuid;
+    gameTargets = [{ actor: dullResistant }, { actor: enchantGated }];
+    rollQueue = [[4, 4]];
+    const result = await castSpellAsMajor({ actor: caster, spell: balanceWeapon, dialogs });
+    assert.equal(result.cast, true);
+    assert.equal(rollQueue.length, 0,
+      "only the spellcasting check rolled; the gated Enchant target consumed no resistance roll");
+    assert.equal(result.targetResults[0].target, dullResistant);
+    assert.equal(result.targetResults[0].resisted, true, "the Dull target resisted Neg");
+    assert.equal(result.targetResults[1].target, enchantGated);
+    assert.equal(result.targetResults[1].resisted, true,
+      "Enchant Weapon is ineffective when Dull Weapon was resisted");
+    assert.equal(result.targetResults[1].linkedToDullWeapon, true, "the linked failure is marked");
+    assert.equal(result.targetResults[1].targetTotal, null, "the linked failure involved no Enchant resistance roll");
+    assert.equal(dullResistant.effects.length, 0);
+    assert.equal(enchantGated.effects.length, 0, "neither target receives a payload");
+    const card = lastCastCard();
+    assert.ok(card.includes("Enchant Gated"), "the card names the linked Enchant target");
+    assert.ok(/\[Dull Weapon\] was ineffective/.test(card) && /\[Enchant Weapon\] is also ineffective/.test(card),
+      "the card reports the linked ineffectiveness");
+  }
+
+  // 2) Dull affected + Enchant resists → only the Dull target carries Dull.
+  {
+    resetDialogs();
+    caster.system.mp.value = 20;
+    const dullAffected = monsterOf("m20-t4-dull-affected", "Dull Affected", "2 (9)");
+    const enchantResistant = monsterOf("m20-t4-enchant-resist", "Enchant Resistant", "2 (20)");
+    dialogs.equipmentChoiceAnswer = dullAffected.uuid;
+    gameTargets = [{ actor: dullAffected }, { actor: enchantResistant }];
+    rollQueue = [[4, 4]];
+    const result = await castSpellAsMajor({ actor: caster, spell: balanceWeapon, dialogs });
+    assert.equal(result.cast, true);
+    assert.equal(result.targetResults[0].resisted, false);
+    assert.equal(result.targetResults[1].resisted, true, "the Enchant target resolves its own Neg resistance");
+    assert.equal(dullAffected.effects.length, 1, "the Dull effect is not cancelled by the Enchant resistance");
+    assert.equal(enchantResistant.effects.length, 0);
+    assert.deepEqual(dullAffected.effects[0].system.equipmentEnchantment, dullPayload,
+      "the Dull target persists only the reviewed Dull payload");
+    assert.deepEqual(dullAffected.effects[0].system.changes, [],
+      "the scoped payload is not duplicated into the numeric ledger");
+    assert.equal(dullAffected.effects[0].system.family, "Balance Weapon");
+  }
+
+  // 3) Both affected → each target persists its own payload; recast replaces
+  // the same-family effect instead of stacking; EffectService removes it.
+  {
+    resetDialogs();
+    caster.system.mp.value = 20;
+    const dullTarget = monsterOf("m20-t4-dull", "Dull Target", "2 (9)");
+    const enchantTarget = monsterOf("m20-t4-enchant", "Enchant Target", "2 (9)");
+    dialogs.equipmentChoiceAnswer = dullTarget.uuid;
+    gameTargets = [{ actor: dullTarget }, { actor: enchantTarget }];
+    rollQueue = [[4, 4]];
+    const first = await castSpellAsMajor({ actor: caster, spell: balanceWeapon, dialogs });
+    assert.equal(first.cast, true);
+    assert.equal(dullTarget.effects.length, 1);
+    assert.equal(enchantTarget.effects.length, 1);
+    assert.deepEqual(dullTarget.effects[0].system.equipmentEnchantment, dullPayload,
+      "the Dull target persists only the reviewed Dull payload");
+    assert.deepEqual(enchantTarget.effects[0].system.equipmentEnchantment, enchantPayload,
+      "the Enchant target persists only the reviewed Enchant payload");
+    assert.ok(!("pair" in dullTarget.effects[0].system.equipmentEnchantment)
+      && !("pair" in enchantTarget.effects[0].system.equipmentEnchantment),
+    "binding-only pair metadata never leaks into a persisted payload");
+    assert.equal(dullTarget.effects[0].system.durationScale, "rounds");
+    assert.equal(dullTarget.effects[0].system.remainingDuration, 18);
+    assert.equal(enchantTarget.effects[0].system.remainingDuration, 18);
+    assert.deepEqual(enchantTarget.effects[0].system.changes, []);
+    const dullOriginal = dullTarget.effects[0].id;
+    const enchantOriginal = enchantTarget.effects[0].id;
+    const freshDuration = dullTarget.effects[0].system.remainingDuration;
+
+    caster.system.mp.value = 20;
+    rollQueue = [[4, 4]];
+    const second = await castSpellAsMajor({ actor: caster, spell: balanceWeapon, dialogs });
+    assert.equal(second.cast, true);
+    assert.equal(dullTarget.effects.length, 1, "same-family Dull recast substitutes");
+    assert.equal(enchantTarget.effects.length, 1, "same-family Enchant recast substitutes");
+    assert.notEqual(dullTarget.effects[0].id, dullOriginal);
+    assert.notEqual(enchantTarget.effects[0].id, enchantOriginal);
+    assert.equal(dullTarget.effects[0].system.remainingDuration, freshDuration);
+    assert.deepEqual(dullTarget.effects[0].system.equipmentEnchantment, dullPayload);
+    assert.deepEqual(enchantTarget.effects[0].system.equipmentEnchantment, enchantPayload);
+
+    const removal = await service.removeSw25Effect(enchantTarget, enchantTarget.effects[0].id);
+    assert.equal(removal.ok, true, "EffectService removes the persisted Enchant effect");
+    assert.equal(enchantTarget.effects.length, 0);
+    assert.equal(dullTarget.effects.length, 1, "removing one target's effect leaves the other intact");
+  }
+
+  resetDialogs();
+  registerSw25StackingResolver(() => ({ outcome: "accumulate" }));
+  gameTargets = [];
+  rollQueue = [];
+  clearCombat();
+  caster.system.mp.value = originalMp;
+  record("case 1d: M20c Balance Weapon — linked resistance, per-target payloads, recast and removal");
 }
 
 // ── 2. Natural double 1: automatic failure, MP spent, nothing else ─────────

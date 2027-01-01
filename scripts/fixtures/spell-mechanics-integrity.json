@@ -54,7 +54,7 @@
     "ruleRefs": [
      "CR I pp. 134-137, pp. 184-186 (recovery/resurrection), p. 380 (construct/undead immunities)"
     ],
-    "spellCount": 51
+    "spellCount": 50
    },
    {
     "id": "M03",
@@ -88,6 +88,9 @@
      "choices",
      "combat",
      "criticalModifier",
+     "damage",
+     "defense",
+     "effectTypes",
      "family",
      "note",
      "resistances",
@@ -97,7 +100,7 @@
     "ruleRefs": [
      "CR I p. 114 (action checks), pp. 116-118 (checks), p. 136 (crit threshold)"
     ],
-    "spellCount": 178
+    "spellCount": 181
    },
    {
     "id": "M05",
@@ -114,7 +117,7 @@
     "ruleRefs": [
      "CR I pp. 97 (situation mods, prone -2), 102/110 (unconscious/death check), pp. 136-143"
     ],
-    "spellCount": 107
+    "spellCount": 103
    },
    {
     "id": "M06",
@@ -145,7 +148,7 @@
     "ruleRefs": [
      "CR I pp. 125-131, 139 (Normal = Agility, Full = 3×); CR II p. 79 (falling while flying)"
     ],
-    "spellCount": 41
+    "spellCount": 40
    },
    {
     "id": "M08",
@@ -197,7 +200,7 @@
     "ruleRefs": [
      "CR II p. 87 (golems/undead); CR III pp. 261-262 (manabikes)"
     ],
-    "spellCount": 107
+    "spellCount": 108
    },
    {
     "id": "M11",
@@ -213,7 +216,7 @@
     "ruleRefs": [
      "CR I pp. 161-162 (areas)"
     ],
-    "spellCount": 28
+    "spellCount": 27
    },
    {
     "id": "M12",
@@ -245,7 +248,7 @@
     "ruleRefs": [
      "CR I p. 98 (contested checks), pp. 166-167/174 (cancellation), p. 264 (Wordbreak exclusions)"
     ],
-    "spellCount": 42
+    "spellCount": 39
    },
    {
     "id": "M14",
@@ -261,6 +264,7 @@
      "castingClassId",
      "damageTypes",
      "event",
+     "excludedEffectTypes",
      "kind",
      "skipIfNoActions",
      "sourceTypes",
@@ -327,7 +331,7 @@
     "ruleRefs": [
      "CR I pp. 306, 318"
     ],
-    "spellCount": 41
+    "spellCount": 40
    },
    {
     "id": "M18",
@@ -338,6 +342,9 @@
      "duration"
     ],
     "paramKeys": [
+     "contested",
+     "kind",
+     "opposedBy",
      "reveal",
      "what is revealed"
     ],
@@ -377,17 +384,25 @@
      "conditionalMagicalWeaponTypes",
      "criticalReduction",
      "defenseBonus",
+     "duration",
      "element",
      "elementOptions",
+     "eligibleSpellDamageReduction",
+     "exactItem",
      "fixedPhysicalDamageBonus",
      "magicalWeapon",
+     "metallic",
+     "pair",
+     "physicalDamage",
      "physicalDamageBonus",
+     "recoverHpFromDamageDealt",
+     "requiresEquipped",
      "scope"
     ],
     "ruleRefs": [
      "CR I pp. 134-138"
     ],
-    "spellCount": 17
+    "spellCount": 15
    },
    {
     "id": "M21",
@@ -416,7 +431,7 @@
     "ruleRefs": [
      "CR I pp. 102, 110, 184-186"
     ],
-    "spellCount": 13
+    "spellCount": 12
    },
    {
     "id": "M23",
@@ -435,7 +450,7 @@
     "ruleRefs": [
      "CR I p. 139"
     ],
-    "spellCount": 6
+    "spellCount": 5
    },
    {
     "id": "M24",
@@ -478,7 +493,7 @@
     "ruleRefs": [
      "CR I pp. 158, 203, 295"
     ],
-    "spellCount": 18
+    "spellCount": 24
    },
    {
     "id": "M26",
@@ -1425,16 +1440,18 @@
      },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "CR II p. 134 (spell entry); CR II p. 87 (golems/undead rules); command layer CR II p. 90 = M27 (manual until Phase 11)",
-     "note": "[M10 class B] 1-hour casting; duration 1 day. Created golem is an independent world-Actor with OWNER for the caster's user."
+     "ruleCitation": "CR II p. 134 (spell entry); CR II p. 87 (golems/undead rules)",
+     "note": "M10 class B creature creation. Its creation lifecycle is separately pending."
     },
     {
-     "id": "M20",
-     "params": {},
-     "reviewState": "rule-validated",
+     "id": "M27",
+     "params": {
+      "operation": "command-created-golem"
+     },
+     "reviewState": "reviewed",
      "provisional": false,
-     "ruleCitation": "CR II p. 134 (spell entry); CR I pp. 134-138",
-     "note": "spot-check 2026-11-29: printed entry verified at CR II p. 134; mechanic M20 probe matched (enchant)."
+     "ruleCitation": "CR II pp. 90, 134 (golem command and spell entry)",
+     "note": "Creation command is classified separately from creature creation; the ongoing M27 command layer remains manual/pending."
     }
    ]
   },
@@ -3137,61 +3154,62 @@
     {
      "id": "M04",
      "params": {
-      "combat": {
-       "Defense": [
-        "+1",
-        "+1"
-       ],
-       "Damage": [
-        "-1"
+      "defense": {
+       "value": 1,
+       "requiresEquippedArmour": {
+        "metallic": false
+       }
+      },
+      "damage": {
+       "value": -1,
+       "excludesEffectTypes": [
+        "poison",
+        "disease",
+        "curse",
+        "psychic"
        ]
       },
-      "family": "combat"
+      "family": "equipment-resistance"
      },
-     "reviewState": "auto",
+     "reviewState": "reviewed",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
-    },
-    {
-     "id": "M05",
-     "params": {
-      "condition": "poisoned"
-     },
-     "reviewState": "auto",
-     "provisional": false,
-     "ruleCitation": null,
-     "note": null
-    },
-    {
-     "id": "M05",
-     "params": {
-      "condition": "diseased"
-     },
-     "reviewState": "auto",
-     "provisional": false,
-     "ruleCitation": null,
-     "note": null
-    },
-    {
-     "id": "M05",
-     "params": {
-      "condition": "cursed"
-     },
-     "reviewState": "auto",
-     "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 117 (spell entry)",
+     "note": "The original M04 prose remains reviewed, not behavior-driving; its conditions are implemented through the structured M14 and M20 rows below."
     },
     {
      "id": "M14",
      "params": {
-      "kind": "reduce"
+      "event": "damageTaken",
+      "kind": "reduce",
+      "amount": 1,
+      "damageTypes": [
+       "magical"
+      ],
+      "excludedEffectTypes": [
+       "poison",
+       "disease",
+       "curse",
+       "psychic"
+      ]
      },
-     "reviewState": "auto",
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 117 (spell entry); CR I pp. 134-136 (damage resolution)",
+     "note": "Rule-validated for runtime: eligible magical spell damage is reduced by 1, excluding poison, disease, curse and psychic. Damage application carries the originating spell effectType; absent or unknown type data does not match."
+    },
+    {
+     "id": "M20",
+     "params": {
+      "scope": "armour",
+      "requiresEquipped": true,
+      "metallic": false,
+      "defenseBonus": 1,
+      "eligibleSpellDamageReduction": 1
+     },
+     "reviewState": "rule-validated",
+     "provisional": false,
+     "ruleCitation": "Magus Arts p. 117 (spell entry)",
+     "note": "Rule-validated for runtime: Defense +1 applies only while equipped nonmetallic armour is present; absent legacy metallic data is treated as nonmetallic. The spell-damage reduction is represented by the companion M14 trigger. Protection from Defense-reduction effects remains GM-adjudicated."
     }
    ]
   },
@@ -4566,42 +4584,33 @@
       "resistances": {
        "Fortitude": [
         "+1"
+       ],
+       "Willpower": [
+        "+1"
        ]
       },
+      "effectTypes": [
+       "poison",
+       "disease"
+      ],
       "family": "resistances"
-     },
-     "reviewState": "auto",
-     "provisional": false,
-     "ruleCitation": null,
-     "note": null
-    },
-    {
-     "id": "M05",
-     "params": {
-      "condition": "poisoned"
      },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "Magus Arts p. 117 (spell entry); CR I pp. 97 (situation mods, prone -2), 102/110 (unconscious/death check), pp. 136-143",
-     "note": "spot-check 2026-11-29: printed entry verified at Magus Arts p. 117; mechanic M05 probe matched (condition)."
-    },
-    {
-     "id": "M05",
-     "params": {
-      "condition": "diseased"
-     },
-     "reviewState": "auto",
-     "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 117 (spell entry); CR I pp. 100, 110 (Fortitude and Willpower checks)",
+     "note": "The +1 Fortitude and Willpower bonuses are conditional on poison/disease effects and belong to M04 resistance handling, not M05 condition application. Task 2 implements the check-context consumer and exact selected-Item gate."
     },
     {
      "id": "M20",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "scope": "garment",
+      "exactItem": true,
+      "duration": "1 day"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 117 (spell entry)",
+     "note": "Exact-object cloth/garment enchantment; cast UI selects and persists one owned Item UUID before MP payment. Cleaning and repair remain manual."
     }
    ]
   },
@@ -6446,30 +6455,16 @@
    "note": null,
    "mechanics": [
     {
-     "id": "M13",
-     "params": {
-      "contested": true
-     },
-     "reviewState": "auto",
-     "provisional": false,
-     "ruleCitation": null,
-     "note": null
-    },
-    {
      "id": "M18",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "kind": "concealment",
+      "contested": true,
+      "opposedBy": "Analyze Enchantment"
+     },
+     "reviewState": "reviewed",
      "provisional": false,
-     "ruleCitation": null,
-     "note": "M18 association not supported: full text (Magus Arts p. 99) - permanently fakes the content of magic effects on the target against [Analyze Enchantment]; resolution is a CONTESTED CHECK won by the Analyze caster (success reveals the true effect and the disguise details). It is the deception side of a detection contest, cast long before - no reveal-on-cast."
-    },
-    {
-     "id": "M20",
-     "params": {},
-     "reviewState": "auto",
-     "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 99 (spell entry); CR II p. 129 (Analyze Enchantment)",
+     "note": "Information concealment in an opposed analysis contest, not dispelling and not equipment modification. Runtime contest is pending outside M20."
     }
    ]
   },
@@ -9809,11 +9804,24 @@
     },
     {
      "id": "M20",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "pair": {
+       "dull": {
+        "scope": "weapon",
+        "magicalWeapon": false,
+        "physicalDamageBonus": -4
+       },
+       "enchant": {
+        "scope": "weapon",
+        "magicalWeapon": true,
+        "physicalDamageBonus": 1
+       }
+      }
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 96; Dull Weapon CR I p. 219; Enchant Weapon CR I p. 225",
+     "note": "M20c: paired Dull Weapon and Enchant Weapon payloads; Dull Weapon failure gates Enchant Weapon; automatic M01/M04 rows stay inert."
     }
    ]
   },
@@ -15101,12 +15109,16 @@
    "note": null,
    "mechanics": [
     {
-     "id": "M20",
-     "params": {},
-     "reviewState": "auto",
+     "id": "M10",
+     "params": {
+      "creationClass": "A",
+      "object": "weapon selected from non-magical A-Rank-or-lower list",
+      "grantTo": "caster"
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR I p. 247 (spell entry)",
+     "note": "M10 class A temporary equipment creation, grantTo caster; creation/cleanup lifecycle remains out of scope for M20 closure."
     },
     {
      "id": "M17",
@@ -15116,7 +15128,7 @@
      "reviewState": "rule-validated",
      "provisional": false,
      "ruleCitation": "CR I p. 247 (spell entry); Magus Arts p. 130 (restatement)",
-     "note": "Full text verified CR I p. 247 / Magus Arts p. 130: transforms the magisphere into a magic melee weapon chosen from the non-magical weapons list of A-Rank or less; can enhance Kicks; can be passed to others; the transformed magisphere cannot cast Magitech; 1 minute, MP7. Transformation narrative only - weapon data, no numeric modifier."
+     "note": "M17 transformation: the magisphere becomes an A-Rank-or-lower magical melee weapon. Transformation narrative only — weapon data and lifecycle remain pending separately."
     }
    ]
   },
@@ -15129,8 +15141,8 @@
     {
      "id": "M01",
      "params": {
-      "nature": "magical",
-      "attribute": "Edged",
+      "nature": "physical",
+      "attribute": null,
       "power": 50,
       "powerTable": true,
       "critical": 10,
@@ -15138,10 +15150,10 @@
       "resistance": "optional",
       "bands": false
      },
-     "reviewState": "auto",
+     "reviewState": "reviewed",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "Magus Arts p. 131 (spell entry); CR I pp. 134-138 (Power Table)",
+     "note": "Corrected damage nature to physical; attack/Power Table integration and the printed one-attack magisphere-destruction lifecycle remain pending outside M20."
     },
     {
      "id": "M10",
@@ -15152,27 +15164,8 @@
      },
      "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": "Magus Arts p. 131 (entry); magitech data CR III pp. 155-160",
-     "note": "[M10 class A] Magisphere transforms into the weapon around the caster's free arm. Duration 10 seconds (1 round): in combat the creation is deleted at expiry (plan line 148, round-anchored lifecycle)."
-    },
-    {
-     "id": "M20",
-     "params": {},
-     "reviewState": "auto",
-     "provisional": false,
-     "ruleCitation": null,
-     "note": null
-    },
-    {
-     "id": "M04",
-     "params": {
-      "criticalModifier": 0,
-      "family": "crit threshold"
-     },
-     "reviewState": "reviewed",
-     "provisional": false,
-     "ruleCitation": "Magus Arts p. 131 (spell entry located; keyword probe inconclusive — manual confirmation needed); CR I p. 114 (action checks), pp. 116-118 (checks), p. 136 (crit threshold)",
-     "note": "spot-check 2026-11-29: printed entry located at Magus Arts p. 131, but the M04 keyword probe did not match the entry/compendium text — recorded as reviewed, not rule-validated."
+     "ruleCitation": "Magus Arts p. 131 (spell entry); magitech data CR III pp. 155-160",
+     "note": "[M10 class A] The medium magisphere transforms into the caster's temporary Pile Shooter; one-use attack and magisphere destruction are spell-specific lifecycle work, not implemented here."
     },
     {
      "id": "M17",
@@ -15182,7 +15175,7 @@
      "reviewState": "rule-validated",
      "provisional": false,
      "ruleCitation": "Magus Arts p. 131 (spell entry)",
-     "note": "Full text verified Magus Arts p. 131: the magisphere transforms into a Pile Shooter, a B-rank magic weapon (Power 50, wedge or iron ball) requiring a free arm; Instant/10 seconds, MP6. Transformation narrative only - weapon data, no numeric modifier."
+     "note": "M17 transformation: temporary B-rank magical weapon, wedge/ball choice, free-arm restriction; the attack destroys the magisphere and ends the spell. Transformation narrative only — runtime remains pending."
     }
    ]
   },
@@ -15464,22 +15457,18 @@
    "note": null,
    "mechanics": [
     {
-     "id": "M05",
-     "params": {
-      "condition": "cursed"
-     },
-     "reviewState": "auto",
-     "provisional": false,
-     "ruleCitation": null,
-     "note": null
-    },
-    {
      "id": "M20",
-     "params": {},
-     "reviewState": "auto",
+     "params": {
+      "scope": "melee",
+      "magicalWeapon": true,
+      "element": "curse",
+      "physicalDamage": true,
+      "recoverHpFromDamageDealt": true
+     },
+     "reviewState": "rule-validated",
      "provisional": false,
-     "ruleCitation": null,
-     "note": null
+     "ruleCitation": "CR II p. 328 (spell entry); Magus Arts p. 122 (restatement)",
+     "note": "CR II p. 328 Effect states recovery when the target deals physical damage with the melee weapon. Duration 3 minutes (18 rounds), MP 4, Optional. Approved reading: recovery may occur for every eligible physical-damage application during the duration; the detailed Effect text takes precedence over the ambiguous summary 'once'. Same application must be idempotent; no spell-use limit."
     }
    ]
   },

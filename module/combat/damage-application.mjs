@@ -4,7 +4,7 @@
 // below only applies the immediate damage.
 
 import { buildSw25DamageContext, evaluateSw25IncomingDamage } from "../effects/damage-vulnerability.mjs";
-import { collectSw25TriggerEffects, sw25TriggerDamageTypesMatch, sw25TriggerSourceTypesMatch, consumeSw25TriggerUse } from "../effects/trigger-runtime.mjs";
+import { collectSw25TriggerEffects, sw25TriggerDamageTypesMatch, sw25TriggerSourceTypesMatch, sw25TriggerExcludedEffectTypesMatch, consumeSw25TriggerUse } from "../effects/trigger-runtime.mjs";
 import { resolveSw25BaseActor, sw25ActorFromToken } from "../rules/actor-identity.mjs";
 import { sw25CreatureTypeMatches, sw25SpellDamageTypeBonus } from "../rules/spell-riders.mjs";
 import { characterResourceValue, updateCharacterResourceValue } from "../rules/resources.mjs";
@@ -69,8 +69,22 @@ export function damageApplicationButton(total, damageType = "physical", includeH
     : "";
   const sourceUrlAttr = damageContext.sourceUrl
     ? ` data-damage-source-url="${escape(damageContext.sourceUrl)}"` : "";
+  const spellEffectTypeAttr = typeof damageContext.spellEffectType === "string" && damageContext.spellEffectType
+    ? ` data-spell-effect-type="${escape(damageContext.spellEffectType)}"` : "";
   const magicalWeaponAttr = damageContext.magicalWeapon === true ? ' data-magical-weapon="true"' : "";
-  const contextAttrs = `${elementAttr}${magicalWeaponAttr}${sourceUuidAttr}${sourceUrlAttr}${bonusAttrs}`;
+  const attackerAttr = typeof damageContext.attackerActorUuid === "string" && damageContext.attackerActorUuid
+    ? ` data-attacker-actor-uuid="${escape(damageContext.attackerActorUuid)}"` : "";
+  const recoveryIds = Array.isArray(damageContext.recoveryEffectIds)
+    ? damageContext.recoveryEffectIds.filter(id => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id))
+    : [];
+  const recoveryAttrs = damageContext.recoverHpFromDamageDealt === true && recoveryIds.length
+    ? ` data-recover-hp-from-damage-dealt="true" data-recovery-effect-ids="${escape(recoveryIds.join(","))}"`
+    : "";
+  const applicationId = globalThis.foundry?.utils?.randomID?.()
+    ?? globalThis.crypto?.randomUUID?.().replaceAll("-", "")
+    ?? Math.random().toString(36).slice(2);
+  const applicationAttr = ` data-damage-application-id="${escape(applicationId)}"`;
+  const contextAttrs = `${elementAttr}${magicalWeaponAttr}${sourceUuidAttr}${sourceUrlAttr}${spellEffectTypeAttr}${bonusAttrs}${attackerAttr}${recoveryAttrs}${applicationAttr}`;
   // The casting Success Value does NOT travel on damage buttons: the
   // persistent Instant/X components are created at cast time with the
   // authentic cast SV, so the apply-damage transport has no casting context
@@ -107,7 +121,7 @@ function monsterCombatStyleId(style, index) {
   return typeof style?.id === "string" && style.id.trim() !== "" ? style.id.trim() : `cs-${index + 1}`;
 }
 
-export async function applyDamage({ actor: rawActor, total, damageType, factor = 1, combatStyleId = null, element = null, sourceUuid = null, sourceUrl = null, typeBonus = null, fromTrigger = false, magicalWeapon = false }) {
+export async function applyDamage({ actor: rawActor, total, damageType, factor = 1, combatStyleId = null, element = null, sourceUuid = null, sourceUrl = null, spellEffectType = null, typeBonus = null, fromTrigger = false, magicalWeapon = false, attackerActorUuid = null, recoverHpFromDamageDealt = false, recoveryEffectIds = [], damageApplicationId = null }) {
   // Damage resolution reads the effect ledger (vulnerability) from the
   // persistent base Actor, even when the damage came from an unlinked token.
   const actor = resolveSw25BaseActor(rawActor);
@@ -205,6 +219,7 @@ export async function applyDamage({ actor: rawActor, total, damageType, factor =
     for (const entry of fired) {
       if (!sw25TriggerDamageTypesMatch(entry.trigger.damageTypes, damageContext)) continue;
       if (!sw25TriggerSourceTypesMatch(entry.trigger.sourceTypes, sourceMonsterType)) continue;
+      if (!sw25TriggerExcludedEffectTypesMatch(entry.trigger.excludedEffectTypes, spellEffectType)) continue;
       matched.push(entry);
     }
     // Pass 1 — reduce/immunity modify the applied amount (after Defense,
@@ -289,6 +304,25 @@ export async function applyDamage({ actor: rawActor, total, damageType, factor =
   await ChatMessage.create({
     content: `<div class="sw25-chat-card"><h3>Damage Applied to ${escape(actor.name)}</h3><p><strong>Damage Applied:</strong> ${applied}</p>${typeBonusLine}${vulnerability.applications.length ? `<p><strong>Vulnerability:</strong> ${vulnerability.bonus >= 0 ? `+${vulnerability.bonus}` : vulnerability.bonus} (${vulnerability.applications.map(application => `${escape(application.label)} — ${escape(application.effectName)}`).join(", ")})</p><p><strong>Damage before Defense:</strong> ${adjustedRaw}</p>` : ""}${triggerLine}</div>`
   });
+  if (!fromTrigger && actor.type === "character" && damageType === "physical" && applied > 0
+    && element === "curse" && magicalWeapon === true
+    && recoverHpFromDamageDealt === true && typeof attackerActorUuid === "string"
+    && actor.uuid !== attackerActorUuid
+    && /^[A-Za-z0-9_-]{1,128}$/.test(String(damageApplicationId ?? ""))) {
+    const attacker = typeof fromUuid === "function" ? await fromUuid(attackerActorUuid) : null;
+    if (attacker?.type === "character" && Array.isArray(recoveryEffectIds)) {
+      for (const effectId of recoveryEffectIds) {
+        if (typeof effectId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(effectId)) continue;
+        const { requestSw25EffectOperation } = await import("../effects/effect-relay.mjs");
+        await requestSw25EffectOperation("recover-damage", {
+          actorUuid: attacker.uuid ?? attackerActorUuid,
+          effectId,
+          applicationId: String(damageApplicationId),
+          amount: applied
+        });
+      }
+    }
+  }
   return { applied, next, triggers: triggerReports };
 }
 
@@ -453,6 +487,11 @@ function damageContextFromButton(button) {
     ...(button.dataset.magicalWeapon === "true" ? { magicalWeapon: true } : {}),
     sourceUuid: button.dataset.damageSourceUuid ?? null,
     sourceUrl: button.dataset.damageSourceUrl ?? null,
+    spellEffectType: button.dataset.spellEffectType ?? null,
+    attackerActorUuid: button.dataset.attackerActorUuid ?? null,
+    recoverHpFromDamageDealt: button.dataset.recoverHpFromDamageDealt === "true",
+    recoveryEffectIds: String(button.dataset.recoveryEffectIds ?? "").split(",").filter(Boolean),
+    damageApplicationId: button.dataset.damageApplicationId ?? null,
     typeBonus
   };
 }
@@ -481,6 +520,9 @@ export function incomingDamageContext(item) {
     element: typeof attribute === "string" && attribute.trim() !== "" ? attribute.trim() : null,
     sourceUuid: typeof item?.uuid === "string" && item.uuid !== "" ? item.uuid : null,
     sourceUrl: typeof sourceUrl === "string" && sourceUrl.trim() !== "" ? sourceUrl.trim() : null,
+    spellEffectType: item?.type === "spell" && typeof item?.system?.effectType === "string"
+      ? item.system.effectType.trim() || null
+      : null,
     // Phase 3 (M01 bonusVsType): only spell items resolve their reviewed M01
     // binding — a weapon or feat that happens to share a spell's name never
     // picks up its rider.
@@ -569,7 +611,7 @@ async function applyDamageToSelectedActor(actor, payload) {
       // Immediate damage only: the persistent Instant/X components were
       // already created at CAST time (rules/spell-cast.mjs); applying damage
       // never re-processes the cast nor duplicates anything.
-      await applyDamage({ actor, total:payload.total, damageType:payload.damageType, factor:payload.factor, combatStyleId: payload.combatStyleId, element: payload.element ?? null, sourceUuid: payload.sourceUuid ?? null, sourceUrl: payload.sourceUrl ?? null, typeBonus: payload.typeBonus ?? null, magicalWeapon: payload.magicalWeapon === true });
+      await applyDamage({ actor, total:payload.total, damageType:payload.damageType, factor:payload.factor, combatStyleId: payload.combatStyleId, element: payload.element ?? null, sourceUuid: payload.sourceUuid ?? null, sourceUrl: payload.sourceUrl ?? null, spellEffectType: payload.spellEffectType ?? null, typeBonus: payload.typeBonus ?? null, magicalWeapon: payload.magicalWeapon === true, attackerActorUuid: payload.attackerActorUuid ?? null, recoverHpFromDamageDealt: payload.recoverHpFromDamageDealt === true, recoveryEffectIds: payload.recoveryEffectIds ?? [], damageApplicationId: payload.damageApplicationId ?? null });
     }
     catch (error) { return ui.notifications.error(error.message || "Could not apply damage."); }
     return;
@@ -593,7 +635,7 @@ export function initializeDamageApplication() {
     const actor = await fromUuid(payload.actorUuid);
     if (!actor) return ui.notifications.warn("The damage target could not be found.");
     try {
-      await applyDamage({ actor, total:payload.total, damageType:payload.damageType, factor:payload.factor, combatStyleId: payload.combatStyleId, element: payload.element ?? null, sourceUuid: payload.sourceUuid ?? null, sourceUrl: payload.sourceUrl ?? null, typeBonus: payload.typeBonus ?? null, magicalWeapon: payload.magicalWeapon === true });
+      await applyDamage({ actor, total:payload.total, damageType:payload.damageType, factor:payload.factor, combatStyleId: payload.combatStyleId, element: payload.element ?? null, sourceUuid: payload.sourceUuid ?? null, sourceUrl: payload.sourceUrl ?? null, spellEffectType: payload.spellEffectType ?? null, typeBonus: payload.typeBonus ?? null, magicalWeapon: payload.magicalWeapon === true, attackerActorUuid: payload.attackerActorUuid ?? null, recoverHpFromDamageDealt: payload.recoverHpFromDamageDealt === true, recoveryEffectIds: payload.recoveryEffectIds ?? [], damageApplicationId: payload.damageApplicationId ?? null });
     }
     catch (error) { ui.notifications.error(error.message || "Could not apply damage."); }
   });

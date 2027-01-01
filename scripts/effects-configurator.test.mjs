@@ -515,7 +515,7 @@ const genericValues = (overrides = {}) => ({
 
 {
   // A configured reactive-defense trigger (†Sacred Shield shape, CR I p. 234):
-  // the form's raw values adapt to the canonical eight-key payload.
+  // the form's raw values adapt to the canonical nine-key payload.
   const built = buildSw25GenericEffectConfiguration(genericValues({
     name: "Sacred Shield (manual)",
     magical: "magical",
@@ -632,7 +632,10 @@ const genericValues = (overrides = {}) => ({
   const result = await applySw25ConfiguredEffect(actor, configured, { notify: false });
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.equal(created.length, 1);
-  assert.deepEqual(created[0].system.trigger, configured.trigger, "the persisted system.trigger equals the configured payload");
+  assert.deepEqual(created[0].system.trigger, {
+    ...configured.trigger,
+    excludedEffectTypes: null
+  }, "the persisted trigger uses the canonical shape and preserves the configured payload");
 }
 
 {

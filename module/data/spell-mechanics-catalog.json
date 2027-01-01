@@ -72,7 +72,7 @@
    "ruleRefs": [
     "CR I pp. 134-137, pp. 184-186 (recovery/resurrection), p. 380 (construct/undead immunities)"
    ],
-   "spellCount": 51
+   "spellCount": 50
   },
   {
    "id": "M03",
@@ -106,6 +106,9 @@
     "choices",
     "combat",
     "criticalModifier",
+    "damage",
+    "defense",
+    "effectTypes",
     "family",
     "note",
     "resistances",
@@ -115,7 +118,7 @@
    "ruleRefs": [
     "CR I p. 114 (action checks), pp. 116-118 (checks), p. 136 (crit threshold)"
    ],
-   "spellCount": 178
+   "spellCount": 181
   },
   {
    "id": "M05",
@@ -132,7 +135,7 @@
    "ruleRefs": [
     "CR I pp. 97 (situation mods, prone -2), 102/110 (unconscious/death check), pp. 136-143"
    ],
-   "spellCount": 107
+   "spellCount": 103
   },
   {
    "id": "M06",
@@ -163,7 +166,7 @@
    "ruleRefs": [
     "CR I pp. 125-131, 139 (Normal = Agility, Full = 3×); CR II p. 79 (falling while flying)"
    ],
-   "spellCount": 41
+   "spellCount": 40
   },
   {
    "id": "M08",
@@ -215,7 +218,7 @@
    "ruleRefs": [
     "CR II p. 87 (golems/undead); CR III pp. 261-262 (manabikes)"
    ],
-   "spellCount": 107
+   "spellCount": 108
   },
   {
    "id": "M11",
@@ -231,7 +234,7 @@
    "ruleRefs": [
     "CR I pp. 161-162 (areas)"
    ],
-   "spellCount": 28
+   "spellCount": 27
   },
   {
    "id": "M12",
@@ -263,7 +266,7 @@
    "ruleRefs": [
     "CR I p. 98 (contested checks), pp. 166-167/174 (cancellation), p. 264 (Wordbreak exclusions)"
    ],
-   "spellCount": 42
+   "spellCount": 39
   },
   {
    "id": "M14",
@@ -279,6 +282,7 @@
     "castingClassId",
     "damageTypes",
     "event",
+    "excludedEffectTypes",
     "kind",
     "skipIfNoActions",
     "sourceTypes",
@@ -345,7 +349,7 @@
    "ruleRefs": [
     "CR I pp. 306, 318"
    ],
-   "spellCount": 41
+   "spellCount": 40
   },
   {
    "id": "M18",
@@ -356,6 +360,9 @@
     "duration"
    ],
    "paramKeys": [
+    "contested",
+    "kind",
+    "opposedBy",
     "reveal",
     "what is revealed"
    ],
@@ -395,17 +402,25 @@
     "conditionalMagicalWeaponTypes",
     "criticalReduction",
     "defenseBonus",
+    "duration",
     "element",
     "elementOptions",
+    "eligibleSpellDamageReduction",
+    "exactItem",
     "fixedPhysicalDamageBonus",
     "magicalWeapon",
+    "metallic",
+    "pair",
+    "physicalDamage",
     "physicalDamageBonus",
+    "recoverHpFromDamageDealt",
+    "requiresEquipped",
     "scope"
    ],
    "ruleRefs": [
     "CR I pp. 134-138"
    ],
-   "spellCount": 17
+   "spellCount": 15
   },
   {
    "id": "M21",
@@ -434,7 +449,7 @@
    "ruleRefs": [
     "CR I pp. 102, 110, 184-186"
    ],
-   "spellCount": 13
+   "spellCount": 12
   },
   {
    "id": "M23",
@@ -453,7 +468,7 @@
    "ruleRefs": [
     "CR I p. 139"
    ],
-   "spellCount": 6
+   "spellCount": 5
   },
   {
    "id": "M24",
@@ -496,7 +511,7 @@
    "ruleRefs": [
     "CR I pp. 158, 203, 295"
    ],
-   "spellCount": 18
+   "spellCount": 24
   },
   {
    "id": "M26",
